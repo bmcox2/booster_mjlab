@@ -42,9 +42,12 @@ def replay(stream, session: Path, lookahead_s: float = 3.0, margin_s: float = 0.
     now = 0.0
 
     def timed(kind: str, fn, *args):
-        t0 = time.perf_counter()
+        t0, m0 = time.perf_counter(), time.monotonic()
         out = fn(*args)
-        stats.calls.append({"kind": kind, "ms": 1000 * (time.perf_counter() - t0)})
+        rec = {"kind": kind, "ms": 1000 * (time.perf_counter() - t0)}
+        if isinstance(out, dict) and out.get("first_publish"):  # time until its first frames were published
+            rec["first_ms"] = 1000 * (out["first_publish"] - m0)
+        stats.calls.append(rec)
         return out
 
     def top_up(until: float) -> None:
@@ -83,9 +86,11 @@ def replay(stream, session: Path, lookahead_s: float = 3.0, margin_s: float = 0.
             if int(body["index"]) == 0 and turn.get("consumed"):
                 done = {(c["tag"], c["word"]) for c in turn["consumed"]}
                 tags = [t for t in tags if (t.get("tag"), t.get("word")) not in done]
-            t0 = time.perf_counter()
+            t0, m0 = time.perf_counter(), time.monotonic()
             info = stream.speak(pcm, words, round(e["play_at"] * FPS), nf, tags)
-            stats.calls.append({"kind": "piece", "ms": 1000 * (time.perf_counter() - t0), "turn": body["turn"],
+            first = 1000 * (info["first_publish"] - m0) if info and info.get("first_publish") else None
+            stats.calls.append({"kind": "piece", "ms": 1000 * (time.perf_counter() - t0), "first_ms": first,
+                                "turn": body["turn"],
                                 "index": int(body["index"]), "audio_s": len(pcm) / 16000,
                                 "stages_ms": {k[:-2]: 1000 * info[k] for k in ("features_s", "search_s", "stitch_s",
                                                                                 "foot_lock_s")} if info else None})
@@ -103,4 +108,7 @@ def summarize(stats: ReplayStats) -> dict:
         if len(ms):
             out[kind] = {"n": int(len(ms)), "median_ms": float(np.median(ms)), "p95_ms": float(np.percentile(ms, 95)),
                          "max_ms": float(ms.max())}
+            first = np.array([c["first_ms"] for c in stats.calls if c["kind"] == kind and c.get("first_ms") is not None])
+            if len(first):
+                out[kind] |= {"first_median_ms": float(np.median(first)), "first_max_ms": float(first.max())}
     return out
