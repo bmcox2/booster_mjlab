@@ -2,8 +2,15 @@
 
 Written 2026-11-14. Roadmap step 8 (`roadmap.md`), the version Boston chose (option C, after the discussion that
 day): **a learned model that picks the next motion like an LLM picks the next word, but only from real
-library motion**, so the tracker never sees a pose it hasn't practised. Starts **after the robot day (Thu
-2026-11-19)**; only background data downloads may start earlier (they touch nothing the robot runs).
+library motion**, so the tracker never sees a pose it hasn't practised. Started 2026-11-14; robot deployment of
+the results comes later (Boston, 2026-11-14), so nothing here changes what the robot runs until a gate says so.
+
+**Revised 2026-11-14 after step 1** (numbers in `log.md` that day): (1) the words probe (M2) moves up to right after V2
+as **stage 2's go / no-go**: real people's strokes hit accents only at chance and audio predicts motion weakly
+(r ~ 0.2), so a learned selector stands or falls on words; (2) V7 targets what was measured (clip loading, foot lock,
+the foot-lock models' RAM), not search over many units (2-9 ms); (3) E1 measures through `MotionStream` (what the
+robot runs), with fixed descriptor scaling and repeat-based diversity; (4) the rating page (E2) is built early and is
+**the main evidence at both gates**, the numbers are guards.
 
 **Two stages, with a decision point in between:**
 1. **Vocabulary (V-steps).** All 19 training speakers instead of 3 (23.1 h of standing motion, ~66k units
@@ -30,18 +37,22 @@ its numbers as a baseline for the next-semester generator (option D).
 | Words for the model | **Frozen pretrained word vectors from a lookup file** (no extra network on the robot); upgrade to a small ONNX sentence encoder only if words turn out to matter and the lookup is weak | Runs on the Orin with numpy; replies use words BEAT never had |
 | Tier B (stepping) clips | **Not in the vocabulary.** Optionally tokenized as extra *training sequences* for the model (never played) | More sequence data without unsafe motion |
 | Training compute | Club GPU (`sigrobotics`) for the model; everything else on the laptop CPU | Model is small; the club PC disk is nearly full, so only the tokenized dataset (~100 MB) goes there |
-| Runtime budget (Orin) | First published frames ≤ 50 ms after a piece arrives (today 30–50 ms laptop); piece planning ≤ 250 ms; startup ≤ 20 s; planner RAM ≤ 1 GB | Today: 0.24 s max per piece and 5.2 s startup on the laptop at 20.5k units |
+| Runtime budget (Orin) | First published frames ≤ 50 ms after a piece arrives; piece planning ≤ 250 ms; startup ≤ 20 s; planner RAM: **set once measured on the K1** (`free -h`; was ≤ 1 GB) | Laptop, v0, units file + mmap clip pack: first frames 40 / 75 ms (median / max), pieces 102 / 281 ms, startup 2.2 s, RAM ~0.85 GB, most of it the two foot-lock MuJoCo models (~415 MB each), not the units |
+| Stage 2 go / no-go | **The words probe (M2), right after V2**: words + audio must predict the next motion word clearly better than audio alone on val, or stage 2 shrinks to variety / persona and M3–M5 wait | Real strokes are at chance on accents (E1), audio → motion r ~ 0.2 (`gesture_plan.md`): if words don't carry signal, a model has little to learn |
+| Gate evidence | **Viewer ratings (E2) decide; E1 numbers are guards** (falls, runtime, FD, repeats) | Beat hits reward v0 (its timing cost optimizes them) and FD uses our own descriptors |
 
 ## What we know (2026-11-14)
 
 - `train-a`: 19 speakers, 23.1 h, 899 takes (Miranda 3.15 h, Sophie 3.04, Solomon 2.60, Lawrence 2.56, Wayne 2.30,
   Carla 1.66, then 13 speakers with 0.05–0.94 h each). Library v0 = Wayne + Lawrence + Miranda, 7.8 h, 20.5k units.
-- On disk: audio for 391 takes (1.4 GB), TextGrids (word timings) for 17, `sem/` for all 1,620. Missing: audio
-  for ~500 train-a takes (~4–5 GB), TextGrids for ~880. Laptop: 86 GB free.
-- `Units(library_v0)` loads in 5.2 s on the laptop (a Python loop over units + full-frame arrays converted to
-  float64): ~17 s laptop / ~40 s Orin at 66k units unless precomputed.
-- Per-unit costs in `candidates()` are vectorized over all units, so search time grows slowly with the pool;
-  **measure before optimizing** (V7).
+- On disk (V1, 2026-11-14): audio + TextGrids for all 1,128 train-a / val / held-out takes; `sem/` for all 1,620.
+  Jaw gate: train-a 873/916 takes pass, val 65/70, held-out 133/142.
+- `Units(library_v0)` builds in 5.3 s; the units file (V6) loads in 0.03 s with identical replays.
+- Measured per piece (v0, laptop): features 8 ms, search 2-9 ms, stitch 1 ms (mmap clips; 58 ms with the `.npz`
+  pack), foot lock 105 / 250 ms (median / max). Pool size barely matters; foot lock does.
+- E1 baselines (held-out-val, 146 clips): beat hits real 20% (chance 20%; best 27% with strokes 0.22 s after the
+  accent), v0 50% (chance 26%); FD vs real units: real split half 0.05, v0 0.47, random 3.37; hand speed real 0.24,
+  v0 0.34 m/s.
 - Already built and reusable: unit cutting, audio features, jaw sync gate, Viterbi + transition cost, foot lock,
   context tags, `gesture mine` (sem-based candidates), `context-check`, clip pack, robot install.
 - Prior art for this exact hybrid (codebook + matching real clips): QPGesture (CVPR 2023, quantization +
@@ -52,18 +63,18 @@ its numbers as a baseline for the next-semester generator (option D).
 Work runs in four tracks; arrows are the only real dependencies.
 
 ```
-Track D (data, background):   V1 downloads ──► V2 library v1 ──► V4 quality gate ──► V5 clusters ─┐
-Track R (runtime, laptop):    V6 units file + lazy clips (on v0 first) ─► V7 measure (v0, then v1) ┤
-Track E (evaluation):         E1 metrics + baselines (on v0) ─► E2 rating page ────────────────────┤
-Track M (model, laptop→GPU):  M0 read ─► M1 tokenizer + M2 inputs (pilot on v0) ─► M3 pilot train ─┤
+Track D (data, background):   V1 downloads ──► V2 library v1 + labels ──► V4 quality gate ──► V5 clusters ─┐
+Track R (runtime, laptop):    V6 units file + lazy clips ─► V7 measure on the K1; foot lock + RAM ─────────┤
+Track E (evaluation):         E1 baselines ─► E1 through MotionStream ─► E2 rating page ───────────────────┤
+Track M (model, laptop→GPU):  M2 words probe (v0 now, v1 after V2) ══ GO / NO-GO ══► M0 ─► M1 ─► M3 pilot ─┤
                                                                                                     ▼
                                     V8 persona / variety + V9 named gestures v1 ─► GATE 1 (stage 1 ships)
                                                                                                     ▼
                                               M3 full train (v1 tokens) ─► M4 decode ─► M5 ─► GATE 2
 ```
 
-- **Started 2026-11-14** (Boston: start now, the robot path untouched until Thursday): V1 done, V3 / V6 / V7 / E1 built
-  on v0 (`log.md` 2026-11-14). New code is reached through `uv run vocab` until it folds into `gesture`.
+- **Started 2026-11-14**: V1 done, V3 / V6 / V7 (laptop) / E1 built on v0 (`log.md` 2026-11-14). New code is
+  reached through `uv run vocab` until it folds into `gesture`.
 - R, E and M develop on **library v0** while V1–V5 run, then switch to v1 by changing one path. A pilot
   model on v0's 3 speakers shakes out the tokenizer, training loop and ONNX export before the full data exists.
 - Your work runs alongside: cluster reviews (V5.4), the rating page (E2), the blind tests (gates).
@@ -83,8 +94,9 @@ Who: **[me]** = Claude builds it, **[you]** = needs you, **[gpu]** = club GPU ru
 ### V2. Library v1 (all 19 speakers)
 
 1. **[me]** `gesture build-library --speakers <all 19> --out library_v1.npz` (cached per take; parallel workers).
-   Add per unit: the **words** spoken in its audio window (from the TextGrid, shifted by the 0.44 s hand lead),
-   the take's **emotion**, the **sem** label overlapping it.
+   Per-unit labels in a sidecar file (`vocab unit-labels` -> `library_v1_labels.npz`, like the descriptors, so
+   they change without rebuilding the library): the **words** spoken in its audio window (TextGrid, the unit's
+   frames shifted by the 0.44 s hand lead), the take's **emotion**, the **sem** label overlapping it.
 2. **[me]** `gesture report`: units per speaker, hours, unit lengths, emotion minutes, sem counts.
    - **Check:** ~60–70k units; per-speaker numbers in `log.md`; v0's three speakers give the same units as before
      (same code, same cache).
@@ -131,11 +143,13 @@ Who: **[me]** = Claude builds it, **[you]** = needs you, **[gpu]** = club GPU ru
 
 ### V7. Runtime measurement (v0 now, v1 when ready)
 
-1. **[me]** `tools/planner_bench.py`: replays a recorded session through the planner without physics; reports
-   startup, peak RAM, per-piece planning (median / max), time to first published frames.
-2. **[me]** Run it on the laptop and **on the K1** (`--robot`, P2 only; ~5 min of robot time, no motors), for v0 and v1.
-3. **[me]** Only if over budget: restrict the per-segment search to the best few clusters first (cluster
-   centroids scored, then units inside them).
+1. **[me]** `tools/planner_bench.py` (done, laptop): replays a recorded session through the planner without physics;
+   startup, peak RAM, per-piece planning (median / p95 / max, per stage), time to first published frames.
+2. **[me]** v1 on the laptop: confirm search stays small at ~66k units.
+3. **[me]** Foot lock (105 / 250 ms per piece, the largest cost) and the two foot-lock MuJoCo models (~415 MB each):
+   find what holds the memory (meshes?) and whether a kinematics-only model does the same job.
+4. **[me]** When the robot is available again: the bench **on the K1** (P2 only, no motors, ~5 min), v0 and v1;
+   then set the RAM budget. (The search-within-clusters idea is dropped: search is 2-9 ms.)
    - **Check:** v1 on the K1 within the runtime budget in "Decisions".
 
 ### V8. Variety and persona
@@ -158,20 +172,29 @@ Who: **[me]** = Claude builds it, **[you]** = needs you, **[gpu]** = club GPU ru
 
 ### E1–E2. Evaluation harness (develop on v0 in parallel)
 
-1. **[me]** `gesture eval`: on **held-out speakers' audio + transcripts** (their real K1 motion as the reference),
-   for any selector: beat consistency (strong accents hit by a stroke end; v0: 84%), diversity (distinct clusters
-   per minute, repeats), a Fréchet distance between generated and real motion-descriptor distributions (the
-   "FGD" idea, on our descriptors), semantic hits (a semantic-type gesture near BEAT's labelled semantic words),
-   and runtime. Baselines: random retrieval, v0 retrieval, real mocap.
-2. **[me]** A rating page (a private claude.ai artifact, with storage): pairs of dubbed videos, order shuffled,
+1. **[me]** `vocab eval` (built 2026-11-14): **held-out speakers' audio + transcripts** (their real K1 motion as the
+   reference); baselines real, v0 retrieval, random retrieval.
+2. **[me]** Fixes after the first baselines:
+   - selectors run **through `MotionStream`** (`stream_replay`: pieces, pre-start, running loudness
+     normalization, foot lock), not `generate`; persona as a setting (`all` and the live persona);
+   - **beat hits at each selector's best lag** (real strokes end ~0.2 s after the accent) next to lag 0;
+   - **FD with frozen scaling**: one normalizer (fit on v0's units) saved and used for every library version;
+   - **diversity from what was picked**: distinct units and motion words per minute, the share of picks repeating
+     a pick from the last 60 s, the longest repeat; find out why random retrieval reused 50% of picks (a hub-unit
+     effect of the transition cost, or a bug);
+   - semantic hits once V2's sem labels exist.
+3. **[me]** The rating page (a private claude.ai artifact, with storage): pairs of dubbed videos, order shuffled,
    "which fits the speech better?", results saved for the gates. Videos rendered by `gesture live-video`.
-   - **Check:** baselines computed for v0; the page works with 3 test pairs.
+   Built as soon as E1 runs through `MotionStream`, so first ratings (v0 vs random vs real) calibrate it early.
+   - **Check:** the page works with 3 test pairs; first ratings show real > v0 > random (else the page or the
+     videos are not telling viewers apart).
 
 ### GATE 1: does stage 1 replace v0?
 
-- **[me]** E1 numbers v1 vs v0; 10-minute replays (pushes + delay): 0 falls; runtime within budget on the K1.
-- **[you]** + 3–5 people on the rating page: v1 vs v0, 10+ pairs each.
-- **Ship if:** no falls, within budget, viewers don't prefer v0 (≥ 50% v1), diversity up. Then `library_v1` /
+- **[you]** + 3–5 people on the rating page: v1 vs v0, 10+ pairs each. **This decides.**
+- **[me]** Guards: 10-minute replays (pushes + delay) with 0 falls; runtime within budget on the K1; FD not worse
+  than v0; repeats down.
+- **Ship if:** viewers don't prefer v0 (≥ 50% v1) and every guard holds. Then `library_v1` /
   units file / clip pack become the defaults (`CLAUDE.md`, `robot_install.sh`).
 
 ## Stage 2: the learned selector
@@ -192,8 +215,12 @@ Who: **[me]** = Claude builds it, **[you]** = needs you, **[gpu]** = club GPU ru
    - **Check:** step counts per split; cluster frequencies; a baseline "always the most common next cluster"
      accuracy, to beat.
 
-### M2. Inputs
+### M2. Inputs, and the words probe (moved up: stage 2's go / no-go)
 
+0. **[me]** **Probe first** (pilot on v0 now, again on v1 after V2): does a simple model predict a unit's motion
+   word (cluster) better from words + audio than from audio alone, on val takes? Logistic regression on averaged
+   word vectors and the audio summary; log-loss and top-5 accuracy vs a frequency baseline. **No clear gain from
+   words: stage 2 shrinks** (M3–M5 wait; stage 1 + variety / persona carry on). Clear gain: M0, M1, M3 go ahead.
 1. **[me]** Words: a pretrained word-vector table (e.g. GloVe 100-d, cut to a ~50k-word vocabulary, a few MB),
    averaged per window; unknown words skipped. Audio: the existing per-window summary + a few frame features
    (loudness / onset contour resampled to 8 points). Emotion and speaker as learned embeddings; speaker dropped
@@ -227,7 +254,7 @@ Who: **[me]** = Claude builds it, **[you]** = needs you, **[gpu]** = club GPU ru
 
 ### GATE 2: keep the model?
 
-- **Keep if:** viewers prefer it ≥ 60% over stage 1 (with enough pairs that 60% isn't noise), no falls, within budget.
+- **Keep if:** viewers prefer it ≥ 60% over stage 1 (with enough pairs that 60% isn't noise); guards as gate 1.
 - **Otherwise:** keep stage 1; write the numbers up (they are the baseline for option D next semester).
 
 ## Pitfalls
@@ -244,6 +271,9 @@ Who: **[me]** = Claude builds it, **[you]** = needs you, **[gpu]** = club GPU ru
 - **The robot can't show subtle differences** (no wrists / hands, ~4 cm tracking error): judge on the robot's
   rendered motion, not on human mocap.
 - **Runtime creep.** Every new feature goes through the V7 bench on the K1, not just the laptop.
+- **Metrics that reward the baseline.** v0's timing cost optimizes beat hits, so it beats real people on them; a
+  learned selector that moves like people would lose on that number. Read numbers against real mocap and
+  let viewers decide.
 
 ## Learn
 

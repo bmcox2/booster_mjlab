@@ -8,6 +8,9 @@ Kept apart from ``uv run gesture`` until the robot day (2026-11-19) so nothing t
     uv run vocab build-units [--library ...]            # V6: robot-side units file (no frame-level arrays)
     uv run vocab units-check [--units ...]              # V6 check: same replay from the units file as from the library
     uv run vocab eval [--selectors v0 random real]      # E1: metrics on held-out speakers
+    uv run vocab unit-labels [--library ...]            # V2: words / emotion / sem label per unit (sidecar file)
+    uv run vocab wordvec                                # GloVe 300-d lookup table (50k words, float16)
+    uv run vocab probe [--library ...]                  # M2 step 0: do words help predict the motion word?
 """
 
 from __future__ import annotations
@@ -32,16 +35,21 @@ def descriptors_path(library: Path) -> Path:
 @dataclass
 class DescriptorsCfg:
     library: Path = LIB_V0
+    normalizer_from: Path | None = GESTURE_DATA / "library_v0_descriptors.npz"
+    """Frozen scaling: reuse this file's normalizer (v0's), so distances and FD mean the same for every library
+    version. Fit afresh when the file is missing or is this library's own."""
 
 
 def descriptors(cfg: DescriptorsCfg) -> Path:
-    """Shape vectors + readable descriptors of every unit, normalized on this library (training speakers only)."""
+    """Shape vectors + readable descriptors of every unit (training speakers only)."""
     from booster_mjlab.gesture.generate import Units
 
     t0 = time.time()
     units = Units(cfg.library)  # for stroke counts with the clip around each unit
     d = D.library_descriptors(cfg.library, units.strokes)
-    norm = D.Normalizer.fit(d["shape"])
+    frozen = cfg.normalizer_from and cfg.normalizer_from.exists() and cfg.normalizer_from != descriptors_path(cfg.library)
+    norm = D.Normalizer.from_dict(np.load(cfg.normalizer_from)) if frozen else D.Normalizer.fit(d["shape"])
+    print(f"[descriptors] normalizer: {cfg.normalizer_from if frozen else 'fit on this library'}")
     out = descriptors_path(cfg.library)
     np.savez(out, **d, shape_z=norm(d["shape"]).astype(np.float32), readable_names=np.array(D.READABLE),
              unit_clip=units.clip, unit_start=units.a, unit_end=units.b, **norm.to_dict())
@@ -104,9 +112,17 @@ def neighbours(cfg: NeighboursCfg) -> Path:
     return path
 
 
+@dataclass
+class WordvecCfg:
+    n_words: int = 50_000
+    """Keep the most frequent words (GloVe is ordered by frequency)."""
+
+
 def main() -> None:
     import sys
 
+    from booster_mjlab.gesture import labels as LB
+    from booster_mjlab.gesture import probe as P
     from booster_mjlab.gesture import units_file as U
 
     cmds = {
@@ -114,6 +130,9 @@ def main() -> None:
         "neighbours": (NeighboursCfg, neighbours),
         "build-units": (U.BuildUnitsCfg, U.build_units),
         "units-check": (U.UnitsCheckCfg, U.units_check),
+        "unit-labels": (LB.LabelsCfg, LB.unit_labels),
+        "probe": (P.ProbeCfg, P.probe),
+        "wordvec": (WordvecCfg, lambda c: __import__("booster_mjlab.gesture.wordvec", fromlist=["build"]).build(c.n_words)),
     }
     if len(sys.argv) < 2 or sys.argv[1] in ("eval", "-h", "--help"):  # the eval harness pulls in more; load on demand
         from booster_mjlab.gesture import evaluate as E

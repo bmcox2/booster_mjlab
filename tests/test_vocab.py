@@ -101,3 +101,35 @@ def test_frechet():
     a = rng.normal(size=(2000, 4))
     assert frechet(a, a) < 1e-6
     assert abs(frechet(a, a + 2.0) - 16.0) < 0.1  # mean shift of 2 in 4 dims, same covariance
+
+
+def test_repeat_share():
+    from booster_mjlab.gesture.evaluate import _repeat_share
+
+    assert _repeat_share([1, 2, 1, 3], [0, 10, 50, 70]) == 0.25  # 1 again after 50 s
+    assert _repeat_share([1, 2, 1], [0, 10, 70]) == 0.0  # after 70 s: allowed
+
+
+def test_pieces():
+    from types import SimpleNamespace
+
+    from booster_mjlab.gesture.evaluate import _pieces
+
+    words = [(f"w{i}", 0.4 * i, 0.4 * i + 0.3) for i in range(25)]  # 10 s of speech, 0.1 s gaps
+    q = SimpleNamespace(reply=SimpleNamespace(feats=np.zeros((500, 5)), words=words))
+    p = _pieces(q)
+    assert p[0][0] == 0 and p[-1][1] == 500 and all(b == c for (_, b), (c, _) in zip(p, p[1:]))
+    assert all(40 <= b - a <= 300 for a, b in p)  # 0.8-6 s each
+
+
+def test_wordvec_mean(tmp_path):
+    from booster_mjlab.gesture.wordvec import WordVectors
+
+    path = tmp_path / "wv.npz"
+    np.savez(path, words=np.array(["robot", "the", "wave"]), vectors=np.eye(3, dtype=np.float16),
+             stop_words=np.array(["the"]))
+    wv = WordVectors(path)
+    v, n = wv.mean("The robot, the WAVE! unknownword")
+    assert n == 4 and np.allclose(v, [0.25, 0.5, 0.25])
+    v, n = wv.mean("The robot, the WAVE!", content_only=True)
+    assert n == 2 and np.allclose(v, [0.5, 0, 0.5])

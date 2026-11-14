@@ -34,7 +34,13 @@ def replay(stream, session: Path, lookahead_s: float = 3.0, margin_s: float = 0.
     ``stream.snapshot(stream.n_pub)``."""
     from booster_mjlab.gesture.live import replay_events
 
-    events = replay_events(session, gap_s, max_turns)
+    return run_events(stream, replay_events(session, gap_s, max_turns), lookahead_s, margin_s, pre_start)
+
+
+def run_events(stream, events: list[dict], lookahead_s: float = 3.0, margin_s: float = 0.1,
+               pre_start: bool = True) -> ReplayStats:
+    """Drive ``stream`` through events in the ``live.replay_events`` format (sorted by ``at``). A /piece body may carry
+    ``pcm`` (float 16 kHz samples) instead of base64 ``audio``."""
     stats = ReplayStats()
     while stream.n < round((lookahead_s + 2.0) * FPS):
         stream.extend_idle()
@@ -73,8 +79,11 @@ def replay(stream, session: Path, lookahead_s: float = 3.0, margin_s: float = 0.
                 if info:
                     turn["consumed"] = info.get("consumed", [])
         elif e["path"] == "/piece":
-            pcm = np.frombuffer(base64.b64decode(body["audio"]), "<i2").astype(np.float64) / 32767
-            rate = int(body["sample_rate"])
+            if "pcm" in body:
+                pcm, rate = np.asarray(body["pcm"], np.float64), 16000
+            else:
+                pcm = np.frombuffer(base64.b64decode(body["audio"]), "<i2").astype(np.float64) / 32767
+                rate = int(body["sample_rate"])
             if rate != 16000:
                 g = np.gcd(rate, 16000)
                 pcm = resample_poly(pcm, 16000 // g, rate // g)
