@@ -25,7 +25,7 @@ its numbers as a baseline for the next-semester generator (option D).
 |---|---|---|
 | Speakers in the vocabulary | **All 19 training speakers**, Tier A (`train-a`, train split) | Boston: variety first. Tier A = feet planted, what foot lock needs |
 | Personality | **Later, as a subset + a style input**: the planner filters candidates to a persona's speakers; the model takes a speaker token (or "any") | Boston: all the variety now, narrow to a personality later |
-| Held-out speakers (6: Nidal, Ayana, Li, Yingqing, Stewart, Kieks) | **Out of the vocabulary and training**; used only for evaluation | Keeps the comparison honest (recommended, confirm) |
+| Held-out speakers (6: Nidal, Ayana, Li, Yingqing, Stewart, Kieks) | **Out of the vocabulary and training**; used only for evaluation | Keeps the comparison honest (confirmed 2026-11-14, with the word lookup, Tier B and runtime budget rows) |
 | What a token is | **A cluster of similar units** ("motion word"), not a single unit | Every unit is unique and appears once; a model can't learn 66k one-off classes |
 | Words for the model | **Frozen pretrained word vectors from a lookup file** (no extra network on the robot); upgrade to a small ONNX sentence encoder only if words turn out to matter and the lookup is weak | Runs on the Orin with numpy; replies use words BEAT never had |
 | Tier B (stepping) clips | **Not in the vocabulary.** Optionally tokenized as extra *training sequences* for the model (never played) | More sequence data without unsafe motion |
@@ -62,7 +62,8 @@ Track M (model, laptop→GPU):  M0 read ─► M1 tokenizer + M2 inputs (pilot o
                                               M3 full train (v1 tokens) ─► M4 decode ─► M5 ─► GATE 2
 ```
 
-- **V1 can start now** (downloads only). Everything else after Thursday.
+- **Started 2026-11-14** (Boston: start now, the robot path untouched until Thursday): V1 done, V3 / V6 / V7 / E1 built
+  on v0 (`log.md` 2026-11-14). New code is reached through `uv run vocab` until it folds into `gesture`.
 - R, E and M develop on **library v0** while V1–V5 run, then switch to v1 by changing one path. A pilot
   model on v0's 3 speakers shakes out the tokenizer, training loop and ONNX export before the full data exists.
 - Your work runs alongside: cluster reviews (V5.4), the rating page (E2), the blind tests (gates).

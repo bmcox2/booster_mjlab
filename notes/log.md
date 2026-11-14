@@ -761,17 +761,114 @@ selector, kept only if it wins a blind test. D = next-semester research. **Perso
   lookup (no extra model on the robot); Tier B only as optional training sequences; runtime budget on the Orin
   (first frames <= 50 ms, piece planning <= 250 ms, startup <= 20 s, RAM <= 1 GB)
 
+## 2026-11-14: motion vocabulary started: all-speaker data (V1), descriptors (V3), units file (V6), planner bench (V7), eval harness (E1)
+
+Boston confirmed the four open decisions in `motion_tokens_plan.md` (held-out speakers out of training; words via a
+pretrained word-vector lookup; Tier B only as optional training sequences; the Orin runtime budget) and started the
+plan now instead of after Thursday: V1 downloads, plus tracks R and E developing on library v0. **Nothing the robot
+runs changed**: new modules only, with their own entry point `uv run vocab` (to fold into `gesture` after 2026-11-19).
+
+### V1: data for all training speakers
+- `uv run python tools/beat2_fetch.py` (sets `train-a`, `val`, `heldout` from `segments.json`; resumable; every file
+  checked against the repo's checksum, sha256 for wavs, git blob id for TextGrids): 779 wavs (4.85 GB) + 1,113
+  TextGrids (0.13 GB) in ~15 min at ~6 MB/s. Anonymous Hugging Face downloads hit HTTP 429 (rate limit) on the
+  per-file requests; the library waits and retries by itself (`hf auth login` would raise the limit). Log
+  `logs/gesture/vocab/fetch_2026-11-14.txt`
+- **Coverage 100%**: train-a 916/916, val 70/70, held-out 142/142 takes, audio + TextGrid. (916 = train / additional
+  takes of training speakers with at least one Tier A clip; the plan said 899. The held-out speakers' 242 `train`
+  takes were never segmented and aren't downloaded.)
+- Jaw sync gate `uv run python tools/beat2_jaw_gate.py` (cached per take in `~/robotics/data/gesture/jaw_sync.json`,
+  table `logs/gesture/vocab/jaw_gate_2026-11-14.txt`): **train-a 873/916 (95%)**, val 65/70, held-out 133/142
+  - train-a 100%: Lawrence, Carla, Lu, Carlos, Jorge, Itoi, Luqi, Hailing; Wayne 105/107, Scott 76/77, Solomon
+    104/107, Sophie 99/107, Miranda 97/107, Zhao 17/18, Tiffnay 20/22, Goto 18/21, Katya 18/22, Daiki 16/20,
+    Kexin 17/22. Held-out: Ayana 20/27, Stewart 24/26, the rest 100%
+  - Lags of +-2.00 s are the search limit (no match within +-2 s): Sophie's takes 27-31 in a row look like one
+    recording block with a bigger offset (a wider search could recover them; not needed)
+
+### V3: unit descriptors (on v0)
+- `gesture/descriptors.py`; `uv run vocab descriptors` -> `~/robotics/data/gesture/library_v0_descriptors.npz` (9 s)
+- Shape vector (66 numbers, for clusters and neighbours): each hand's trunk-frame path at 8 points (2 x 24), the 8
+  arm joints at start and end (2 x 8), log mean / peak hand speed (2). Normalized per group (shared spread inside a
+  group keeps the path's geometry), group weights paths 1.0, arm poses 0.5, energy 0.75
+- Readable descriptors: duration, mean / peak hand speed, reach, size, height, left share, symmetry, held fraction,
+  strokes, arms (still / left / right / both); `describe()` turns them into "both arms mirrored, wide, fast, chest
+  height, 1 stroke". v0 medians: 1.26 s, 0.34 m/s (both hands summed), size 0.155 m, highest hand 0.11 m above the
+  trunk origin; arms: both 12,473, right 2,911, left 2,675, still 2,455 of 20,514
+- Check `uv run vocab neighbours`: `logs/gesture/vocab/neighbours/library_v0_seed0.mp4` (each row: a random unit, then
+  its 5 nearest from other takes). Nearest distances 0.23-0.96 vs 2.34 for random pairs; in stills the rows look
+  alike (one hand raised by the head; right arm out to the side; arms down). **Motion not yet judged by eye**
+
+### V6: units file + memory-mapped clip pack (on v0)
+- `gesture/units_file.py`; `uv run vocab build-units --clips-from ~/robotics/data/gesture/clips_v0.npz` ->
+  `units_v0.npz` (**36.6 MB**, library 220 MB: every `Units` array, the frames of the 12 library clips named gestures
+  use, descriptors) and `clips_v0/` (`.npy` folder, float32, 98 MB, opened memory-mapped). `load_units()` returns a
+  real `Units`, `use_clip_pack()` installs the pack: `MotionStream` / `generate` unchanged
+- Check `uv run vocab units-check`: 27 per-unit arrays equal before and after adding named gestures; session
+  `2026-11-14_14-39-28` (8 turns) through `MotionStream` **identical frame for frame** from either source. Kept
+  float32 (exact); float16 isn't needed since the memory map keeps the pack out of RAM
+- `gesture/stream_replay.py`: a recorded session through `MotionStream` on a virtual clock (no physics, deterministic),
+  used by the check and the bench
+
+### V7: planner bench (laptop)
+`uv run python tools/planner_bench.py` (each config in a fresh process; whole 21-turn session, persona Miranda; rows
+appended to `logs/gesture/vocab/planner_bench.jsonl`):
+
+| config | startup | RAM | piece ms med / p95 / max | first frames ms med / max | pre-start first ms med / max |
+|---|---|---|---|---|---|
+| library + `.npz` pack (**robot today**) | 21.8 s | 1133 MB | 124 / 300 / 396 | 95 / 199 | 85 / 148 |
+| units file + `.npz` pack | 16.5 s | 823 MB | 122 / 301 / 390 | 93 / 191 | 84 / 148 |
+| units file + mmap pack | **2.2 s** | 849 MB | 102 / 237 / 281 | **40 / 75** | **29 / 33** |
+
+- **Finding: the `.npz` clip pack reads its whole 98 MB array the first time each clip is used** (`NpzFile[key]` loads
+  the full array on every access; 67 ms per new clip on the laptop). Stance calibration touches ~300 clips (the
+  startup), and stitching a piece 58 ms median / 155 max (1 ms memory-mapped). Expect worse on the Orin. Not changed
+  (robot code before Thursday): Boston's call, see Next
+- Peak RAM is the two MuJoCo `Grounder` models (~415 MB each with the K1 meshes), not the units: already over the
+  1 GB budget whatever the library size
+- With clips fast, foot lock is the largest cost per piece: 105 ms median / 250 max (published in 0.5 s chunks, so
+  the first frames don't wait for it all)
+
+### E1: evaluation harness (on v0)
+`gesture/evaluate.py` + `gesture/textgrid.py`; `uv run vocab eval [--set heldout-val] [--selectors real v0 random]`.
+Queries = held-out speakers' Tier A clips (their audio + TextGrid words, jaw-gated); `v0` / `random` = `gesture
+generate`'s selection + stitch (no foot lock) + forward kinematics. Metrics: beat hits (as `gesture check`) also at
+each selector's best lag; distinct motion words per minute (pilot k-means K=128 until V5); Fréchet distance of unit
+shape vectors vs the real held-out units (real = split half, the floor); hand speed; unit reuse; selection time.
+
+Baselines, held-out-val, 146 clips, 39.5 min (`logs/gesture/vocab/eval/2026-11-14_heldout-val_v0_baselines.json`):
+
+| selector | beat hit (chance) | best (lag) | words / min | FD | hands m/s | unit reuse |
+|---|---|---|---|---|---|---|
+| real | 20% (20%) | 27% (+0.22 s) | 26.3 | 0.05 (split half) | 0.24 | - |
+| v0 | 50% (26%) | 50% (-0.02 s) | 33.1 | 0.47 | 0.34 | 57% |
+| random | 15% (18%) | 20% (-0.46 s) | 19.2 | 3.37 | 0.20 | 50% |
+
+- Real people's stroke ends sit at chance on the accent itself and best ~0.2 s after it. v0's timing cost optimizes
+  exactly the beat-hit metric, so a selector that moves like people would score lower on it: **read beat hits at the
+  best lag, next to FD**, at the gates
+- v0 is livelier than held-out people (0.34 vs 0.24 m/s) and reuses units a lot across clips (57% of picks repeat an
+  earlier pick): a few "hub" units with cheap transitions win often. Input for V8 (variety)
+- Semantic hits need sem labels per unit (V2): not in yet
+- Tests: `tests/test_vocab.py` (TextGrid parser, descriptors, normalizer, Fréchet distance), 4 pass
+
+Commits: `53d096a`, `14bc8b7`.
+
 ## Next
 Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/onboard_plan.md`** (its work list is this week's to-do; decided 2026-11-13: speech loop, gesture generator and tracker all on the robot, its own mics + speaker). First: `gesture live --robot` (frames to shared memory) + `booster_deploy` task `k1_gesture_live`, rehearsed with `fake_robot.py`; `tools/robot_probe.sh` (to write) for the first robot access. Context gestures: built in sim 2026-11-13 (`context_gesture_plan.md`); waiting on your review (grading sheet, named-gesture picks, comparison videos, live test: that day's Open). Tracker on the real K1: 4 floor runs 2026-11-12, no falls.
 
 **1. Robot**
+- **Decide before Thursday: memory-mapped clip pack on the robot.** Today's `.npz` pack re-reads 98 MB the first time each clip is used: laptop startup 16-22 s and first frames of a piece 93 ms median / 191 max, vs 2.2 s and 40 / 75 ms memory-mapped (2026-11-14, V7 table; worse on the Orin). Fix = `gesture live --robot` calls `units_file.use_clip_pack(<clips folder>)` and `robot_install.sh` copies `clips_v0/` (or a one-line change in `generate._clip_pack` to read the arrays once: +98 MB RAM). Rehearse with `fake_robot.py` after
 - **Next robot access (before anything else):** `cd ~/projects/booster_deploy && ROBOT=booster@10.193.195.162 scripts/sync_to_robot.sh` (run logs + Walking exit, commit `2ed4b62`); `amixer -c 0 set PCM 60%` before any sound; check `cat /proc/asound/cards` shows card 1 (iFlytek mic) after moving the robot
 - Follow-ups from 2026-11-12: Step 6 arm sign check (gantry, `--dry-run`); film `ayana_0_9_9_t52-69` (the energetic clip) with a run log → `scripts/check_run.py` (ankle chatter, tracking, real vs reference size); mic at 1 m, motors on, own-speaker echo; `--audio` → card 0 by name (`plughw:CARD=Device,DEV=0`); SDK arms + head while Booster holds the legs; compute module (`free -h`)
 - Ask the lead (details in `deploy_audit.md`): mic cable (dropped out under motion); how the firmware applies ankle `kp`/`kd`, firmware version, real joint limits, Ctrl-C exit mode; milestone 1 change + the speech/LLM extension (then update `proposal.md`); battery, Booster's Doubao assistant
 - **IllinoisNet certificate renewal (JoinNow) before 2026-12-18** for the robot (`~/SecureW2_JoinNow.run`, run over `ssh -X` as `booster`, not root); credentials in `secrets/k1_access.md`
 
 **2. After Thursday**
-- **Motion vocabulary + learned selector: `motion_tokens_plan.md`** (V1 downloads may start before Thursday)
+- **Motion vocabulary + learned selector: `motion_tokens_plan.md`**. Done 2026-11-14 on v0: V1 (all audio + TextGrids, jaw gate), V3 code, V6, V7 on the laptop, E1 baselines. Next:
+  - [you] watch `logs/gesture/vocab/neighbours/library_v0_seed0.mp4`: does each row look like one kind of gesture? (V3 check)
+  - V2 library v1 (19 speakers; per unit words, emotion, sem label), then V3 descriptors on v1, V4 quality gate, V5 clusters; E1 on v1 and semantic hits; E2 rating page
+  - V7 on the K1 (`tools/planner_bench.py` with the robot's p2venv; no motors); RAM: why each `Grounder` holds ~415 MB (meshes?) before anything else
+  - After Thursday: fold `uv run vocab` into `uv run gesture`; `live` loads the units file + mmap clip pack
 - Gesture: barge-in cancel, listening nods, `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)
 - History experiment, club GPU (`git pull` first; same settings as `y1r48dhc` except the task, so the comparison is fair):
   ```
