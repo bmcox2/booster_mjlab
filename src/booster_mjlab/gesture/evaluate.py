@@ -201,7 +201,7 @@ class Retrieval:
 
 def _pieces(q: Query, target_s: float = 3.0, max_s: float = 6.0, min_s: float = 0.8) -> list[tuple[int, int]]:
     """Frame ranges like the speech loop's pieces: cut between words once a piece is ``target_s`` long and the next
-    word comes after a short gap (or at ``max_s`` regardless)."""
+    word comes after a short gap (or at the first word end past ``max_s`` regardless)."""
     n = len(q.reply.feats)
     words = q.reply.words
     cuts = [0]

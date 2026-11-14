@@ -119,7 +119,7 @@ def test_pieces():
     q = SimpleNamespace(reply=SimpleNamespace(feats=np.zeros((500, 5)), words=words))
     p = _pieces(q)
     assert p[0][0] == 0 and p[-1][1] == 500 and all(b == c for (_, b), (c, _) in zip(p, p[1:]))
-    assert all(40 <= b - a <= 300 for a, b in p)  # 0.8-6 s each
+    assert all(40 <= b - a <= 330 for a, b in p)  # 0.8 s to max_s (6 s) + one word
 
 
 def test_wordvec_mean(tmp_path):
