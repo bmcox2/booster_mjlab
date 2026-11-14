@@ -74,6 +74,10 @@ class EvalCfg:
     """Persona for the retrieval selectors (None: all library speakers)."""
     clips: Path | None = None
     """Clip pack v1 folder for stitching (default clips_<version>/ next to the library if it exists, else the .pkl files)."""
+    quality: bool = True
+    """Drop units the quality gate rejects (``<library>_quality.npz``, ``vocab quality``) if that file exists."""
+    max_side_shift: float | None = None
+    """Override ``GenCfg.max_side_shift`` (0.08 m today; the V4 sweep supports 0.12)."""
     clusters: int = 128
     """Motion words for the diversity numbers: frozen k-means centroids fit once on v0's shape vectors."""
     seed: int = 0
@@ -161,15 +165,38 @@ def load_queries(cfg: EvalCfg) -> tuple[list[Query], dict]:
 # ------------------------------------------------------------------------------------------------ selectors
 
 
+def _units(cfg: EvalCfg):
+    """Units of the library; with ``cfg.quality``, units the gate drops are marked like named gestures, which beat
+    retrieval never picks."""
+    from booster_mjlab.gesture.generate import Units
+    from booster_mjlab.gesture.quality import quality_path
+
+    units = Units(cfg.library)
+    qp = quality_path(cfg.library)
+    if cfg.quality and qp.exists():
+        keep = np.load(qp)["keep"]
+        units.named = units.named | ~keep
+        print(f"[eval] quality gate: {int((~keep).sum())} of {len(keep)} units left out")
+    return units
+
+
+def _gen(cfg: EvalCfg, random_baseline: bool):
+    from booster_mjlab.gesture.generate import GenCfg
+
+    gen = GenCfg(reply=Path("."), library=cfg.library, speaker=cfg.speaker, seed=cfg.seed, random_baseline=random_baseline)
+    if cfg.max_side_shift is not None:
+        gen.max_side_shift = cfg.max_side_shift
+    return gen
+
+
 class Retrieval:
     """``gesture generate``'s selection + stitch, then forward kinematics for the hand features."""
 
     def __init__(self, cfg: EvalCfg, random_baseline: bool):
         from booster_mjlab.gesture.generate import GenCfg, Units, _tool
 
-        self.units = Units(cfg.library)
-        self.gen = GenCfg(reply=Path("."), library=cfg.library, speaker=cfg.speaker, seed=cfg.seed,
-                          random_baseline=random_baseline)
+        self.units = _units(cfg)
+        self.gen = _gen(cfg, random_baseline)
         gc = _tool("ground_clip")
         self.g = gc.Grounder(gc.DEFAULT_GMR_XML, gc.DEFAULT_ROBOT_XML)
         self.names = [self.g.rob.body(b).name for b in range(1, self.g.rob.nbody)]
@@ -223,9 +250,8 @@ class StreamRun:
         from booster_mjlab.gesture.stream import MotionStream, StreamCfg
         from booster_mjlab.gesture.units_file import POLICY
 
-        self.units = Units(cfg.library)
-        gen = GenCfg(reply=Path("."), library=cfg.library, speaker=cfg.speaker, seed=cfg.seed,
-                     random_baseline=random_baseline)
+        self.units = _units(cfg)
+        gen = _gen(cfg, random_baseline)
         self.st = MotionStream(self.units, TrackingPolicy(POLICY).joint_names, gen, StreamCfg(), seed=cfg.seed)
 
     def run(self, queries: list[Query], gap_s: float = 2.0) -> tuple[list[dict], dict]:
