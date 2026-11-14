@@ -97,7 +97,7 @@ Real "done" only after hardware deployment.
 | 5 | **Speech loop streaming** (`speech_plan.md` step 4; steps 1–3 done) | First audio < 1 s median on the test set |
 | 6 | **Live conversation on the robot** ← *main work now, target 2026-11-19, all onboard* (`onboard_plan.md`) | 5-minute conversation, no fall, no manual restarts |
 | 7 | **LLM tool calls:** look_at, wave, point (barge-in once the K1 audio allows it) | The LLM triggers a wave or point at the right word |
-| 8 | **Neural generator** (only if retrieval looks repetitive; paper angle), then **mobility + presenting** | Beats retrieval in a blind viewer comparison; walks and gestures |
+| 8 | **Motion vocabulary + learned selector** (`motion_tokens_plan.md`, chosen 2026-11-14: all 19 training speakers, motion words, a model picks the next one from real clips); a generator of new motion (option D) next semester; then **mobility + presenting** | Stage 1 replaces library v0; the selector beats stage 1 in a blind viewer comparison; walks and gestures |
 
 Deferred: more Tier B / data cleanup beyond known bad clips, a speech framework switch (Pipecat /
 LiveKit), barge-in before the K1 mic check.

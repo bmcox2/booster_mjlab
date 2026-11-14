@@ -742,6 +742,25 @@ two misheard turns ("Um, ki tame cag?", "Boona.") got long confused replies; rep
 - Commands beyond gestures (walk, dance, look at me) = tool calls, roadmap step 7
 - Review list unchanged (grading sheet, picks: now also `wave`, `wave:long`, `arms_up`; comparison videos; mood videos)
 
+## 2026-11-14: decision: motion vocabulary + learned selector (option C), plan written
+
+Discussion after the live test: Boston found the named-gesture variants hard to pick because different ones fit
+different moments, and wants many options with descriptors so the robot chooses. Options weighed (A richer tags +
+descriptor matching, B matching by meaning with text embeddings, C a learned "next motion word" selector over real
+clips, D a generator of new motion from motion tokens). **Chosen: C**, staged: stage 1 = all-speaker vocabulary
+(descriptors, quality gate, clusters as motion words, fast robot-side units file), gate, then stage 2 = the learned
+selector, kept only if it wins a blind test. D = next-semester research. **Personality:** all the variety now
+(all 19 training speakers), narrow to a persona subset + style input later.
+
+- Plan: `notes/motion_tokens_plan.md` (steps V1-V9, E1-E2, M0-M5, two gates, four parallel tracks). Starts after
+  Thursday; V1 (downloads) may start before
+- Facts gathered: `train-a` = 19 speakers, 23.1 h, 899 takes (library v0: 3 speakers, 7.8 h); on disk audio for
+  391 takes, TextGrids for 17, `sem/` for all; `Units(library_v0)` loads in 5.2 s (-> ~17 s laptop / ~40 s Orin at
+  ~66k units unless precomputed: step V6)
+- Decisions made for Boston, to confirm: held-out speakers stay out of training; words via a pretrained word-vector
+  lookup (no extra model on the robot); Tier B only as optional training sequences; runtime budget on the Orin
+  (first frames <= 50 ms, piece planning <= 250 ms, startup <= 20 s, RAM <= 1 GB)
+
 ## Next
 Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/onboard_plan.md`** (its work list is this week's to-do; decided 2026-11-13: speech loop, gesture generator and tracker all on the robot, its own mics + speaker). First: `gesture live --robot` (frames to shared memory) + `booster_deploy` task `k1_gesture_live`, rehearsed with `fake_robot.py`; `tools/robot_probe.sh` (to write) for the first robot access. Context gestures: built in sim 2026-11-13 (`context_gesture_plan.md`); waiting on your review (grading sheet, named-gesture picks, comparison videos, live test: that day's Open). Tracker on the real K1: 4 floor runs 2026-11-12, no falls.
 
@@ -752,6 +771,7 @@ Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/
 - **IllinoisNet certificate renewal (JoinNow) before 2026-12-18** for the robot (`~/SecureW2_JoinNow.run`, run over `ssh -X` as `booster`, not root); credentials in `secrets/k1_access.md`
 
 **2. After Thursday**
+- **Motion vocabulary + learned selector: `motion_tokens_plan.md`** (V1 downloads may start before Thursday)
 - Gesture: barge-in cancel, listening nods, `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)
 - History experiment, club GPU (`git pull` first; same settings as `y1r48dhc` except the task, so the comparison is fair):
   ```
