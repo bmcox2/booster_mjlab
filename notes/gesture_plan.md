@@ -362,7 +362,8 @@ response time not worse than 1.47 s median (first live test).
 
 ## Step 8. Later (notes only, don't build yet)
 
-- **Context layer (semantic gestures + emphasis)**: design agreed 2026-11-11, after watching step 3
+- **Context layer: now its own plan, `context_gesture_plan.md` (2026-11-13: named gestures, emphasis, mood).**
+  Original sketch below. Design agreed 2026-11-11, after watching step 3
   (`log.md`: beats-only already reads as natural; what's missing is gestures that follow the words).
   Build after steps 4–5.
   - **Principle: sparse, on top of the beats, never instead of them.** People make meaning-carrying

@@ -13,8 +13,8 @@ One process, three threads:
 Events (``speech/src/speech/gesture.py`` sends them; times are ``time.monotonic()``, which all
 processes on one machine share):
 
-    POST /begin  {turn, text, t}                      the reply's first words exist (not voiced yet)
-    POST /piece  {turn, index, text, audio, sample_rate, words, play_time}   a voiced piece, queued to play
+    POST /begin  {turn, text, t, mood, tags}          the reply's first words exist (not voiced yet)
+    POST /piece  {turn, index, text, audio, sample_rate, words, play_time, tags}   a voiced piece, queued to play
     POST /end    {turn, played: [...], ended}         the reply finished; when each piece really played
     GET  /health                                      {"ok": true, "live": true, ...}
 
@@ -23,12 +23,19 @@ seconds before they play, so that's easy. The first piece plays the moment it is
 would start late, so at ``/begin`` (about 0.7 s earlier: the text exists, Kokoro is still voicing
 it) a **pre-start** gesture begins, chosen without audio; the real piece takes over when it arrives.
 
+Context gestures (``notes/context_gesture_plan.md``, ``gesture/context.py``): ``/begin`` may carry the reply's
+mood (``happy``, ``sad``) and the tags on its first words; each ``/piece`` its tags, timed to their words
+(``{tag, word, text, start, end}``). The planner keeps or drops each one (rate rules) and logs why.
+
 Each run writes ``logs/gesture/live/<time>/``: ``pieces.jsonl`` (per piece: when its motion was ready
 vs when its audio played), ``summary.json``, ``timeline.npz`` (the reference that was sent).
 
     uv run gesture live                                              # then start the speech loop
     uv run gesture live --replay-session speech/runs/<session> --replay-audio   # no mic: re-send a recorded session
     uv run gesture live --replay-session ... --no-viewer --push      # headless check
+    uv run gesture live --robot                                      # on the K1: no simulation, frames to
+                                                                     # shared memory for booster_deploy's
+                                                                     # k1_gesture_live task (onboard_plan.md)
 """
 
 from __future__ import annotations
@@ -36,12 +43,13 @@ from __future__ import annotations
 import base64
 import json
 import queue
+from collections import Counter
 import subprocess
 import sys
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -49,6 +57,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
 
+from booster_mjlab.gesture.context import ContextCfg
 from booster_mjlab.gesture.generate import FPS, LEAD_S, GenCfg, Units
 from booster_mjlab.gesture.stream import MotionStream, StreamCfg
 
@@ -86,6 +95,12 @@ class LiveCfg:
     replay_turns: int | None = None
     out_dir: Path = Path("logs/gesture/live")
     seed: int = 0
+    robot: bool = False
+    """On the robot: no simulation and no window; the timeline goes to shared memory (``shm_path``), where the
+    robot's control loop (booster_deploy task ``k1_gesture_live``) reads the frame for "now"."""
+    shm_path: Path = Path("/dev/shm/k1_gesture_reference")
+    context: ContextCfg = field(default_factory=ContextCfg)
+    """Context gestures (tags from the speech loop): ``--context.no-enabled`` = beats only."""
 
 
 def _policy_path(cfg: LiveCfg) -> Path:
@@ -126,7 +141,8 @@ def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> 
         base = t + gap_s  # the moment the user stopped talking
         name = f"{session.name}/{turn.name}"
         events.append({"at": base + ev.get("llm_first_chunk", chunks[0]["ready_s"] - 0.7), "path": "/begin",
-                       "body": {"turn": name, "text": chunks[0]["text"]}})
+                       "body": {"turn": name, "text": chunks[0]["text"], "mood": tts.get("mood"),
+                                "tags": [{"tag": t["tag"], "word": t["word"]} for t in chunks[0].get("tags", [])]}})
         for c in chunks:
             a = c["start_sample"]
             b = a + round(c["audio_seconds"] * rate)
@@ -135,7 +151,8 @@ def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> 
                      for w in tts["words"] if a / rate <= w["start"] < b / rate]
             events.append({"at": base + c["ready_s"], "path": "/piece", "play_at": base + c["played_s"],
                            "body": {"turn": name, "index": c["index"], "text": c["text"], "sample_rate": rate,
-                                    "audio": base64.b64encode(pcm.tobytes()).decode(), "words": words}})
+                                    "audio": base64.b64encode(pcm.tobytes()).decode(), "words": words,
+                                    "tags": c.get("tags", []), "mood": tts.get("mood")}})
         end = base + ev.get("playback_end", chunks[-1]["played_s"] + chunks[-1]["audio_seconds"])
         events.append({"at": end, "path": "/end", "played_at": [base + c["played_s"] for c in chunks],
                        "body": {"turn": name}, "wav": str(turn / "reply.wav"), "wav_at": base + chunks[0]["played_s"]})
@@ -215,22 +232,25 @@ class Tracker:
 def live(cfg: LiveCfg) -> dict:
     sys.stdout.reconfigure(line_buffering=True)
     sys.setswitchinterval(0.001)  # the planner (Python) must not hold up the 20 ms control loop for long
-    import mujoco
-
-    import booster_mjlab.tasks  # noqa: F401  (first: fills the task registry; other import orders hit a circular import)
+    if not cfg.robot:  # the simulation needs mjlab; the robot mode runs without it
+        import booster_mjlab.tasks  # noqa: F401  (first: fills the task registry; other import orders hit a circular import)
     from booster_mjlab.deploy import TrackingPolicy
-    from booster_mjlab.scripts.sim2sim import build_sim
 
     t_load = time.perf_counter()
     policy = TrackingPolicy(_policy_path(cfg))
-    sim = build_sim(cfg.task, policy)
+    sim = None
+    if not cfg.robot:
+        from booster_mjlab.scripts.sim2sim import build_sim
+
+        sim = build_sim(cfg.task, policy)
     units = Units(cfg.library)
     gen = GenCfg(reply=Path("."), library=cfg.library, speaker=cfg.speaker, seed=cfg.seed)
-    stream = MotionStream(units, policy.joint_names, gen, StreamCfg(margin_s=cfg.margin_s), seed=cfg.seed)
+    stream = MotionStream(units, policy.joint_names, gen, StreamCfg(margin_s=cfg.margin_s, context=cfg.context), seed=cfg.seed)
     while stream.n < round((cfg.lookahead_s + 2.0) * FPS):
         stream.extend_idle()
-    print(f"[live] ready in {time.perf_counter() - t_load:.1f} s ({len(units.a)} units, persona {cfg.speaker}, "
-          f"policy {policy.path.parent.name})")
+    named = {k: len(v) for k, v in stream.named_units.items()}
+    print(f"[live] ready in {time.perf_counter() - t_load:.1f} s ({int((~units.named).sum())} units, persona {cfg.speaker}, "
+          f"policy {policy.path.parent.name}; context {'on' if cfg.context.enabled else 'off'}, named gestures {named})")
 
     out = cfg.out_dir / datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     out.mkdir(parents=True, exist_ok=True)
@@ -240,7 +260,7 @@ def live(cfg: LiveCfg) -> dict:
     stop = threading.Event()
     turns: dict[str, dict] = {}
     pieces: list[dict] = []
-    stats = {"idle_plans": 0, "late_plans": 0, "plan_s": []}
+    stats = {"idle_plans": 0, "late_plans": 0, "plan_s": [], "tags": [], "moods": []}
 
     def now_frame() -> float:
         return (time.monotonic() - clock["t0"]) / dt
@@ -254,14 +274,18 @@ def live(cfg: LiveCfg) -> dict:
         kind, body, recv = job["kind"], job["body"], job["recv"]
         turn = turns.setdefault(body.get("turn", "?"), {"pieces": {}})
         if kind == "begin":
+            turn["mood"] = stream.begin_reply(body.get("mood"), int(now_frame()))
+            turn["begun"] = True
+            stats["moods"].append(turn["mood"])
             if not cfg.pre_start:
                 return
             # Long enough to cover voicing the first piece (~0.7 s) and the piece itself (~0.3 s per
             # word), in case the real piece never arrives.
             speech_s = 0.7 + max(1.0, 0.3 * len(body.get("text", "").split()))
-            info = stream.pre_start(round(speech_s * FPS), int(now_frame()))
+            info = stream.pre_start(round(speech_s * FPS), int(now_frame()), body.get("tags"))
             if info:
                 turn["pre_start"] = {"motion_start": frame_time(info["start_frame"]), "committed": time.monotonic(), "recv": recv}
+                turn["consumed"] = info.get("consumed", [])
             return
         if kind == "piece":
             pcm = np.frombuffer(base64.b64decode(body["audio"]), "<i2").astype(np.float64) / 32767
@@ -272,11 +296,36 @@ def live(cfg: LiveCfg) -> dict:
             words = [(w["word"], float(w["start"]), float(w["end"])) for w in body.get("words", [])]
             play = float(body["play_time"])
             nf = int(now_frame())
-            info = stream.speak(pcm, words, round((play - clock["t0"]) / dt), nf)
+            if not turn.get("begun"):  # no /begin (pre-start off or lost): start the reply here
+                turn["mood"] = stream.begin_reply(body.get("mood"), nf)
+                turn["begun"] = True
+                stats["moods"].append(turn["mood"])
+            tags = body.get("tags") or []
+            if int(body["index"]) == 0 and turn.get("consumed"):  # already placed at pre-start
+                done_ = {(c["tag"], c["word"]) for c in turn["consumed"]}
+                for c in turn["consumed"]:  # now the real word time is known: log it, to measure the estimate
+                    t = next((t for t in tags if (t.get("tag"), t.get("word")) == (c["tag"], c["word"]) and "start" in t), None)
+                    if t is not None:
+                        c["word_frame"] = round((play - clock["t0"]) / dt) + round(float(t["start"]) * FPS)
+                        c["text"] = t.get("text")
+                tags = [t for t in tags if (t.get("tag"), t.get("word")) not in done_]
+            info = stream.speak(pcm, words, round((play - clock["t0"]) / dt), nf, tags)
             done = time.monotonic()
             rec = {"turn": body["turn"], "index": int(body["index"]), "text": body.get("text", ""),
                    "audio_s": len(pcm) / 16000, "recv": recv, "committed": done, "play_expected": play,
                    "plan_s": done - job["start"], "queue_s": job["start"] - recv, "motion": info is not None}
+            tag_log = (info["tags"] if info else stream.last_tags if tags else [])
+            if int(body["index"]) == 0:
+                tag_log = list(turn.get("consumed", [])) + list(tag_log)
+            if tag_log:
+                for t in tag_log:
+                    if "target_frame" in t:
+                        t["target_time"] = frame_time(t["target_frame"])
+                    if "word_frame" in t:
+                        t["word_time"] = frame_time(t["word_frame"])
+                rec["tags"] = tag_log
+                stats["tags"] += [{**t, "turn": body["turn"], "piece": int(body["index"])} for t in tag_log]
+            rec["mood"] = turn.get("mood", "neutral")
             if info:
                 rec.update(motion_start=frame_time(info["start_frame"]), first_changed=frame_time(info["first_frame"]),
                            late_frames=info["late_frames"], units=len(info["units"]),
@@ -288,6 +337,7 @@ def live(cfg: LiveCfg) -> dict:
             turn["pieces"][rec["index"]] = rec
             return
         if kind == "end":
+            stream.end_reply(int(now_frame()), int(now_frame()))
             played = body.get("played") or []
             rows = []
             for i, rec in sorted(turn["pieces"].items()):
@@ -299,6 +349,7 @@ def live(cfg: LiveCfg) -> dict:
                     rec["start_late_s"] = rec["motion_start"] - (play - LEAD_S)
                 if i == 0 and "pre_start" in turn:
                     rec["pre_start_before_audio_s"] = play - turn["pre_start"]["motion_start"]
+                    stream.note_voice_delay(rec["pre_start_before_audio_s"])  # for tags on the next reply's first words
                 rec["rel"] = {k: round(rec[k] - play, 3) for k in ("recv", "committed", "motion_start") if k in rec}
                 rows.append(rec)
                 pieces.append(rec)
@@ -407,9 +458,11 @@ def live(cfg: LiveCfg) -> dict:
 
     # ------------------------------------------------------------------------------- control loop
 
-    tracker = Tracker(policy, sim, cfg.push, cfg.obs_delay_steps, cfg.seed, cfg.fade_in_s)
+    tracker = writer = None
+    if not cfg.robot:
+        tracker = Tracker(policy, sim, cfg.push, cfg.obs_delay_steps, cfg.seed, cfg.fade_in_s)
     viewer = None
-    if cfg.viewer:
+    if cfg.viewer and not cfg.robot:
         import mujoco.viewer
 
         viewer = mujoco.viewer.launch_passive(sim.model, sim.data, show_left_ui=False, show_right_ui=False)
@@ -419,6 +472,11 @@ def live(cfg: LiveCfg) -> dict:
 
     lateness, skipped = [], 0
     clock["t0"] = time.monotonic()
+    if cfg.robot:
+        from booster_mjlab.deploy.shared_reference import ReferenceWriter
+
+        writer = ReferenceWriter(policy.joint_names, dt, clock["t0"], path=cfg.shm_path, capacity=2048)
+        print(f"[live] reference -> {cfg.shm_path} (start booster_deploy's k1_gesture_live to follow it)")
     if cfg.replay_session:
         threading.Thread(target=replayer, daemon=True).start()
     print(f"[live] running; events on {url}" + ("" if cfg.replay_session else " (start the speech loop; Ctrl-C to stop)"))
@@ -442,6 +500,17 @@ def live(cfg: LiveCfg) -> dict:
                 continue
             lateness.append(max(0.0, -wait))
             clock["k"] = k
+            if writer is not None:
+                # Every tick, (re)write everything planned from now on: a new plan can change frames that
+                # were written but not yet played. The reader picks the frame for its own clock.
+                got = stream.published(k, k + writer.capacity // 2)
+                if got is None:
+                    stream.starved += 1
+                    writer.beat()
+                else:
+                    writer.write(k, *got)
+                k += 1
+                continue
             fell = tracker.step(k, *stream.frame(k))
             k += 1
             if fell is not None:
@@ -454,6 +523,8 @@ def live(cfg: LiveCfg) -> dict:
     server.shutdown()
     if viewer is not None:
         viewer.close()
+    if writer is not None:
+        writer.close()  # the robot sees "closed": holds, then eases to standing
 
     # ------------------------------------------------------------------------------- summary
     late = np.array(lateness) if lateness else np.zeros(1)
@@ -462,7 +533,8 @@ def live(cfg: LiveCfg) -> dict:
     first_late = [p["start_late_s"] for p in first if "start_late_s" in p]
     pre = [p["pre_start_before_audio_s"] for p in first if "pre_start_before_audio_s" in p]
     summary = {
-        "seconds": k * dt, "falls": tracker.falls, "max_drift_cm": 100 * tracker.drift, "replies": len(first), "pieces": len(pieces),
+        "seconds": k * dt, "falls": tracker.falls if tracker else None,
+        "max_drift_cm": 100 * tracker.drift if tracker else None, "robot": cfg.robot, "replies": len(first), "pieces": len(pieces),
         "pieces_without_motion": sum(not p["motion"] for p in pieces),
         "later_pieces_ready_before_audio_s": {"min": min(later), "median": float(np.median(later))} if later else None,
         "later_pieces_under_lead": sum(x < LEAD_S for x in later),
@@ -475,13 +547,26 @@ def live(cfg: LiveCfg) -> dict:
         "frames_skipped": skipped, "pre_start": cfg.pre_start, "push": cfg.push, "obs_delay_steps": cfg.obs_delay_steps,
         "seed": cfg.seed, "fade_in_s": cfg.fade_in_s, "task": cfg.task, "policy": str(policy.path),
         "t0_monotonic": clock["t0"], "replay": bool(cfg.replay_session),
+        "context": {"enabled": cfg.context.enabled, "rate_scale": cfg.context.rate_scale,
+                    "named_variants": {k: len(v) for k, v in stream.named_units.items()},
+                    "moods": dict(Counter(stats["moods"])),
+                    "kept": dict(Counter(t["tag"] for t in stats["tags"] if t.get("kept"))),
+                    "dropped": dict(Counter(f"{t['tag']}:{t['dropped']}" for t in stats["tags"] if "dropped" in t))},
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
+    if stats["tags"]:
+        with open(out / "tags.jsonl", "w") as f:
+            for t in stats["tags"]:
+                f.write(json.dumps(t) + "\n")
+        print(f"[live] context: kept {summary['context']['kept']}, dropped {summary['context']['dropped']}, "
+              f"moods {summary['context']['moods']}")
     # Everything the tracker read, in order: `gesture live-video` runs it again to film this run.
     np.savez(out / "timeline.npz", **stream.snapshot(k), t0_monotonic=clock["t0"], steps=k,
-             final_qpos=sim.data.qpos.copy())
-    print(f"[live] {summary['seconds']:.0f} s, {len(first)} replies, {len(pieces)} pieces | falls {len(tracker.falls)}, "
-          f"max drift {summary['max_drift_cm']:.1f} cm | loop late p99 {summary['loop_late_ms']['p99']:.1f} ms")
+             **({} if sim is None else {"final_qpos": sim.data.qpos.copy()}))
+    body = (f"falls {len(tracker.falls)}, max drift {summary['max_drift_cm']:.1f} cm" if tracker
+            else f"frames not planned in time {stream.starved}")
+    print(f"[live] {summary['seconds']:.0f} s, {len(first)} replies, {len(pieces)} pieces | {body} | "
+          f"loop late p99 {summary['loop_late_ms']['p99']:.1f} ms")
     if later:
         print(f"[live] pieces after the first: motion ready {np.median(later):.2f} s before its audio (median; min {min(later):.2f}; "
               f"{summary['later_pieces_under_lead']} of {len(later)} under {LEAD_S} s)")

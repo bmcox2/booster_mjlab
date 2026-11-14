@@ -126,7 +126,14 @@ the bench measures them.
 
 ### Step 2. Context gestures in sim (Mon 11-16 – Wed 11-18, after step 1.5)
 
-Design: `gesture_plan.md` step 8. Ships to the robot as library units and prompt changes; nothing robot-side.
+**Detailed plan: `context_gesture_plan.md` part A (steps C0–C4)**; it supersedes the sub-steps below where they
+differ (tags in curly braces, not square brackets, which Orpheus reads as voice directions). Ships to the robot as
+library units and prompt changes; nothing robot-side.
+
+**Status 2026-11-13 evening: built and tested in sim** (all of part A + mood); left for you: grade the tagged
+replies, pick the named-gesture variants, watch the comparison videos, a live test with the mic. Details and
+results in `context_gesture_plan.md`. Robot side: the planner needs `data/clips_v0.npz` + `tools/ground_clip.py`
+on the K1 (`robot_install.sh` copies both now; before this fix `gesture live --robot` could not have started there).
 
 1. **[me]** Tag format: the LLM may add `[emph]...[/emph]`, `[wave]`, `[point_you]`, `[point_self]` inline. The speech
    loop strips tags before TTS, maps each to its word's time, and sends them with the `/piece` event.

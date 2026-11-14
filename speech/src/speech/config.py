@@ -1,5 +1,6 @@
 """Load config.toml and .env so every stage reads the same settings."""
 
+import os
 import tomllib
 from pathlib import Path
 
@@ -19,8 +20,29 @@ def latest_turn() -> Path:
     return turns[-1]
 
 
+def _merge(base: dict, over: dict) -> dict:
+    """``over`` laid on ``base``, table by table (a key in ``over`` replaces the same key in ``base``)."""
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
 def load_config() -> dict:
-    """Read speech/config.toml into a dict, and put .env's keys (GROQ_API_KEY) in the environment."""
+    """Read speech/config.toml into a dict, and put .env's keys (GROQ_API_KEY) in the environment.
+
+    With SPEECH_PROFILE=<name> set, config.<name>.toml is laid on top: it lists only what differs
+    (config.robot.toml: the K1's mic and speaker, no local models; tools/robot_conversation.sh sets it)."""
     load_dotenv(SPEECH_DIR / ".env")
     with open(SPEECH_DIR / "config.toml", "rb") as f:
-        return tomllib.load(f)
+        cfg = tomllib.load(f)
+    profile = os.environ.get("SPEECH_PROFILE", "")
+    if profile:
+        with open(SPEECH_DIR / f"config.{profile}.toml", "rb") as f:
+            cfg = _merge(cfg, tomllib.load(f))
+        cfg["profile"] = profile
+    ctx = cfg.get("context", {})
+    if ctx.get("enabled") and ctx.get("prompt") and "llm" in cfg:
+        # Context gestures (notes/context_gesture_plan.md): the tag vocabulary is part of the system prompt.
+        cfg["llm"]["system_prompt"] = cfg["llm"]["system_prompt"].rstrip() + "\n\n" + ctx["prompt"].strip()
+    return cfg

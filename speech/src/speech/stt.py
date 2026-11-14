@@ -54,7 +54,8 @@ class GroqWhisper:
         segments = []
         for s in r.get("segments") or []:
             segments.append({"start": round(s["start"], 3), "end": round(s["end"], 3),
-                             "text": s["text"].strip(),
+                             "text": s["text"].strip(), "avg_logprob": s.get("avg_logprob"),
+                             "no_speech_prob": s.get("no_speech_prob"),
                              "words": [w for w in words if s["start"] <= w["start"] < s["end"]]})
         return segments, f"groq/{self.model}"
 
@@ -71,6 +72,7 @@ class LocalWhisper:
         segments, _ = self.model.transcribe(audio, language="en", word_timestamps=True,
                                             initial_prompt=self.prompt or None)
         out = [{"start": round(s.start, 3), "end": round(s.end, 3), "text": s.text.strip(),
+                "avg_logprob": s.avg_logprob, "no_speech_prob": s.no_speech_prob,
                 "words": [{"word": w.word.strip(), "start": round(w.start, 3), "end": round(w.end, 3),
                            "probability": round(w.probability, 3)} for w in s.words]}
                for s in segments]
@@ -104,8 +106,13 @@ class SpeechToText:
             error = f"{type(e).__name__}: {e}"[:300]
             print(f"(speech-to-text provider failed, using the fallback: {error})")
             segments, provider = self.fallback.transcribe(audio)
+        lp = [s["avg_logprob"] for s in segments if s.get("avg_logprob") is not None]
         return {
             "text": " ".join(s["text"] for s in segments).strip(),
+            # How sure Whisper was: the lowest segment's average log-probability per token (0 = certain).
+            # Measured 2026-11-14: garbled turns ("Um, ki tame cag?", "Boona.") -1.01 and -0.82; 89 good turns
+            # -0.54 or higher, median -0.21. [stt] unclear_logprob (-0.65) marks a turn as unclear.
+            "confidence": round(min(lp), 3) if lp else None,
             "segments": segments,
             "audio_seconds": round(len(audio) / WHISPER_SAMPLE_RATE, 3),
             "transcribe_seconds": round(time.monotonic() - start, 3),

@@ -582,8 +582,168 @@ Plan: **`notes/onboard_plan.md`**.
   canned clip → conversation on the gantry → floor
 - K1 manual (Feishu export): wired SSH `booster@192.168.10.102`, Orin NX; datasheets disagree on 8 vs 16 GB
 
+## 2026-11-13: onboard build, part 1: Claude backend + LLM comparison, shared reference, k1_gesture_live, robot install
+
+Plan: `notes/onboard_plan.md` steps 0 and 1.1-1.6.
+
+### LLM (step 0)
+- `speech/src/speech/llm.py`: `ClaudeModel` (Anthropic SDK 2.8, streaming) next to `ChatModel` (OpenAI-compatible,
+  Groq); `[llm] provider` picks a `[llm.<name>]` table, `fallback` answers when the provider fails before saying
+  anything (tested: a broken Claude key falls back to Groq). **Default now `claude-haiku-5-5`, effort low, thinking
+  off; Groq gpt-oss-120b is the fallback.** Boston's call: Haiku, upgrade if it isn't good enough
+- `speech/bench/llm_compare.py`: all 134 recorded turns (request.json, today's system prompt), candidates
+  interleaved; first speakable piece = when the chunker could hand words to TTS:
+
+| Model (effort low) | First piece median / p90 | First token median | Words | $ / 10 turns |
+|---|---|---|---|---|
+| Groq gpt-oss-120b | **0.38 / 0.51 s** | 0.36 s | 11 | free tier |
+| Claude Haiku 5.5, thinking off | 0.85 / 1.20 s | 0.58 s | 16 | 0.0006 |
+| Claude Sonnet 5.5, thinking off (`between_tools`) | 1.35 / 1.76 s | 0.92 s | 15 | 0.011 |
+| Claude Opus 5.5 (thinking can't be turned off) | 1.74 / 2.15 s | 1.42 s | 18 | 0.030 |
+
+- **Haiku costs ~0.5 s of response time vs Groq** (response was 1.5-1.6 s median live); Sonnet ~1 s, Opus ~1.4 s.
+  Claude also sends bigger chunks: first token 0.58 s but first speakable piece 0.85 s. 0 errors, 0 cut-offs
+  except 1 Sonnet reply. Blind read: `speech/runs/_bench/llm_compare_pairs.md` (key at the bottom)
+- `uv add anthropic`; key in `speech/.env` (`ANTHROPIC_API_KEY`)
+
+### Robot runtime (steps 1.1-1.6)
+- `src/booster_mjlab/deploy/shared_reference.py` (numpy only): `ReferenceWriter` / `ReferenceReader` over a ring of
+  50 Hz frames in `/dev/shm/k1_gesture_reference` (`np.memmap`; seqlock + per-slot stamps; a restarted writer renames
+  a new file into place, so a reader never maps a half-made file: SIGBUS would kill the control loop) and
+  `LiveReference` (attach / re-attach, fade-in from the robot's pose, heading aligned to the robot's, stream lost:
+  hold 0.5 s then ease to standing over 2 s). `tests/test_shared_reference.py`: 5 tests incl. two processes, writer
+  restart, and that booster_deploy's copy is identical
+- `gesture live --robot`: no simulation, no mjlab import; every 20 ms rewrites all planned frames from now on
+  (`MotionStream.published`). Reader at 50 Hz on a replayed session: 1,345/1,361 reads ok, the 15 stale ones at
+  shutdown; largest joint step 0.111 rad = the timeline's own (frame 947), so the path adds nothing
+- `booster_deploy` task **`k1_gesture_live`** (`tasks/gesture_tracking/gesture_live.py`, subclass of the clip task:
+  same checkpoint checks, gains, 60 deg stop, joint limits; logs `ref_state`). **Fake-robot rehearsal**
+  (`fake_robot.py --press x@2 a@6`, planner replaying 3 turns): 0 falls, max tilt 6.5 deg, loop 20.0 ms median
+  (max 24.6), arms 3.3 deg mean error (real robot 2026-11-12: 3.0); fade-in 2.0 s -> tracking 15.1 s -> planner
+  closed -> hold 0.5 -> ease 2.0 -> standing
+- Speech without torch: `SpeechDetector` runs Silero's ONNX file with onnxruntime directly (identical probabilities,
+  max difference 0.0 on a recorded turn); `pyproject.toml`: local models (faster-whisper, Kokoro, silero-vad) in a
+  `local` dependency group, installed by default on the laptop, skipped on the robot (`uv sync --no-group local`:
+  271 MB vs 5.8 GB). `SPEECH_PROFILE=robot` lays `speech/config.robot.toml` over `config.toml` (XFM mic, C-Media
+  speaker (name to check), no local STT fallback, TTS fallback a cloud voice); TTS fallback can be any engine
+- Planner deps on the robot: numpy scipy mujoco onnxruntime tyro (321 MB venv; checked by running `--robot` in it)
+- `tools/robot_install.sh` (copies to `~/gesture_conv`, sets up both environments, `--keys`, `--to-dir` tested
+  locally: 768 MB) and `tools/robot_conversation.sh` (tmux `conv`: planner, speech, tracker)
+
+### Open
+- TTS for the robot not chosen (Cartesia vs Orpheus paid); `config.robot.toml`'s fallback = main engine for now
+- Robot: `libportaudio2` present? device names for mic / speaker; `DEPLOY_PY` (which Python ran deploy.py)
+- Step 1.5 with a live mic (only replayed sessions so far); step 2 (context gestures); step 3 (robot access)
+
+## 2026-11-13: context gestures, built in sim (named gestures, emphasis, mood) + robot clip pack
+
+Plan: `notes/context_gesture_plan.md` (written today: research + steps), part A (C0-C4) and M1-M2 built. Onboard
+plan step 2.
+
+### Research (details and sources in the plan)
+- Others: the anchor paper and Semantic Gesticulator use an LLM + a semantic gesture library on top of audio-driven
+  beats; Semantic Gesticulator's LLM writes the gesture name inline at the trigger word (fine-tuned 97.8% valid
+  vs zero-shot 56.7%), Torshizi et al.: closed list + examples best, GPT-4 alone over-points at itself on "I".
+  Mood on robots (Xu et al., NAO): modulate amplitude, hand height, head, speed. No paper gives rate rules.
+- **BEAT2 data:** emotion is fixed by take number (checked against BEAT v1's per-take files: 65-72 happiness,
+  73-80 anger, 81-86 sadness, ...); library v0 has 3-8 min per emotion per speaker. Happy takes move hands ~1.4x
+  faster than neutral, sad 0.7-0.9x and 2-17 cm lower (all three speakers). BEAT2 `sem/` (gesture type, span,
+  trigger word): 5.9 semantic gestures / min, 11.8% of talking time; self-pointing common (262), pointing at a
+  listener rare (36)
+
+### Built
+- Speech: `speech/src/speech/context.py` (tags `{wave}` `{point:you}` `{point:me}` `{big}` `{nod}` `{shake}`
+  `{emph}` `{mood:happy|sad}`; parse, carry across pieces, time to TTS words), stripped before TTS in
+  `streaming.py`, sent with `/begin` (mood, early tags) and `/piece` (timed tags); `reply.json` `text` is clean
+  (history), `tagged_text` keeps tags. `[context]` in `config.toml` (switch + prompt). Tests: `speech/tests/` (7)
+- Generator: `gesture/context.py` (rate rules, moods, head / arm-size modulation applied at publish time),
+  `stream.py` (named gesture forced onto its word, stroke 0.1 s before it, snapped to an accent; emphasis = intensity
+  +1 sd, stroke-timing x4, big-reach units, calm before/after, arm gain + head dip; nod / shake on the head; mood
+  ramps in 1 s, fades 5 s after the reply), `live.py` (tags in, `tags.jsonl`, summary), `named.py`
+  (`gesture mine` / `named-pick`), `context_check.py`. `generate.candidates(ctx=...)`; named units excluded from
+  beats. Tests: `tests/test_gesture_context.py`
+- Named gestures: `gesture mine` -> `logs/gesture/named/*.mp4` review grids; `named_gestures.json` holds the top 3
+  per tag (**provisional**). By eye: big and wave clear, point:me mostly, point:you unclear
+- Tools: `speech/bench/context_session.py` (scripted 8-turn session through the real streaming path, Kokoro),
+  `speech/bench/context_bench.py` (LLM tagging, with vs without the tag prompt)
+
+### Results
+- LLM (Haiku 5.5), 182 recorded + written turns: 0 tags spoken, 0 unknown, first piece 0.82 vs 0.86 s without the
+  prompt. Happy mood on 40% of replies at first (my greeting example had one); tightened: 16%, and the right ones
+  (jokes, good news; sad on loss / failure)
+- Sim replays of the scripted session (40 ms delay; one with pushes), sparse and dense: **0 falls**, drift 8-10 cm;
+  named strokes 0.10 s before their word, motion peak within 0.02 s of plan (two crossfade outliers 0.18 / 0.36 s);
+  emphasis: chosen stroke 0.00-0.06 s from the accent, hands 1.3-4.5x the reply median before it, but **no visible
+  hold after** it; mood (same 8 replies, forced): hand speed happy 0.81 (x1.53), neutral 0.53, sad 0.16 m/s (x0.29),
+  sad hands 9 cm lower, happy head up 0.09 rad; 0 falls
+- Named-gesture mining now skips candidates over 7 rad/s on head / arm joints (the first top two `big` were 10-11
+  rad/s mocap spikes); comparison videos re-rendered with the new picks
+- Videos to judge (same audio, same seed): `logs/gesture/context_compare/{1_beats_only,2_sparse,3_dense}.mp4`;
+  mood (same tag-free replies, forced): `logs/gesture/context_moods/{neutral,happy,sad}.mp4` (silent)
+
+### Robot: the planner could not have started on the K1 (fixed)
+- `gesture live --robot` stitches from the library's source clips (absolute laptop paths, 2.3 GB folder) and
+  imports `tools/ground_clip.py`, which loads GMR's K1 model for its joint order: none of that was copied by
+  `robot_install.sh` (its `--to-dir` test ran on the laptop, where all of it exists)
+- Fix: `uv run gesture clip-pack` -> `~/robotics/data/gesture/clips_v0.npz` (all 2,490 source clips, 98 MB),
+  used when `$GESTURE_CLIP_PACK` is set (`robot_conversation.sh` sets it); `ground_clip.GMR_K1_JOINTS` when GMR is
+  missing; `robot_install.sh` copies the pack (rebuilds it if older than the library / named gestures) and
+  `ground_clip.py`
+- Tested as the robot would run it: `robot_install.sh --to-dir` (862 MB), then the copied planner with a fake HOME
+  (no GMR, no data folders), `$GESTURE_CLIP_PACK`, and a Python audit hook that fails on any read of a laptop-only
+  file: the scripted session replayed in `--robot` mode with all frames planned in time, all 9 tags kept, planning
+  <= 0.24 s per piece
+
+### Open
+- **[you]** grade `speech/runs/_bench/context_bench.md` (C1.5); pick named variants from
+  `logs/gesture/named/*.mp4` (`uv run gesture named-pick --tag point:me --ids ...`; point:you may need a phone
+  video); watch the 3 comparison videos and pick a rate (C4.3); mood recognition with silent videos (M3); a live
+  test with the mic (`notes/live_test_script.md`, context section)
+- Emphasis has no hold after the stroke; decide after watching
+
+## 2026-11-14: live test with context gestures; short wave, arms_up, "sorry, what was that?", shorter replies
+
+Boston's live test (speech `2026-11-14_14-39-28`, 21 turns, Cartesia voice; gestures `logs/gesture/live/2026-11-14_14-39-04`).
+Liked: the robot can now do what it's asked (wave, point at me). Noticed: the wave was too long for a "hi" while
+introducing itself (one wave doesn't fit every context); "hands in the air" only half worked (the LLM used `{big}`);
+two misheard turns ("Um, ki tame cag?", "Boona.") got long confused replies; replies too long in general (median
+20 words, up to 36 for yes / no questions) and "I don't have hands yet" in 5 replies.
+
+### Changes
+- **Two waves:** `{wave}` = quick greeting wave, cut from each AMASS wave (rise + first swing, crossfaded into the
+  last swing and the way down: 1.5-2.4 s, `named.short_waves`); `{wave:long}` = the full wave (2.9-3.9 s) when
+  asked to wave or for a goodbye. Prompt: no wave on every "nice to meet you"
+- **`{arms_up}`**, mined by motion alone (both hands above head height, held >= 0.25 s; 42 candidates, top ones
+  clearly both arms up). Review: `logs/gesture/named/arms_up.mp4`
+- **Pre-start tags on the first 5 words** (was 2), at estimated word times: voice delay measured per reply
+  (`MotionStream.note_voice_delay`: 0.25 s with Cartesia live, 0.51 s with Kokoro replays; median of the last 5)
+  + 0.28 s per word. Their real word times are now logged when the piece arrives, so `context-check` measures them
+- **Unclear speech:** `stt.py` keeps Whisper's per-segment `avg_logprob`; `transcript.json` `confidence` = the
+  lowest. Re-transcribing the session: the 2 garbled turns -1.01 / -0.82, the 19 good ones >= -0.50; 70 older
+  turns: 1 below -0.65 (also misheard). Below `[stt] unclear_logprob` (-0.65) the LLM gets `[unclear] <text>`;
+  prompt: then (or when it makes no sense) just ask to repeat in a few words
+- **Prompt:** most replies under 20 words, yes / no = one sentence; a limit only when it answers the question and
+  never repeated; asked for a gesture -> just do it, no caveats
+
+### Results
+- The live session replayed through the new prompt (its own replies as history): median 13 words (was 20); garbled
+  turns -> "Sorry, what was that? Say that again?" (7 words, was 17-22); "can you wave" -> `{wave:long}` "Sure,
+  here's a wave!"; hands in the air -> `{arms_up}` "Hands up!"; "hands" mentioned once (was 5)
+- Bench (55 turns): 0 braces spoken, 0 unknown tags, first piece 0.82 s with or without tags
+- Sim, commands script (`speech/bench/context_session.py --commands`: hi, wave, hands up, point at me, point at
+  yourself, big, bye) with pushes + 40 ms delay: all 7 tags kept, 0 falls; video
+  `logs/gesture/context_commands/commands.mp4`. Gestures on word 2+ land near their word (big +0.16 s); on the first
+  word 0.3-0.7 s late (their wind-up is longer than the time before the voice; arms rising just after "Hands up!"
+  reads fine). Scripted conversation regression: 0 falls, all 9 tags kept. Tests: 44 + 7 pass
+
+### Open
+- How it "knows" it can't walk or dance: the system prompt lists what it can't do yet (stays in one spot, no camera,
+  no hands). When walking is wired in (Booster SDK), change that line, or better, give it a tool (roadmap step 7)
+- Commands beyond gestures (walk, dance, look at me) = tool calls, roadmap step 7
+- Review list unchanged (grading sheet, picks: now also `wave`, `wave:long`, `arms_up`; comparison videos; mood videos)
+
 ## Next
-Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/onboard_plan.md`** (its work list is this week's to-do; decided 2026-11-13: speech loop, gesture generator and tracker all on the robot, its own mics + speaker). First: `gesture live --robot` (frames to shared memory) + `booster_deploy` task `k1_gesture_live`, rehearsed with `fake_robot.py`; `tools/robot_probe.sh` (to write) for the first robot access; then context gestures in sim (emphasis, wave / point). Tracker on the real K1: 4 floor runs 2026-11-12, no falls.
+Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/onboard_plan.md`** (its work list is this week's to-do; decided 2026-11-13: speech loop, gesture generator and tracker all on the robot, its own mics + speaker). First: `gesture live --robot` (frames to shared memory) + `booster_deploy` task `k1_gesture_live`, rehearsed with `fake_robot.py`; `tools/robot_probe.sh` (to write) for the first robot access. Context gestures: built in sim 2026-11-13 (`context_gesture_plan.md`); waiting on your review (grading sheet, named-gesture picks, comparison videos, live test: that day's Open). Tracker on the real K1: 4 floor runs 2026-11-12, no falls.
 
 **1. Robot**
 - **Next robot access (before anything else):** `cd ~/projects/booster_deploy && ROBOT=booster@10.193.195.162 scripts/sync_to_robot.sh` (run logs + Walking exit, commit `2ed4b62`); `amixer -c 0 set PCM 60%` before any sound; check `cat /proc/asound/cards` shows card 1 (iFlytek mic) after moving the robot

@@ -75,10 +75,23 @@ def hinge_names(model):
     return [mujoco.mj_id2name(model, JOINT, j) for j in range(model.njnt) if model.jnt_type[j] != FREE]
 
 
+# GMR's K1 model's joint order (= the dof_pos columns of every GMR clip), for machines without GMR installed
+# (the robot: `gesture live --robot` only needs the order). Read from K1_serial.xml 2026-11-13.
+GMR_K1_JOINTS = (
+    "AAHead_yaw", "Head_pitch", "ALeft_Shoulder_Pitch", "Left_Shoulder_Roll", "Left_Elbow_Pitch", "Left_Elbow_Yaw",
+    "ARight_Shoulder_Pitch", "Right_Shoulder_Roll", "Right_Elbow_Pitch", "Right_Elbow_Yaw",
+    "Left_Hip_Pitch", "Left_Hip_Roll", "Left_Hip_Yaw", "Left_Knee_Pitch", "Left_Ankle_Pitch", "Left_Ankle_Roll",
+    "Right_Hip_Pitch", "Right_Hip_Roll", "Right_Hip_Yaw", "Right_Knee_Pitch", "Right_Ankle_Pitch", "Right_Ankle_Roll",
+)
+
+
 class Grounder:
     def __init__(self, gmr_xml, robot_xml):
         # GMR's dof_pos columns follow the joint order of GMR's own K1 model.
-        self.gmr_joints = hinge_names(mujoco.MjModel.from_xml_path(str(gmr_xml)))
+        if Path(gmr_xml).exists():
+            self.gmr_joints = hinge_names(mujoco.MjModel.from_xml_path(str(gmr_xml)))
+        else:  # no GMR here (the robot): the same order, stored above
+            self.gmr_joints = list(GMR_K1_JOINTS)
 
         # Map each GMR joint, by name, onto booster-mjlab's model.
         rob = mujoco.MjModel.from_xml_path(str(robot_xml))

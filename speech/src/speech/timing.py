@@ -83,4 +83,6 @@ def config_label(cfg: dict) -> str:
     engine = tts.get("engine", "kokoro")
     tts_name = (f"{tts['voice']}@{tts.get('cpu_threads', 'default')}threads" if engine == "kokoro"
                 else f"{engine}/{tts[engine]['voice']}")
-    return f"stt={stt_name} | llm={cfg['llm']['model']} | tts={tts_name}{stream}"
+    llm = cfg["llm"]
+    llm_name = llm[llm["provider"]]["model"] if isinstance(llm.get(llm["provider"]), dict) else llm["model"]
+    return f"stt={stt_name} | llm={llm_name} | tts={tts_name}{stream}"

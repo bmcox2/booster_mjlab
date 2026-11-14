@@ -4,9 +4,12 @@ Run it (from the speech/ folder):
     uv run python -m speech.llm                         # reply to the most recent transcript
     uv run python -m speech.llm runs/<session>/turn_02  # reply to a specific turn
 
-The model runs on Groq's servers. We talk to it with the "OpenAI-compatible" chat API, a format
-many providers accept (Groq, Gemini, a local Ollama). So switching provider = changing base_url,
-api_key_env and model in config.toml [llm]; this code stays the same.
+Two kinds of provider, picked by [llm] provider in config.toml (one [llm.<name>] table each):
+    api = "anthropic"  Claude, through Anthropic's own SDK (ClaudeModel)
+    api = "openai"     the "OpenAI-compatible" chat API many providers accept: Groq, Gemini, a local
+                       Ollama (ChatModel). Switching among them = base_url, api_key_env and model.
+[llm] fallback names a second table that answers when the provider fails before saying anything
+(no internet, outage, rate limit), so a turn never goes silent because of one service.
 
 A chat request is a list of messages, each with a role:
     system    - standing instructions ("you are a robot, answer in 1-3 spoken sentences")
@@ -23,6 +26,8 @@ import re
 import time
 from pathlib import Path
 
+import anthropic
+import openai
 from openai import OpenAI
 
 from speech.config import latest_turn, load_config
@@ -77,10 +82,14 @@ class ThinkFilter:
         return out
 
 
-class ChatModel:
+class StreamingModel:
+    """What every provider shares: the message list, streaming text out piece by piece, timing, and
+    what to do when the model says nothing. Subclasses only implement _stream(messages)."""
+
     def __init__(self, cfg: dict):
         self.cfg = cfg
-        self.client = OpenAI(base_url=cfg["base_url"], api_key=os.environ[cfg["api_key_env"]])
+        self.usage: dict | None = None
+        self.stop_reason: str | None = None
 
     def build_messages(self, history: list[dict], user_text: str) -> list[dict]:
         return ([{"role": "system", "content": self.cfg["system_prompt"]}]
@@ -90,6 +99,10 @@ class ChatModel:
                                           "even just a brief reaction. Never stay silent."}
     FALLBACK_TEXT = "Mm-hm."  # said if the model stays silent twice
 
+    def _stream(self, messages: list[dict]):
+        """Yield the reply's text as it arrives; set self.usage (and self.stop_reason) at the end."""
+        raise NotImplementedError
+
     def reply(self, messages: list[dict], on_text=None, _start: float | None = None) -> dict:
         """Send messages, stream the answer back piece by piece, return text + timing.
 
@@ -98,33 +111,22 @@ class ChatModel:
         most for a talking robot, because speech can start then (step 4 of the plan).
         on_text(piece) is called for each piece (here: to print it as it arrives).
         """
-        extra = {}
-        if "reasoning_effort" in self.cfg:
-            extra["reasoning_effort"] = self.cfg["reasoning_effort"]
-        if "max_tokens" in self.cfg:  # without it Groq assumes a long reply and can refuse on the free tier
-            extra["max_tokens"] = int(self.cfg["max_tokens"])
-
         start = _start if _start is not None else time.monotonic()  # a retry keeps the first start
         first_token_seconds = first_sentence_seconds = None
-        pieces, usage = [], None
+        pieces = []
+        self.usage = self.stop_reason = None
         thinking = ThinkFilter()
-        stream = self.client.chat.completions.create(
-            model=self.cfg["model"], messages=messages, stream=True,
-            stream_options={"include_usage": True}, **extra)
-        for chunk in stream:
-            if chunk.usage:  # the last chunk carries the token counts
-                usage = chunk.usage.model_dump()
-            if chunk.choices and chunk.choices[0].delta.content:
-                piece = speakable(thinking.feed(chunk.choices[0].delta.content))
-                if not pieces and not piece.strip():
-                    continue  # nothing speakable yet (thinking block, leading newlines)
-                if first_token_seconds is None:
-                    first_token_seconds = time.monotonic() - start
-                pieces.append(piece)
-                if first_sentence_seconds is None and SENTENCE_END.search("".join(pieces)):
-                    first_sentence_seconds = time.monotonic() - start
-                if on_text:
-                    on_text(piece)
+        for raw in self._stream(messages):
+            piece = speakable(thinking.feed(raw))
+            if not pieces and not piece.strip():
+                continue  # nothing speakable yet (thinking block, leading newlines)
+            if first_token_seconds is None:
+                first_token_seconds = time.monotonic() - start
+            pieces.append(piece)
+            if first_sentence_seconds is None and SENTENCE_END.search("".join(pieces)):
+                first_sentence_seconds = time.monotonic() - start
+            if on_text:
+                on_text(piece)
         tail = speakable(thinking.flush())
         if tail and (pieces or tail.strip()):
             pieces.append(tail)
@@ -144,16 +146,128 @@ class ChatModel:
             retry = self.reply(messages + [self.NUDGE], on_text, _start=start)
             return {**retry, "retried_empty": True}
 
-        return {
+        result = {
             "text": "".join(pieces).strip(),
             "first_token_seconds": round(first_token_seconds or 0.0, 3),
             # when the first full sentence had arrived (streamed speech could start then)
             "first_sentence_seconds": round(first_sentence_seconds or time.monotonic() - start, 3),
             "total_seconds": round(time.monotonic() - start, 3),
-            "usage": usage,  # tokens = word pieces; providers limit and bill by tokens
+            "usage": self.usage,  # tokens = word pieces; providers limit and bill by tokens
             "provider": self.cfg["provider"],
             "model": self.cfg["model"],
         }
+        if self.stop_reason not in (None, "end_turn", "stop"):
+            result["stop_reason"] = self.stop_reason  # e.g. max_tokens, refusal: worth a look
+        return result
+
+
+class ChatModel(StreamingModel):
+    """Any provider with the OpenAI-compatible chat API (Groq here)."""
+
+    def __init__(self, cfg: dict):
+        super().__init__(cfg)
+        self.client = OpenAI(base_url=cfg["base_url"], api_key=os.environ[cfg["api_key_env"]])
+
+    def _stream(self, messages: list[dict]):
+        extra = {}
+        if "reasoning_effort" in self.cfg:
+            extra["reasoning_effort"] = self.cfg["reasoning_effort"]
+        if "max_tokens" in self.cfg:  # without it Groq assumes a long reply and can refuse on the free tier
+            extra["max_tokens"] = int(self.cfg["max_tokens"])
+        stream = self.client.chat.completions.create(
+            model=self.cfg["model"], messages=messages, stream=True,
+            stream_options={"include_usage": True}, **extra)
+        for chunk in stream:
+            if chunk.usage:  # the last chunk carries the token counts
+                self.usage = chunk.usage.model_dump()
+            if chunk.choices:
+                if chunk.choices[0].finish_reason:
+                    self.stop_reason = chunk.choices[0].finish_reason
+                if chunk.choices[0].delta.content:
+                    yield chunk.choices[0].delta.content
+
+
+class ClaudeModel(StreamingModel):
+    """Claude through Anthropic's SDK. Differences from the chat API above: the system prompt is a
+    separate field (not the first message); `effort` sets how hard the model thinks; thinking can be
+    turned off on Haiku 5.5 (effort low/medium/high only) but not on Opus 5.5 or Fable 5.2."""
+
+    def __init__(self, cfg: dict):
+        super().__init__(cfg)
+        # One quick retry, then give up so the fallback provider can answer instead of a long wait.
+        self.client = anthropic.Anthropic(api_key=os.environ[cfg["api_key_env"]], max_retries=1,
+                                          timeout=anthropic.Timeout(20.0, connect=3.0))
+
+    def _stream(self, messages: list[dict]):
+        system = messages[0]["content"] if messages and messages[0]["role"] == "system" else None
+        params = {"model": self.cfg["model"], "max_tokens": int(self.cfg.get("max_tokens", 1024)),
+                  "messages": messages[1:] if system is not None else messages}
+        if system is not None:
+            params["system"] = system
+        if "effort" in self.cfg:
+            params["output_config"] = {"effort": self.cfg["effort"]}
+        if "thinking" in self.cfg:
+            params["thinking"] = {"type": self.cfg["thinking"]}
+        # A later "system" message (the NUDGE) stays in messages: Claude accepts a system message
+        # after the user's, as the last entry.
+        with self.client.messages.stream(**params) as stream:
+            yield from stream.text_stream
+            final = stream.get_final_message()
+        self.usage = {"input_tokens": final.usage.input_tokens, "output_tokens": final.usage.output_tokens}
+        self.stop_reason = final.stop_reason
+
+
+PROVIDER_ERRORS = (anthropic.APIError, openai.APIError)
+
+
+def provider_settings(llm_cfg: dict, name: str) -> dict:
+    """[llm]'s shared keys (system_prompt, max_tokens) + the [llm.<name>] table + provider = name."""
+    shared = {k: v for k, v in llm_cfg.items() if not isinstance(v, dict) and k not in ("provider", "fallback")}
+    return {**shared, **llm_cfg[name], "provider": name}
+
+
+def make_model(settings: dict) -> StreamingModel:
+    return ClaudeModel(settings) if settings.get("api") == "anthropic" else ChatModel(settings)
+
+
+class LLM:
+    """The configured provider, with the fallback provider behind it. Same interface as a model."""
+
+    def __init__(self, llm_cfg: dict):
+        self.primary = make_model(provider_settings(llm_cfg, llm_cfg["provider"]))
+        name = llm_cfg.get("fallback", "")
+        self.backup = make_model(provider_settings(llm_cfg, name)) if name else None
+        self.cfg = self.primary.cfg
+
+    def build_messages(self, history: list[dict], user_text: str) -> list[dict]:
+        return self.primary.build_messages(history, user_text)
+
+    def warm_up(self) -> None:
+        """One tiny request at start, so the first real turn doesn't pay for opening the connection
+        (~0.5 s extra for Claude). A failure here only means the first turn may use the fallback."""
+        try:
+            self.primary.reply(self.primary.build_messages([], "Hi"))
+        except PROVIDER_ERRORS as e:
+            print(f"[llm] {self.primary.cfg['provider']} warm-up failed ({type(e).__name__}); "
+                  "turns will fall back until it works")
+
+    def reply(self, messages: list[dict], on_text=None) -> dict:
+        said = []
+
+        def tracked(piece):
+            said.append(piece)
+            if on_text:
+                on_text(piece)
+
+        try:
+            return self.primary.reply(messages, tracked)
+        except PROVIDER_ERRORS as e:
+            if said or self.backup is None:
+                raise  # half a reply was already spoken: a second voice mid-sentence is worse
+            print(f"[llm] {self.primary.cfg['provider']} failed ({type(e).__name__}: {e}); "
+                  f"answering with {self.backup.cfg['provider']}")
+            result = self.backup.reply(messages, on_text)
+            return {**result, "fell_back_from": self.primary.cfg["provider"], "error": str(e)[:300]}
 
 
 def session_history(turn: Path) -> list[dict]:
@@ -181,7 +295,7 @@ def main() -> None:
         raise SystemExit(f"No {transcript}. Run speech-to-text first: uv run python -m speech.stt")
     user_text = json.loads(transcript.read_text())["text"]
 
-    model = ChatModel(load_config()["llm"])
+    model = LLM(load_config()["llm"])
     messages = model.build_messages(session_history(turn), user_text)
     # request.json = exactly what was sent, so you can see (and later replay) the full prompt.
     (turn / "request.json").write_text(json.dumps(

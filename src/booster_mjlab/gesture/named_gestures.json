@@ -1,0 +1,150 @@
+{
+ "about": "Named gestures for context tags (notes/context_gesture_plan.md). Written by `uv run gesture mine` (provisional: best-scoring per tag) and `uv run gesture named-pick` (chosen by eye). Frames are 50 fps in the library clip (or the external GMR clip, pkl); stroke counts from a.",
+ "picked_by_hand": [],
+ "gestures": {
+  "point:me": [
+   {
+    "clip": "wayne_0_36_36_t0-12",
+    "a": 204,
+    "b": 272,
+    "stroke": 50,
+    "note": "1_wayne 'i' (04_deictic_h)"
+   },
+   {
+    "clip": "miranda_0_33_33_t22-41",
+    "a": 832,
+    "b": 896,
+    "stroke": 17,
+    "note": "9_miranda 'i' (04_deictic_h)"
+   },
+   {
+    "clip": "miranda_1_4_4_t413-431",
+    "a": 760,
+    "b": 813,
+    "stroke": 35,
+    "note": "9_miranda 'me' (04_deictic_h)"
+   }
+  ],
+  "point:you": [
+   {
+    "clip": "lawrence_0_40_40_t3-8",
+    "a": 130,
+    "b": 211,
+    "stroke": 36,
+    "note": "4_lawrence 'your' (04_deictic_h)"
+   },
+   {
+    "clip": "lawrence_0_28_28_t39-52",
+    "a": 395,
+    "b": 476,
+    "stroke": 50,
+    "note": "4_lawrence 'what you watch' (03_deictic_m)"
+   },
+   {
+    "clip": "lawrence_0_91_91_t2-10",
+    "a": 242,
+    "b": 337,
+    "stroke": 40,
+    "note": "4_lawrence 'you' (04_deictic_h)"
+   }
+  ],
+  "big": [
+   {
+    "clip": "miranda_0_58_58_t0-14",
+    "a": 314,
+    "b": 400,
+    "stroke": 33,
+    "note": "9_miranda 'big tv' (06_iconic_m)"
+   },
+   {
+    "clip": "wayne_0_39_39_t40-53",
+    "a": 445,
+    "b": 532,
+    "stroke": 42,
+    "note": "1_wayne 'everything' (10_metaphoric_h)"
+   },
+   {
+    "clip": "lawrence_0_56_56_t10-15",
+    "a": 152,
+    "b": 231,
+    "stroke": 49,
+    "note": "4_lawrence 'a lot of' (06_iconic_m)"
+   }
+  ],
+  "wave": [
+   {
+    "pkl": "~/robotics/data/gesture/named/wave_000508_short.pkl",
+    "a": 0,
+    "b": 118,
+    "stroke": 65,
+    "side": "right",
+    "note": "amass '(AMASS)' (wave_000508 short)"
+   },
+   {
+    "pkl": "~/robotics/data/gesture/named/wave_001104_short.pkl",
+    "a": 0,
+    "b": 75,
+    "stroke": 41,
+    "side": "right",
+    "note": "amass '(AMASS)' (wave_001104 short)"
+   },
+   {
+    "pkl": "~/robotics/data/gesture/named/wave_000113_short.pkl",
+    "a": 0,
+    "b": 93,
+    "stroke": 58,
+    "side": "right",
+    "note": "amass '(AMASS)' (wave_000113 short)"
+   }
+  ],
+  "wave:long": [
+   {
+    "pkl": "~/robotics/data/gesture/named/wave_000508.pkl",
+    "a": 0,
+    "b": 188,
+    "stroke": 36,
+    "side": "right",
+    "note": "amass '(AMASS)' (wave_000508)"
+   },
+   {
+    "pkl": "~/robotics/data/gesture/named/wave_001104.pkl",
+    "a": 0,
+    "b": 146,
+    "stroke": 18,
+    "side": "right",
+    "note": "amass '(AMASS)' (wave_001104)"
+   },
+   {
+    "pkl": "~/robotics/data/gesture/named/wave_000113.pkl",
+    "a": 0,
+    "b": 193,
+    "stroke": 28,
+    "side": "right",
+    "note": "amass '(AMASS)' (wave_000113)"
+   }
+  ],
+  "arms_up": [
+   {
+    "clip": "miranda_1_12_12_t73-88",
+    "a": 602,
+    "b": 700,
+    "stroke": 22,
+    "note": "9_miranda '(motion)' (held 1.5 s)"
+   },
+   {
+    "clip": "lawrence_0_35_35_t49-56",
+    "a": 91,
+    "b": 182,
+    "stroke": 16,
+    "note": "4_lawrence '(motion)' (held 1.9 s)"
+   },
+   {
+    "clip": "lawrence_1_3_3_t198-214",
+    "a": 28,
+    "b": 175,
+    "stroke": 50,
+    "note": "4_lawrence '(motion)' (held 0.6 s)"
+   }
+  ]
+ }
+}

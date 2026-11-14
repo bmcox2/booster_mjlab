@@ -60,6 +60,23 @@ press Ctrl-C: it films the live run; `--offline` for `gesture serve` and its rep
 No microphone at hand: `uv run gesture live --replay-session speech/runs/<session> --replay-audio`
 re-sends a recorded session's pieces with their recorded timing and plays the replies.
 
+## Context gestures (tags in the reply)
+
+With `[context] enabled = true` (`config.toml`), the LLM may mark words with silent tags in curly braces:
+`{mood:happy}` / `{mood:sad}` at the start of a reply, `{emph}` before the key word (a punch line), and
+`{wave}` (quick), `{wave:long}`, `{point:you}`, `{point:me}`, `{big}`, `{arms_up}`, `{nod}`, `{shake}` before the word
+they go with. A turn Whisper was unsure about (`confidence` below `[stt] unclear_logprob`) reaches the LLM as
+`[unclear] <text>`, and the robot asks you to repeat. The loop strips them
+before TTS (`src/speech/context.py`), times each one to its word, and sends them to `gesture live` with the piece;
+the gesture side decides what actually plays (rate rules). `reply.json` keeps both `text` (spoken, and what later
+turns see) and `tagged_text`. Plan: `../notes/context_gesture_plan.md`.
+
+```bash
+uv run python bench/context_bench.py                 # how the LLM tags the recorded turns (+ a sheet to grade)
+uv run python bench/context_session.py               # a scripted test session -> runs/_context/ctx_script
+cd .. && uv run gesture live --replay-session speech/runs/_context/ctx_script   # watch it in sim
+```
+
 ## Gotchas
 - Bluetooth headsets: using their mic switches them to call mode (HFP); AirPods were silent in it. Use the laptop mic.
 - `faster-whisper` 1.2.1 needs `av<16` (pinned).

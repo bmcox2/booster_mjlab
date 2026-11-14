@@ -24,8 +24,9 @@ import sounddevice as sd
 
 from speech.audio import describe, find_device, record_until_enter, save_wav
 from speech.config import RUNS_DIR, load_config
+from speech.context import strip as strip_tags
 from speech.gesture import GestureClient
-from speech.llm import ChatModel, session_history
+from speech.llm import LLM, session_history
 from speech.metrics import word_error_rate
 from speech.streaming import Player, stream_reply
 from speech.stt import SpeechToText
@@ -45,8 +46,9 @@ class Pipeline:
         self.label = config_label(cfg)
         self.stt = SpeechToText(cfg["stt"])  # loads + warms up its providers
         self.tts = TextToSpeech(cfg["tts"])
-        self.llm = ChatModel(cfg["llm"])
+        self.llm = LLM(cfg["llm"])
         self.tts.warm_up()  # the first use of a model is slower than the rest (memory, caches, connection)
+        self.llm.warm_up()
         self.streaming = cfg.get("stream", {}).get("enabled", False)
         self.players: dict[int, Player] = {}  # one open speaker stream per output device
         self.gesture = GestureClient(cfg.get("gesture", {}))  # K1 motion per reply (gesture service)
@@ -90,7 +92,15 @@ class Pipeline:
 
         if history is None:
             history = session_history(turn)
-        messages = self.llm.build_messages(history, transcript["text"])
+        # Heard unclearly (Whisper unsure): tell the LLM, which then asks the person to repeat instead of
+        # answering a garbled transcript (notes/log.md 2026-11-14). History keeps the plain transcript.
+        user_text = transcript["text"]
+        conf = transcript.get("confidence")
+        if conf is not None and conf < self.cfg["stt"].get("unclear_logprob", -0.65):
+            user_text = f"[unclear] {user_text}"
+            meta["unclear"] = True
+            print(f"(heard unclearly: confidence {conf:.2f})")
+        messages = self.llm.build_messages(history, user_text)
         if self.streaming:
             player = self.player(output_device) if output_device is not None else None
             self.gesture.start_turn(turn)
@@ -109,6 +119,7 @@ class Pipeline:
 
         llm_start = time.monotonic()
         reply = self.llm.reply(messages)
+        reply["tagged_text"], reply["text"] = reply["text"], strip_tags(reply["text"])  # tags are never spoken
         timer.mark("llm_first_token", llm_start + reply["first_token_seconds"])
         timer.mark("llm_first_sentence", llm_start + reply["first_sentence_seconds"])
         timer.mark("llm_done", llm_start + reply["total_seconds"])

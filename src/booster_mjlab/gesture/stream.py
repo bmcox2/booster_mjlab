@@ -28,13 +28,14 @@ from __future__ import annotations
 
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import mujoco
 import numpy as np
 
 from booster_mjlab.gesture import audio as A
 from booster_mjlab.gesture.analysis import strong_accents
+from booster_mjlab.gesture.context import HEAD, NAMED, ContextCfg, Modulation, RateLimiter, load_named
 from booster_mjlab.gesture.generate import (
     FPS,
     LEAD_S,
@@ -74,6 +75,8 @@ class StreamCfg:
     """Pre-start (text known, audio not): pick units about this lively (sd above the take's mean)."""
     max_residual_m: float = 0.005
     stance_samples: int = 300
+    context: ContextCfg = field(default_factory=ContextCfg)
+    """Context gestures: tags from the speech loop (named gestures, emphasis, mood)."""
 
 
 class RunningFeatures:
@@ -152,13 +155,35 @@ class MotionStream:
             self.hip_local[side] = m_data.xanchor[j].copy()
         self._a["unit"] = np.full(4096, -1)
         self._a["kind"] = np.zeros(4096, np.int8)  # 0 idle, 1 speaking, 2 pre-start
+        # Context gestures (gesture/context.py): rate rules, mood, head / arm-size modulation applied at
+        # publish time, and named-gesture units (excluded from beat retrieval, forced onto tagged words).
+        self.ctx = self.cfg.context
+        self.limiter = RateLimiter(self.ctx)
+        self.mod = Modulation()
+        self.mood = "neutral"
+        self.last_tags: list[dict] = []
+        self.protect_until = 0  # frames before this belong to a placed named gesture: a later piece starts after it
+        self.rest: np.ndarray | None = None  # arm rest pose (policy order) for the amplitude gain
+        self.arm_idx = np.array([i for i, n in enumerate(joint_names) if "Shoulder" in n or "Elbow" in n])
+        self.head_idx = np.array([joint_names.index("Head_Yaw"), joint_names.index("Head_Pitch")])
+        jid = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n) for n in joint_names]
+        self.limits = np.array([m.jnt_range[j] for j in jid]) + np.array([0.02, -0.02])
+        self.named_units: dict[str, list[int]] = {}
+        if self.ctx.enabled:
+            for tag, variants in load_named(self.ctx.named_file).items():
+                for v in variants:
+                    try:
+                        self.named_units.setdefault(tag, []).append(units.add_named(tag, v))
+                    except Exception as e:  # a missing clip must not stop the service
+                        print(f"[stream] named gesture {tag} variant skipped: {e}")
+            units.__dict__.pop("_lib_arrays", None)  # ~300 MB, only needed while adding them
         self._calibrate_stance()
 
     # ------------------------------------------------------------------------------------ set-up
 
     def _allowed(self) -> np.ndarray:
         u = self.units
-        ok = u.side_shift <= self.gen.max_side_shift
+        ok = (u.side_shift <= self.gen.max_side_shift) & ~u.named
         if self.gen.speaker:
             ok &= u.speaker == self.gen.speaker
         return ok
@@ -242,16 +267,22 @@ class MotionStream:
         a["unit"][f], a["kind"][f] = a["unit"][self.n - 1], a["kind"][self.n - 1]
         self.n = upto
 
-    def place(self, segs: list[tuple[int, int]], chosen: list[int], earliest: int, kind: int) -> dict:
+    def place(self, segs: list[tuple[int, int]], chosen: list[int], earliest: int, kind: int,
+              spans: list | None = None) -> dict:
         """Put units on the timeline: ``segs`` are frame ranges in a row, and everything from the
-        first one on is replaced. Frames before ``earliest`` stay as they are. Returns what changed."""
+        first one on is replaced. Frames before ``earliest`` stay as they are. Returns what changed.
+        ``spans`` (optional, per segment): ``(start in the source clip (s), stretch)`` instead of the
+        unit's own start and the stretch that fits it to the segment (named gestures: played at their
+        own speed, starting a little before or after their cut)."""
         t0 = time.perf_counter()
         u, a, gen = self.units, self._a, self.gen
         dirty = None
-        for (fa, fb), i in zip(segs, chosen):
+        for s_i, ((fa, fb), i) in enumerate(zip(segs, chosen)):
             clip = _load_pkl(str(u.source[u.clip[i]]), self.cache)
             ua = u.a[i] / FPS
             stretch = (fb - fa) / u.length[i]
+            if spans and spans[s_i] is not None:
+                ua, stretch = spans[s_i]
             p0, r0, d0 = _sample(clip, np.array([ua]))
             self._grow(fb)
             if self.n == 0:  # the very first unit: at the origin, facing +x
@@ -370,13 +401,150 @@ class MotionStream:
         next frame to difference against)."""
         a = self._a
         k = max(lo - 1, 0)
-        jp = a["out_dof"][k:n][:, self.to_policy]
-        ctx = a["out_dof"][max(k - 1, 0):n][:, self.to_policy]
+        k0 = max(k - 1, 0)
+        ctx = self._modulate(a["out_dof"][k0:n][:, self.to_policy], np.arange(k0, n))
+        jp = ctx[k - k0:]
         jv = np.gradient(ctx, 1 / FPS, axis=0)[-len(jp):] if len(ctx) > 1 else np.zeros_like(jp)
         with self.lock:  # the control loop sees a plan all at once
             a["jp"][k:n], a["jv"][k:n] = jp, jv
             a["aq"][lo:n] = a["out_rot"][lo:n][:, [3, 0, 1, 2]]  # GMR x y z w -> w x y z
             self.n_pub = n
+
+    def _modulate(self, jp: np.ndarray, frames: np.ndarray) -> np.ndarray:
+        """Context modulation of published frames (policy order): arm amplitude around the rest pose,
+        head offsets; clamped to the joint limits. A function of the frame number only."""
+        gain, head = self.mod.at(frames)
+        on = (np.abs(gain) > 1e-6) | np.any(np.abs(head) > 1e-6, axis=1)
+        if not on.any():
+            return jp
+        if self.rest is None:  # the persona's calm pose: the idle planned at start (never modulated)
+            self.rest = np.median(self._a["jp"][:max(1, min(self.n_pub, 250))], axis=0)
+        jp = jp.copy()
+        ar, hd = self.arm_idx, self.head_idx
+        sub = jp[on]
+        sub[:, ar] = self.rest[ar] + (1 + gain[on])[:, None] * (sub[:, ar] - self.rest[ar])
+        sub[:, hd] += head[on]
+        cols = np.concatenate([ar, hd])
+        sub[:, cols] = np.clip(sub[:, cols], self.limits[cols, 0], self.limits[cols, 1])
+        jp[on] = sub
+        return jp
+
+    def republish(self, lo: int) -> None:
+        """Publish frames lo.. again (after the modulation changed for them)."""
+        lo = max(1, lo)
+        if lo < self.n_pub:
+            self._publish(lo, self.n_pub)
+
+    # ------------------------------------------------------------------------------------ context
+
+    def _mood_ctx(self) -> dict:
+        st = self.ctx.mood(self.mood)
+        return {"activity": st.activity, "stretch": st.stretch, "emotion": st.emotion, "w_mood": self.ctx.w_mood}
+
+    def begin_reply(self, mood: str | None, now_frame: int) -> str:
+        """A new reply starts: reset the per-reply limits and ease into its mood. Returns the mood used."""
+        self.limiter.new_reply()
+        if self.ctx.force_mood:
+            mood = self.ctx.force_mood
+        name = mood if (self.ctx.enabled and mood in self.ctx.moods) else "neutral"
+        st = self.ctx.mood(name)
+        start = now_frame + round(self.cfg.margin_s * FPS)
+        if name != self.mood or name != "neutral":
+            self.mod.set_mood(start, self.ctx.mood_ramp_s * FPS, st.gain, st.head_pitch)
+            self.republish(start)
+        self.mood = name
+        return name
+
+    def end_reply(self, end_frame: int, now_frame: int) -> None:
+        """The reply finished playing: its mood fades back to neutral while listening."""
+        if self.mood == "neutral":
+            return
+        start = max(end_frame, now_frame + round(self.cfg.margin_s * FPS))
+        self.mod.set_mood(start, self.ctx.mood_decay_s * FPS, 1.0, 0.0)
+        self.republish(start)
+        self.mood = "neutral"
+
+    def _pick_variant(self, tag: str, na_of, now: int) -> int | None:
+        """The variant of a named gesture to play: not used recently, smoothest from what plays before it."""
+        us = self.named_units.get(tag, [])
+        if not us:
+            return None
+        u = self.units
+        cost = []
+        for i in us:
+            na = na_of(i)
+            prev = int(self._a["unit"][min(max(na, 1), self.n) - 1]) if self.n else -1
+            c = float(u.transition(np.array([prev]), np.array([i]))[0]) / u.trans_scale if prev >= 0 else 0.0
+            c += 10.0 * (now - self.used.get(int(i), -10 ** 9) < self.gen.reuse_gap_s * FPS)
+            cost.append(c + self.rng.uniform(0, 0.3))
+        return us[int(np.argmin(cost))]
+
+    def _plan_named(self, tag: str, stroke: int, start_min: int) -> dict | str:
+        """Window of a named gesture whose stroke lands at timeline frame ``stroke``, or why it can't."""
+        u, c = self.units, self.ctx
+        i = self._pick_variant(tag, lambda j: stroke - int(u.stroke[j]), stroke)
+        if i is None:
+            return "no_units"
+        na = stroke - int(u.stroke[i])
+        nb = na + int(u.length[i])
+        skip = 0
+        if na < start_min:  # too late for the whole preparation: start part-way in, if enough is left
+            if stroke - start_min < round(c.min_prep_s * FPS):
+                return "too_late"
+            skip, na = start_min - na, start_min
+        return {"unit": int(i), "na": int(na), "nb": int(nb), "skip": int(skip), "stroke": int(stroke)}
+
+    def _insert_named(self, segs, ctxs, plan: dict, piece_end: int):
+        """Re-cut the piece's segments around a named gesture's window: beat segments before and after
+        it, the gesture itself in between (played at its own speed). Slivers shorter than ``min_gap_s``
+        are absorbed (into the neighbour, or the gesture extends into its own clip's frames)."""
+        gap = round(self.ctx.min_gap_s * FPS)
+        u = self.units
+        na, nb, i = plan["na"], plan["nb"], plan["unit"]
+        before, bctx = [], []
+        for (a, b), cx in zip(segs, ctxs):
+            if a < na:
+                before.append((a, min(b, na)))
+                bctx.append(cx)
+        pre = 0
+        if before and before[-1][1] - before[-1][0] < gap:
+            if len(before) >= 2:
+                before[-2] = (before[-2][0], na)
+                before.pop()
+                bctx.pop()
+            else:
+                pre = na - before[-1][0]
+                before.pop()
+                bctx.pop()
+        after, actx = [], []
+        for (a, b), cx in zip(segs, ctxs):
+            if b > nb:
+                after.append((max(a, nb), b))
+                actx.append(cx)
+        end = nb
+        if after and after[0][1] - after[0][0] < gap:
+            if len(after) >= 2:
+                after[1] = (nb, after[1][1])
+                after.pop(0)
+                actx.pop(0)
+            else:
+                end = after[0][1]
+                after, actx = [], []
+        ua = (u.a[i] + plan["skip"] - pre) / FPS
+        new = before + [(na - pre, end)] + after
+        nctx = bctx + [None] + actx
+        spans = [None] * len(before) + [(ua, 1.0)] + [None] * len(after)
+        if end > piece_end:
+            self.protect_until = max(self.protect_until, end)
+        return new, nctx, spans
+
+    def _emph(self, word_s: tuple[float, float], acc: np.ndarray, play_frame: int) -> int:
+        """Timeline frame where an emphasized word's stroke should land: its first strong accent (the
+        stressed syllable is usually early), else 30% into the word."""
+        wa = round(word_s[0] * FPS)
+        wb = max(round(word_s[1] * FPS), wa + 1)
+        inside = acc[(acc >= wa - 3) & (acc <= wb)]
+        return play_frame + (int(inside[0]) if len(inside) else int(wa + 0.3 * (wb - wa)))
 
     # ------------------------------------------------------------------------------------ planning
 
@@ -405,56 +573,214 @@ class MotionStream:
         t_search = time.perf_counter() - t0
         return {**self.place(segs, chosen, earliest, 0), "search_s": t_search}
 
-    def speak(self, audio: np.ndarray, words: list[tuple[str, float, float]], play_frame: int, now_frame: int) -> dict | None:
+    def speak(self, audio: np.ndarray, words: list[tuple[str, float, float]], play_frame: int, now_frame: int,
+              tags: list[dict] | None = None) -> dict | None:
         """Motion for one spoken piece: 16 kHz ``audio`` whose first sample plays at timeline frame
         ``play_frame``. The motion belongs ``LEAD`` frames earlier; whatever of it lies before
-        now + margin is skipped (``late_frames``). None if too little is left."""
+        now + margin is skipped (``late_frames``). None if too little is left.
+
+        ``tags``: context tags of this piece, each ``{tag, word, start, end}`` (seconds into the piece's
+        audio, from the TTS word times). Kept or dropped per the rate rules; the result's ``tags``
+        says which and why."""
         t0 = time.perf_counter()
+        c = self.ctx
         feats, voiced, pitch = self.features(audio)
         n = len(feats)
         f0 = play_frame - LEAD
         earliest = now_frame + round(self.cfg.margin_s * FPS)
-        r = max(0, earliest - f0)
+        start_min = max(earliest, self.protect_until)
+        r = max(0, start_min - f0)
         if n - r < round(self.cfg.min_piece_s * FPS):
+            if tags:
+                self.last_tags = [{**t, "dropped": "piece_too_late"} for t in tags]
             return None
         acc = strong_accents(feats, FPS)
         sub = Reply(None, feats[r:], voiced[r:], pitch[r:], acc[acc >= r] - r,
                     [(w, s - r / FPS, e - r / FPS) for w, s, e in words if s >= r / FPS], (n - r) / FPS)
         rel = segment(sub, self.gen)
+        base = f0 + r  # timeline frame of rel frame 0
+        segs = [(base + a, base + b) for a, b in rel]
+        ctxs = [self._mood_ctx() for _ in segs]
+        log, plan, piece_named = [], None, 0
+        for tg in tags or []:
+            tag = str(tg.get("tag", ""))
+            ws = float(tg.get("start", 0.0))
+            we = float(tg.get("end", ws + 0.3))
+            word_frame = play_frame + round(ws * FPS)  # when the word is heard
+            rec = {k: tg.get(k) for k in ("tag", "word", "text")}
+            rec["word_frame"] = int(word_frame)
+            why = self.limiter.check(tag, word_frame / FPS, piece_named)
+            if why is None and tag == "emph":
+                target = self._emph((ws, we), acc, play_frame)
+                s_i = next((j for j, (a, b) in enumerate(segs) if a <= target < b), None)
+                if target < start_min + round(c.min_prep_s * FPS) or s_i is None:
+                    why = "too_late" if target < start_min + round(c.min_prep_s * FPS) else "outside_piece"
+                else:
+                    cx = ctxs[s_i]
+                    cx["activity"] = cx.get("activity", 0.0) + c.emph_activity
+                    cx["accents"] = [target - base]
+                    cx["timing_mult"] = c.emph_timing_mult
+                    cx["reach_w"] = c.emph_reach_w
+                    if s_i > 0:
+                        ctxs[s_i - 1]["activity"] = ctxs[s_i - 1].get("activity", 0.0) + c.emph_before_activity
+                    if s_i + 1 < len(segs):
+                        ctxs[s_i + 1]["activity"] = ctxs[s_i + 1].get("activity", 0.0) + c.emph_after_activity
+                    self.mod.add("gain", target, c.emph_gain, 2 * c.emph_gain_s * FPS)
+                    self.mod.add("dip", target, c.emph_head_dip, c.emph_head_dip_s * FPS)
+                    rec["target_frame"] = int(target)
+            elif why is None and tag in HEAD:
+                length = (c.nod_s if tag == "nod" else c.shake_s) * FPS
+                center = max(word_frame, earliest + length / 4)  # a head gesture may start a little late
+                if center - word_frame > round(0.3 * FPS):
+                    why = "too_late"
+                else:
+                    amp = c.nod_amp if tag == "nod" else c.shake_amp
+                    self.mod.add(tag, center, amp, length)
+                    rec["target_frame"] = int(center)
+            elif why is None and tag in NAMED:
+                stroke = word_frame - round(c.stroke_lead_s * FPS)
+                near = play_frame + acc
+                near = near[np.abs(near - stroke) <= round(c.snap_s * FPS)]
+                if len(near):
+                    stroke = int(near[np.argmin(np.abs(near - stroke))])
+                got = self._plan_named(tag, stroke, start_min)
+                if isinstance(got, str):
+                    why = got
+                else:
+                    plan = {**got, "tag": tag}
+                    piece_named += 1
+                    rec.update(target_frame=int(stroke), unit=got["unit"], window=[got["na"], got["nb"]])
+            if why is None:
+                self.limiter.commit(tag, word_frame / FPS)
+                rec["kept"] = True
+            else:
+                rec["dropped"] = why
+            log.append(rec)
+        spans = None
+        if plan is not None:
+            segs, ctxs, spans = self._insert_named(segs, ctxs, plan, f0 + n)
         t_feat = time.perf_counter() - t0
-        cc = [candidates(self.units, sub, seg, self.gen, self.rng) for seg in rel]
-        segs = [(f0 + r + a, f0 + r + b) for a, b in rel]
-        chosen = self._choose([c[0] for c in cc], [c[1] for c in cc], segs)
+        cands, costs = [], []
+        for (a, b), cx in zip(segs, ctxs):
+            if cx is None:  # the named gesture: forced
+                cands.append(np.array([plan["unit"]]))
+                costs.append(np.zeros(1))
+                continue
+            got = candidates(self.units, sub, (a - base, b - base), self.gen, self.rng, ctx=cx)
+            cands.append(got[0])
+            costs.append(got[1])
+        chosen = self._choose(cands, costs, segs)
         t_search = time.perf_counter() - t0 - t_feat
-        return {**self.place(segs, chosen, earliest, 1), "features_s": t_feat, "search_s": t_search,
-                "late_frames": int(r), "ideal_start_frame": int(f0), "accents": int(len(acc))}
+        for rec in log:  # where the chosen unit's stroke really sits (emphasis: should be on the accent)
+            if rec.get("tag") == "emph" and rec.get("kept"):
+                f = rec["target_frame"]
+                s_i = next((j for j, (a, b) in enumerate(segs) if a <= f < b), None)
+                if s_i is not None:
+                    a, b = segs[s_i]
+                    i = chosen[s_i]
+                    st = self.units.strokes[i]
+                    st = st[~np.isnan(st)] * (b - a) / self.units.length[i] + a
+                    if len(st):
+                        rec["planned_stroke_frame"] = int(round(st[np.argmin(np.abs(st - f))]))
+                    rec["unit"] = int(i)
+        self.last_tags = log
+        return {**self.place(segs, chosen, earliest, 1, spans), "features_s": t_feat, "search_s": t_search,
+                "late_frames": int(r), "ideal_start_frame": int(f0), "accents": int(len(acc)), "tags": log,
+                "mood": self.mood}
 
-    def pre_start(self, frames: int, now_frame: int) -> dict | None:
+    # When the first words exist but aren't voiced yet, tags on them get estimated times (the real word times
+    # come with the piece, too late): the voice starts ``voice_delay_s`` after the pre-start motion (measured
+    # per reply by ``gesture live``, ``note_voice_delay``: Cartesia ~0.25 s, Kokoro ~0.5 s; median of the last 5)
+    # and runs ~0.28 s per word.
+    WORD_S = 0.28
+    PRE_START_WORDS = 4  # named / head tags on words 0..4 are placed at pre-start
+
+    def note_voice_delay(self, seconds: float) -> None:
+        self._delays = (getattr(self, "_delays", []) + [float(seconds)])[-5:]
+
+    @property
+    def voice_delay_s(self) -> float:
+        d = getattr(self, "_delays", [])
+        return float(np.median(d)) if d else 0.3
+
+    def _blind(self, a: int, b: int, allowed: np.ndarray, st) -> tuple[np.ndarray, np.ndarray]:
+        """Candidates for a segment chosen without audio: fairly lively units (mood-shifted)."""
+        u, gen = self.units, self.gen
+        stretch = (b - a) / u.length
+        idx = np.flatnonzero(allowed & (np.abs(np.log(stretch)) <= np.log1p(gen.max_stretch)))
+        if len(idx) < gen.k:
+            idx = np.flatnonzero(allowed)[np.argsort(np.abs(np.log(stretch[allowed])))[: gen.k * 4]]
+        cost = (gen.w_activity * np.abs(u.activity[idx] - self.cfg.blind_activity - st.activity)
+                + gen.w_length * np.abs(np.log(stretch[idx])) / np.log1p(gen.max_stretch)
+                + self.rng.uniform(0, 0.3, len(idx)))
+        if st.emotion:
+            cost = cost - self.ctx.w_mood * (u.emotion[idx] == st.emotion)
+        order = np.argsort(cost)[: gen.k]
+        return idx[order], cost[order]
+
+    def pre_start(self, frames: int, now_frame: int, tags: list[dict] | None = None) -> dict | None:
         """The reply's first words are known but not voiced yet: start gesturing right away (the
         voice follows in ~0.7 s, and hands lead the voice anyway), with fairly lively units chosen
-        without audio. The real piece replaces the rest when it arrives."""
+        without audio. The real piece replaces the rest when it arrives.
+
+        ``tags``: tags on the first words (``word`` index only, no times yet). A named gesture on one of
+        the first ``PRE_START_WORDS + 1`` words is placed here at the word's estimated time (a gesture
+        whose preparation would start before now starts now, unshortened: a greeting wave); a nod / shake
+        likewise. They are reported in ``consumed`` so the piece doesn't place them again."""
         t0 = time.perf_counter()
-        u, gen = self.units, self.gen
+        u, c = self.units, self.ctx
         start = now_frame + round(self.cfg.margin_s * FPS)
-        k = max(1, round(frames / (gen.seg_target_s * FPS)))
+        start = max(start, self.protect_until)
+        k = max(1, round(frames / (self.gen.seg_target_s * FPS)))
         cuts = np.linspace(start, start + frames, k + 1).round().astype(int)
         segs = list(zip(cuts[:-1].tolist(), cuts[1:].tolist()))
-        cands, costs = [], []
+        marks: list = [0] * len(segs)
+        spans, consumed, plan = None, [], None
+
+        def word_frame(w: int) -> int:
+            return start + round((self.voice_delay_s + self.WORD_S * w) * FPS)
+
+        for tg in tags or []:
+            tag = str(tg.get("tag", ""))
+            w = int(tg.get("word", 99))
+            if tag not in NAMED or w > self.PRE_START_WORDS or self.limiter.check(tag, start / FPS) is not None:
+                continue
+            stroke = word_frame(w) - round(c.stroke_lead_s * FPS)
+            i = self._pick_variant(tag, lambda j: max(start, stroke - int(u.stroke[j])), start)
+            if i is None:
+                continue
+            na = max(start, stroke - int(u.stroke[i]))  # never cut the preparation short here
+            plan = {"unit": int(i), "na": int(na), "nb": int(na + u.length[i]), "skip": 0, "tag": tag}
+            segs, marks, spans = self._insert_named(segs, marks, plan, start + frames)
+            self.protect_until = max(self.protect_until, max(b for (a, b), m in zip(segs, marks) if m is None))
+            self.limiter.commit(tag, start / FPS)
+            consumed.append({"tag": tag, "word": w, "unit": int(i), "window": [plan["na"], plan["nb"]],
+                             "target_frame": int(na + u.stroke[i]), "kept": True, "at": "pre_start"})
+            break
+        for tg in tags or []:
+            tag = str(tg.get("tag", ""))
+            w = int(tg.get("word", 99))
+            if tag not in HEAD or w > self.PRE_START_WORDS or self.limiter.check(tag, start / FPS) is not None:
+                continue
+            length = (c.nod_s if tag == "nod" else c.shake_s) * FPS
+            center = word_frame(w)
+            self.mod.add(tag, center, c.nod_amp if tag == "nod" else c.shake_amp, length)
+            self.limiter.commit(tag, start / FPS)
+            consumed.append({"tag": tag, "word": w, "target_frame": int(center), "kept": True, "at": "pre_start"})
         allowed = self._allowed()
-        for a, b in segs:
-            stretch = (b - a) / u.length
-            idx = np.flatnonzero(allowed & (np.abs(np.log(stretch)) <= np.log1p(gen.max_stretch)))
-            if len(idx) < gen.k:
-                idx = np.flatnonzero(allowed)[np.argsort(np.abs(np.log(stretch[allowed])))[: gen.k * 4]]
-            cost = (gen.w_activity * np.abs(u.activity[idx] - self.cfg.blind_activity)
-                    + gen.w_length * np.abs(np.log(stretch[idx])) / np.log1p(gen.max_stretch)
-                    + self.rng.uniform(0, 0.3, len(idx)))
-            order = np.argsort(cost)[: gen.k]
-            cands.append(idx[order])
-            costs.append(cost[order])
+        st = c.mood(self.mood)
+        cands, costs = [], []
+        for (a, b), m in zip(segs, marks):
+            if m is None:
+                cands.append(np.array([plan["unit"]]))
+                costs.append(np.zeros(1))
+            else:
+                ci, co = self._blind(a, b, allowed, st)
+                cands.append(ci)
+                costs.append(co)
         chosen = self._choose(cands, costs, segs)
         t_search = time.perf_counter() - t0
-        return {**self.place(segs, chosen, start, 2), "search_s": t_search}
+        return {**self.place(segs, chosen, start, 2, spans), "search_s": t_search, "consumed": consumed}
 
     # ------------------------------------------------------------------------------------ reading
 
@@ -467,6 +793,15 @@ class MotionStream:
                 k = self.n_pub - 1
                 return self._a["jp"][k].copy(), np.zeros(22), self._a["aq"][k].copy()
             return self._a["jp"][k].copy(), self._a["jv"][k].copy(), self._a["aq"][k].copy()
+
+    def published(self, lo: int, hi: int) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        """Published frames lo..hi-1 (fewer if the plan ends sooner) as (joint positions, velocities,
+        trunk quaternions w x y z), for the robot's shared reference (``gesture live --robot``)."""
+        with self.lock:
+            hi = min(hi, self.n_pub)
+            if hi <= lo:
+                return None
+            return self._a["jp"][lo:hi].copy(), self._a["jv"][lo:hi].copy(), self._a["aq"][lo:hi].copy()
 
     def snapshot(self, upto: int) -> dict:
         with self.lock:

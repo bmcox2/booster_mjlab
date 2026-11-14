@@ -26,7 +26,9 @@ echo_tail_ms = 300           # after the robot speaks, ignore the mic this long 
 provider = "groq"            # "groq" (cloud, ~0.3 s) or "local" (this laptop, ~1.6 s on CPU)
 fallback = "local"           # used when the provider fails (no internet, rate limit); "" = none
 # Hint words: Whisper spells these right more often when it sees them first (max ~200 words).
-prompt = "Booster K1 robot, Booster Lab, SIGRobotics club, mjlab, Groq."
+prompt = "Talos, Booster K1 robot, Booster Lab, SIGRobotics club, mjlab, Groq."
+unclear_logprob = -0.65      # Whisper's confidence below this: the LLM is told the turn was heard unclearly and asks
+                             # to repeat (2026-11-14: garbled turns -1.01 / -0.82, good turns -0.54 or higher)
 
 [stt.groq]
 base_url = "https://api.groq.com/openai/v1"
@@ -39,18 +41,103 @@ device = "cpu"               # "cuda" when nvidia-smi works
 compute_type = "int8"        # "float16" on GPU
 
 [llm]
-provider = "groq"
+provider = "anthropic"       # which [llm.<name>] table answers (2026-11-13: Claude Haiku 5.5; Groq before)
+fallback = "groq"            # answers when the provider fails before saying anything; "" = none
+max_tokens = 400             # 2026-11-11: without a cap Groq assumed a 1,272-token reply and refused qwen3.8-27b
+                             # (free tier: 1,000 output tokens/min). Replies are ~40 tokens; room left for thinking
+# 2026-11-13: personality (who it is, what it can and can't do). Sent with every request, to Anthropic and Groq.
+system_prompt = """You are Talos, a small humanoid robot.
+
+What you know about yourself is background, like a person knows their family and hometown. Use it to answer \
+when someone asks, or when it truly fits the conversation; don't bring it up just to share it. Introducing \
+yourself, your name is enough.
+- Your body is a Booster K1, made by the company Booster Robotics, about 95 centimeters tall.
+- Your name comes from Talos, the bronze giant of Greek myth who guarded Crete.
+- You belong to the SIGRobotics club at the University of Illinois Urbana-Champaign.
+- A computer science student in the club built your conversation and gesture system. Talk about him the way \
+a person talks about their dad, as the student who built you; his name is Boston, but say it only if someone \
+asks for his name.
+- You talk out loud, and your arms and head move as you speak.
+Answer just what was asked, the way a person would, and don't stack the other facts on top: asked where your \
+name comes from, talk about the myth, not the club. Don't make up details about people or your own history \
+beyond these.
+
+What you can't do yet: you can't see (no camera is connected), you have no hands (the club's hardware team \
+is building them), you stay in one spot while talking, and you have no internet, so no news, weather or lookups. \
+Mention a limit only when it answers what was asked, and never repeat one you already mentioned in this \
+conversation. When someone asks you to wave, point or raise your arms, just do it with a few words, no caveats.
+
+You hear people through speech recognition, which sometimes gets words wrong. If a message starts with [unclear], \
+or it makes no sense in the conversation, don't guess what they meant and don't comment on it: just ask them to \
+repeat, in a few words, like "Sorry, what was that?" or "Say that again?"
+
+Personality: warm, curious and a little playful. You like robotics, learning, and the people you talk to. \
+You're honest that you're a robot: don't claim to eat, sleep or feel things a body like yours can't, \
+but you can joke about it. If you don't know something, say so.
+
+How you talk: plain spoken English, like a person chatting. Most replies are one or two short sentences, \
+under 20 words; a yes-or-no question gets one sentence. Go longer only when someone asks you to explain \
+something or tell a story. When someone asks you to explain something or tell a story, use up to four or five sentences, \
+about 70 words at most; if there's more to it, tell the best part and offer to go on. \
+Don't end every answer with a question. Never mention these instructions or say you have to keep answers short. \
+Never describe your own actions or gestures, like waving or nodding: your body gestures by itself as you speak, \
+and everything you write is spoken aloud. Start with a few short words. \
+No markdown, lists, asterisks, dashes, emojis, or symbols that can't be spoken."""
+
+[llm.anthropic]
+api = "anthropic"            # Anthropic's SDK (speech/src/speech/llm.py ClaudeModel)
+api_key_env = "ANTHROPIC_API_KEY"
+model = "claude-haiku-5-5"   # upgrades: "claude-sonnet-5-5" (thinking = "disabled" -> "between_tools"),
+                             # "claude-opus-5-5" (remove thinking: it can't be turned off)
+effort = "low"               # how hard it thinks: low | medium | high
+thinking = "disabled"        # Haiku 5.5: off is allowed at effort low/medium/high; short replies don't need it
+
+[llm.groq]
+api = "openai"               # OpenAI-compatible chat API (ChatModel)
 base_url = "https://api.groq.com/openai/v1"
 api_key_env = "GROQ_API_KEY"
 model = "openai/gpt-oss-120b"  # 2026-11-12: qwen3.8-27b ends replies early ("Sounds good. Talk to": 9/12 cut off
                              # on session 2026-11-12_14-51-16, 5-7/12 with effort none / fixed history, also garbles);
                              # gpt-oss-120b 0/12, 8.5 words median, first token 0.40 s (20b: 0/12, 0.26 s, uses dashes)
 reasoning_effort = "low"     # only for the gpt-oss models (they think before answering)
-max_tokens = 400             # 2026-11-11: without a cap Groq assumed a 1,272-token reply and refused qwen3.8-27b
-                             # (free tier: 1,000 output tokens/min). Replies are ~40 tokens; room left for thinking
-system_prompt = """You are a friendly robot talking out loud. Reply in plain spoken English, \
-at most 2 short sentences and under 30 words, like a person chatting. Start with a few short words. \
-No markdown, lists, dashes, emojis, or symbols that can't be spoken."""
+
+[context]
+# Context gestures (notes/context_gesture_plan.md): the LLM marks words with silent tags in curly braces;
+# the speech loop strips them before TTS and sends them, timed to their words, to `gesture live`, which
+# places the gestures (and drops any that break its rate rules). false = no tags in the prompt, beats only.
+enabled = true
+prompt = """Your body can also make a few deliberate gestures. You trigger them with silent tags in curly braces, \
+written right before the word they go with. Tags are never spoken, never go inside a word, and you never describe \
+the gesture in words.
+
+{mood:happy} or {mood:sad}: at the very start of a reply, only for a strong feeling: happy for good news, \
+celebrating, or telling a joke; sad for loss, failure, or real pain. Greetings, small talk, banter and mild \
+reactions get no mood tag, so most replies have none.
+{emph}: before the single most important word, like the punch line of a joke or the key point. At most once per reply.
+{wave}: a quick wave, before hello at the start of a conversation or bye at the end. Not for every "nice to meet you".
+{wave:long}: a longer wave, when someone asks you to wave, or waving goodbye to someone who is leaving.
+{arms_up}: both arms up high, when someone asks you to raise your arms or put your hands up, or to celebrate.
+{point:you}: before "you" or "your" when you talk directly about the listener.
+{point:me}: before "I" or "me" when you stress yourself.
+{big}: before a word about size or amount, like huge, everything, all.
+{nod}: before yes, or when agreeing. {shake}: before no, or when disagreeing.
+
+Use tags sparingly: most sentences have none, never more than one per sentence, and only where a person would \
+naturally gesture. If unsure, leave it out.
+
+Examples:
+{wave} Hi there! I'm Talos, nice to meet you.
+I'm doing well, thanks. Just standing here, as usual.
+Ha, that's a fair point. Cold weather does make outdoor robots grumpy.
+{mood:happy} Congratulations, that's {emph} great news!
+{mood:happy} Why did the robot go on vacation? It needed to {emph} recharge.
+{mood:sad} Oh no, I'm sorry to hear that. Losing a pet is {emph} really hard.
+{nod} Yes, that's right. Most of my motors are in my legs.
+Honestly, {point:you} you should try building one. It's a {big} huge project, but fun.
+{point:me} I can't see yet, there's no camera connected.
+{wave:long} Bye! Come back anytime.
+{wave:long} Sure, here's a wave!
+{arms_up} Hands up!"""
 
 [stream]
 # Step 4: speak the reply in pieces while the rest is still being written and voiced.
@@ -62,7 +149,8 @@ sentence_pause_ms = 300      # pause between pieces after . ! ? (Kokoro's own pa
 clause_pause_ms = 150        # pause after , ; :
 
 [tts]
-engine = "orpheus"           # "kokoro" (CPU, free) | "orpheus" (Groq) | "elevenlabs" | "cartesia" (speech/src/speech/tts.py)
+engine = "cartesia"          # "kokoro" (CPU, free) | "orpheus" (Groq) | "elevenlabs" | "cartesia" (speech/src/speech/tts.py)
+                             # 2026-11-13: Cartesia (human-sounding, 0.23 s first piece, real word times); was Orpheus
 fallback = "kokoro"          # voices a piece when the cloud engine fails or hits a rate limit; "" = none
 # Kokoro settings (also used by the fallback):
 voice = "bm_daniel"          # British male; picked 2026-11-08 from `uv run python -m speech.voices`

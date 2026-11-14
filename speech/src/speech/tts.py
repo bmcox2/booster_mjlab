@@ -267,7 +267,7 @@ ENGINES = {"kokoro": KokoroEngine, "orpheus": OrpheusEngine, "elevenlabs": Eleve
 
 
 class TextToSpeech:
-    """The engine chosen in config.toml ([tts] engine), with Kokoro as the fallback."""
+    """The engine chosen in config.toml ([tts] engine), with [tts] fallback behind it (Kokoro on the laptop)."""
 
     def __init__(self, cfg: dict, engine: str | None = None):
         start = time.monotonic()
@@ -278,7 +278,10 @@ class TextToSpeech:
             self.fallback = None
         else:
             self.engine = ENGINES[self.engine_name]({**cfg.get(self.engine_name, {})})
-            self.fallback = KokoroEngine(cfg) if cfg.get("fallback") == "kokoro" else None
+            fb = cfg.get("fallback", "")
+            # Any engine can be the fallback: Kokoro on the laptop; a second cloud voice on the robot (no Kokoro there)
+            self.fallback = (None if not fb or fb == self.engine_name else
+                             KokoroEngine(cfg) if fb == "kokoro" else ENGINES[fb]({**cfg.get(fb, {})}))
         self.fallbacks = 0  # pieces voiced by the fallback this program run
         self.load_seconds = time.monotonic() - start
 

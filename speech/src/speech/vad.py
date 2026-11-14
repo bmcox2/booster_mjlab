@@ -31,13 +31,14 @@ import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import sounddevice as sd
 import soundfile as sf
 
 from speech.audio import find_device, save_wav
-from speech.config import RUNS_DIR, load_config
+from speech.config import RUNS_DIR, SPEECH_DIR, load_config
 
 SAMPLE_RATE = 16000
 FRAME = 512  # samples per frame (32 ms)
@@ -45,20 +46,47 @@ FRAME_S = FRAME / SAMPLE_RATE
 
 
 class SpeechDetector:
-    """Silero VAD: one speech probability (0..1) per 32 ms frame."""
+    """Silero VAD: one speech probability (0..1) per 32 ms frame.
+
+    Runs Silero's ONNX model with onnxruntime directly (what its own OnnxWrapper does, without torch), so
+    the robot needs no torch. The model keeps a recurrent state between frames and sees the last 64 samples
+    of the previous frame ("context") in front of each new one."""
+
+    MODEL = "silero_vad.onnx"  # opset 16, the file load_silero_vad(onnx=True) uses
+    CONTEXT = 64
 
     def __init__(self):
-        import torch
-        from silero_vad import load_silero_vad
-        self._torch = torch
-        # ONNX version: runs on onnxruntime with its own thread, so it doesn't fight Kokoro for CPU.
-        self.model = load_silero_vad(onnx=True)
+        import onnxruntime as ort
+        options = ort.SessionOptions()
+        options.inter_op_num_threads = options.intra_op_num_threads = 1  # don't fight TTS for the CPU
+        self.session = ort.InferenceSession(str(self.model_path()), sess_options=options,
+                                            providers=["CPUExecutionProvider"])
+        self.reset()
+
+    @classmethod
+    def model_path(cls) -> Path:
+        """speech/models/silero_vad.onnx (the robot: copied there by tools/robot_install.sh), else the
+        file inside the installed silero-vad package (found without importing it: that imports torch)."""
+        local = SPEECH_DIR / "models" / cls.MODEL
+        if local.exists():
+            return local
+        import importlib.util
+        spec = importlib.util.find_spec("silero_vad")
+        if spec is None or not spec.submodule_search_locations:
+            raise FileNotFoundError(f"no {local} and no silero-vad package: copy {cls.MODEL} to {local}")
+        return Path(spec.submodule_search_locations[0]) / "data" / cls.MODEL
 
     def prob(self, frame: np.ndarray) -> float:
-        return float(self.model(self._torch.from_numpy(frame), SAMPLE_RATE))
+        x = np.concatenate([self._context, frame.astype(np.float32)])[None]
+        out, self._state = self.session.run(
+            None, {"input": x, "state": self._state, "sr": np.array(SAMPLE_RATE, dtype=np.int64)})
+        self._context = x[0, -self.CONTEXT:]
+        return float(out[0, 0])
 
     def reset(self) -> None:
-        self.model.reset_states()  # Silero remembers recent audio; clear it between turns
+        # Silero remembers recent audio; clear it between turns
+        self._state = np.zeros((2, 1, 128), dtype=np.float32)
+        self._context = np.zeros(self.CONTEXT, dtype=np.float32)
 
 
 class TurnDetector:

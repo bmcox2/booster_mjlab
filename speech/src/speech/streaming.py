@@ -25,6 +25,8 @@ import time
 import numpy as np
 import sounddevice as sd
 
+from speech import context
+
 # A place where speech can pause: sentence end or comma/semicolon/colon, followed by a space.
 # (Requiring the space means "3.5" or "e.g.x" never split, and we wait for the next token.)
 BOUNDARY = re.compile(r"[.!?,;:](?=\s)")
@@ -46,11 +48,11 @@ class Chunker:
         out = []
         while True:
             cut = None
-            for m in BOUNDARY.finditer(self.buffer):
-                if len(self.buffer[:m.end()].split()) >= self._min():
+            for m in BOUNDARY.finditer(self.buffer):  # context tags ({wave}) aren't words
+                if context.words_without_tags(self.buffer[:m.end()]) >= self._min():
                     cut = m.end()
                     break
-            if cut is None and len(self.buffer.split()) > self.max_words:
+            if cut is None and context.words_without_tags(self.buffer) > self.max_words:
                 # No pause point in a long stretch: cut before the last (maybe unfinished) word.
                 cut = self.buffer.rstrip().rfind(" ")
             if not cut or cut <= 0:
@@ -190,11 +192,18 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
         "begin": the first piece's text exists (not voiced yet)
         "piece": a piece was voiced and queued; "play_time" = when it will start playing
         "end":   the reply finished; "played" = when each piece really started
+
+    Context tags (speech/context.py): the LLM's text may hold {tags}. They never reach TTS; each
+    piece's tags go out with it, timed to their words ("tags"), and the reply's mood with "begin".
+    reply["text"] is the clean text (what was said, and what later turns see as history);
+    reply["tagged_text"] keeps the tags.
     """
     chunk_queue: queue.Queue = queue.Queue()
     chunks: list[dict] = []
     errors: list[BaseException] = []
     latency = player.latency if player is not None else 0.0
+    reply_ctx: dict = {"mood": None}
+    carry = context.TagCarry()
 
     def emit(kind: str, data: dict) -> None:
         if on_event is not None and player is not None:  # live gestures need real playback times
@@ -208,7 +217,8 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
             position = 0  # samples into the whole reply
             free_at = 0.0  # when the speaker finishes the pieces queued so far
             while (item := chunk_queue.get()) is not None:
-                index, text = item
+                index, tagged = item
+                text, tags = carry.take(tagged)
                 audio, info = tts.synthesize(text)
                 audio, trimmed = trim_silence(audio, sample_rate)
                 # The natural pause goes at the END of this piece: it plays while the next piece
@@ -220,11 +230,12 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
                                            "end": round(max(0.0, w["end"] - trimmed), 3)}
                                           for w in info["words"]],
                         "trimmed_s": round(trimmed, 3), "pause_s": pause}
+                tags = context.timed(tags, text, info["words"])
                 ready = time.monotonic()
                 if index == 0:
                     timer.mark("tts_first_audio", ready)
                 chunks.append({"index": index, "text": text, "audio": audio, "info": info,
-                               "ready": ready, "start_sample": position})
+                               "ready": ready, "start_sample": position, "tags": tags})
                 position += len(audio)
                 if player is not None:
                     player.add(audio, index)
@@ -232,7 +243,8 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
                     play_time = max(ready, free_at)
                     free_at = play_time + len(audio) / sample_rate
                     emit("piece", {"index": index, "text": text, "audio": audio, "sample_rate": sample_rate,
-                                   "words": info["words"], "play_time": play_time + latency})
+                                   "words": info["words"], "play_time": play_time + latency,
+                                   "tags": [t for t in tags if "dropped" not in t], "mood": reply_ctx["mood"]})
             timer.mark("tts_done")
         except BaseException as e:  # surface errors from the thread instead of hanging
             errors.append(e)
@@ -244,13 +256,22 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
 
     chunker = Chunker(chunk_cfg["first_min_words"], chunk_cfg["min_words"], chunk_cfg["max_words"])
     sent = 0
+    held = ""  # a chunk that was only tags: it goes out with the next words
 
     def send(text_chunks):
-        nonlocal sent
+        nonlocal sent, held
         for text in text_chunks:
+            text = (held + " " + text).strip() if held else text
+            if not context.strip(text):
+                held = text
+                continue
+            held = ""
             if sent == 0:
                 timer.mark("llm_first_chunk")
-                emit("begin", {"text": text, "t": time.monotonic()})
+                clean, tags = context.extract(text)
+                reply_ctx["mood"] = context.mood_of(tags)
+                emit("begin", {"text": clean, "t": time.monotonic(), "mood": reply_ctx["mood"],
+                               "tags": [t for t in tags if "dropped" not in t and not t["tag"].startswith("mood:")]})
             chunk_queue.put((sent, text))
             sent += 1
 
@@ -320,15 +341,20 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
         offset = c["start_sample"] / sample_rate
         words += [{**w, "start": round(w["start"] + offset, 3), "end": round(w["end"] + offset, 3)}
                   for w in c["info"]["words"]]
+    reply["tagged_text"] = reply["text"]
+    reply["text"] = context.strip(reply["text"])
+    if reply_ctx["mood"]:
+        reply["mood"] = reply_ctx["mood"]
     tts_info = {
-        "text": reply["text"], "voice": chunks[0]["info"]["voice"] if chunks else None,
+        "text": reply["text"], "mood": reply_ctx["mood"], "voice": chunks[0]["info"]["voice"] if chunks else None,
         "sample_rate": sample_rate, "audio_seconds": round(len(audio) / sample_rate, 3),
         "streamed": True, "gaps_s": round(gaps, 3), "gaps_measured": measured,
         "chunks": [{"index": c["index"], "text": c["text"], "start_sample": c["start_sample"],
                     "audio_seconds": round(d, 3),
                     "synthesize_seconds": c["info"]["synthesize_seconds"],
                     "ready_s": round(c["ready"] - timer.t0, 3),
-                    "played_s": round(s - timer.t0, 3) if s is not None else None}
+                    "played_s": round(s - timer.t0, 3) if s is not None else None,
+                    "tags": c["tags"]}
                    for c, d, s in zip(chunks, durations, starts)],
         "words": words,
     }

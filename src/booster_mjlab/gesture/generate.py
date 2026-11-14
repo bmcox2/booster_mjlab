@@ -30,6 +30,7 @@ timing terms off: what step 5 compares against.
 from __future__ import annotations
 
 import json
+import os
 import pickle
 import sys
 import time
@@ -118,6 +119,7 @@ class Units:
     """Per-unit data the search needs, from the library (built once, ~10 s)."""
 
     def __init__(self, path: Path):
+        self.lib_path = path
         self.lib = lib = Lib(path)
         L = np.load(path)
         self.source = L["clip_source"]
@@ -171,6 +173,98 @@ class Units:
         i, j = rng.integers(0, n, 5000), rng.integers(0, n, 5000)
         self.audio_scale = float(np.median(np.linalg.norm(self.audio_z[i] - self.audio_z[j], axis=1)))
         self.trans_scale = float(np.median(self.transition(i, j)))
+        # Context gestures (gesture/context.py): each unit's emotion (from its take number), how far its
+        # hands reach out (emphasis prefers big strokes), and named-gesture units added later (add_named),
+        # which ordinary beat retrieval never picks.
+        from booster_mjlab.gesture.context import take_emotion
+
+        take_emo = {t: take_emotion(str(t)) for t in np.unique(lib.take)}
+        self.emotion = np.array([take_emo[t] for t in lib.take[self.clip]])
+        hands_xy = np.stack([np.linalg.norm(hands[:, 0:2], axis=1), np.linalg.norm(hands[:, 3:5], axis=1)], 1).max(1)
+        self.reach = np.array([hands_xy[lib.offset[c] + a:lib.offset[c] + b].max() for c, a, b in lib.units])
+        self.reach_mu, self.reach_sd = float(self.reach.mean()), float(self.reach.std() + 1e-9)
+        self.named = np.zeros(n, bool)
+        self.named_tag = np.full(n, "", dtype=object)
+        self.stroke = np.full(n, -1)  # named units: frame of the stroke (where the meaning lands), from a
+        self.source = np.asarray(self.source, dtype=object)
+        self._grounder = None
+        self._named_cache: dict[str, int] = {}
+
+    def add_named(self, tag: str, v: dict) -> int:
+        """Append one named-gesture variant as a unit (``context.load_named`` format) and return its
+        index. A library window is measured from the library's own frames; an external GMR clip
+        (``pkl``) by forward kinematics. Named units are excluded from beat retrieval (``named``).
+        Adding the same variant twice returns the first unit."""
+        key = json.dumps([tag, v], sort_keys=True)
+        if key in self._named_cache:
+            return self._named_cache[key]
+        if "pkl" in v:
+            pkl = str(Path(v["pkl"]).expanduser())
+            jp, hands, speed, tw, side = self._measure_pkl(pkl)
+            ci = len(self.source)
+            self.source = np.append(self.source, np.array([pkl], dtype=object))
+            spk, emo = "named", "neutral"
+        else:
+            lib = self.lib
+            hit = np.flatnonzero(lib.names == v["clip"])
+            if not len(hit):
+                raise KeyError(f"named gesture {tag}: clip {v['clip']} is not in the library")
+            ci = int(hit[0])
+            o, cl = lib.offset[ci], lib.length[ci]
+            if not hasattr(self, "_lib_arrays"):  # read the big arrays once, not once per variant
+                L = np.load(self.lib_path)
+                self._lib_arrays = {k: L[k] for k in ("joint_pos", "motion", "twist", "trunk_over_feet")}
+            L = self._lib_arrays
+            sl = slice(o, o + cl)
+            jp = L["joint_pos"][sl].astype(np.float64)
+            hands = L["motion"][sl, 3:9].astype(np.float64)
+            speed = lib.speed[sl]
+            tw = L["twist"][sl].astype(np.float64)
+            side = np.abs(L["trunk_over_feet"][sl, 1]).astype(np.float64)
+            spk, emo = str(lib.speaker[ci]), self.emotion[np.flatnonzero(self.clip == ci)[0]] if np.any(self.clip == ci) else "neutral"
+        a, b = int(v["a"]), int(v["b"])
+        b = min(b, len(jp))
+        u = len(self.a)
+        e = stroke_ends(speed, FPS)
+        e = e[(e >= a) & (e < b)] - a
+        strokes = np.full(12, np.nan)
+        strokes[:min(len(e), 12)] = e[:12]
+        hxy = np.stack([np.linalg.norm(hands[a:b, 0:2], axis=1), np.linalg.norm(hands[a:b, 3:5], axis=1)], 1).max(1)
+        row = {
+            "clip": ci, "a": a, "b": b, "length": b - a, "audio": np.zeros(self.audio.shape[1]),
+            "audio_z": np.zeros(self.audio.shape[1]), "activity": 0.0,
+            "start_pose": jp[a], "end_pose": jp[b - 1], "start_hand": hands[a], "end_hand": hands[b - 1],
+            "start_twist": tw[a], "end_twist": tw[b - 1], "strokes": strokes, "next": -1, "speaker": spk,
+            "speed_mean": float(speed[a:b].mean()), "speed_peak": float(speed[a:b].max()),
+            "side_shift": float(side[a:b].max()), "emotion": emo, "reach": float(hxy.max()), "named": True,
+            "named_tag": tag, "stroke": int(v.get("stroke", (b - a) // 2)),
+        }
+        for k, val in row.items():
+            arr = getattr(self, k)
+            setattr(self, k, np.concatenate([arr, np.asarray([val], dtype=arr.dtype)]))
+        self._named_cache[key] = u
+        return u
+
+    def _measure_pkl(self, pkl: str):
+        """Joint angles (library order), trunk-frame hand positions, hand speed, twist and trunk
+        sideways offset of a GMR clip, at 50 fps, by forward kinematics on the K1 model."""
+        from booster_mjlab.gesture import motion as M
+
+        gc = _tool("ground_clip")
+        if self._grounder is None:
+            self._grounder = gc.Grounder(gc.DEFAULT_GMR_XML, gc.DEFAULT_ROBOT_XML)
+        g = self._grounder
+        clip = _load_pkl(pkl, {})
+        n = int(len(clip["dof_pos"]) / PKL_FPS * FPS)
+        pos, rot, dof = _sample(clip, np.arange(n) / FPS)
+        names = [g.rob.body(b).name for b in range(1, g.rob.nbody)]
+        bp, bq, jp = np.zeros((n, len(names), 3)), np.zeros((n, len(names), 4)), np.zeros((n, 22))
+        for t in range(n):
+            g.set_pose(pos[t], rot[t], dof[t])
+            bp[t], bq[t] = g.data.xpos[1:], g.data.xquat[1:]
+            jp[t] = g.data.qpos[7:29]
+        mot = M.hand_features(bp, bq, names, FPS)
+        return jp, mot[:, 3:9], mot[:, 2], M.twist(bp, bq, names), np.abs(M.trunk_over_feet(bp, bq, names)[:, 1])
 
     def transition(self, u: np.ndarray, v: np.ndarray) -> np.ndarray:
         """Distance from the end of unit(s) u to the start of unit(s) v: joints (rad, weighted),
@@ -342,13 +436,22 @@ def segment_query(q: Reply, cfg: GenCfg) -> list[tuple[int, int]]:
 
 
 def candidates(units: Units, reply: Reply, seg: tuple[int, int], cfg: GenCfg, rng,
-               idle: bool = False) -> tuple[np.ndarray, np.ndarray, dict]:
+               idle: bool = False, ctx: dict | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
     """Best ``k`` units for one segment and their costs (without transitions). ``idle``: a listening
-    stretch: calm units only, calmer preferred, with a little randomness for variety."""
+    stretch: calm units only, calmer preferred, with a little randomness for variety.
+
+    ``ctx`` (context gestures, ``gesture/context.py``), all optional:
+    ``activity`` shift of the intensity target (sd); ``accents``: stroke targets replacing the
+    segment's own (segment frames, already on the output clock); ``timing_mult``: weight on hitting
+    them; ``reach_w``: preference for units whose hands reach far (emphasis); ``emotion`` + ``w_mood``:
+    bonus for units from takes of that emotion; ``stretch``: preferred log time-stretch (mood speed)."""
+    ctx = ctx or {}
     qa, qb = seg
     stretch = (qb - qa) / units.length
+    pref = float(ctx.get("stretch", 0.0))
     ok = np.abs(np.log(stretch)) <= np.log1p(cfg.max_stretch)
     allowed = units.speaker == cfg.speaker if cfg.speaker else np.ones(len(ok), bool)
+    allowed &= ~units.named
     if cfg.foot_lock:
         allowed &= units.side_shift <= cfg.max_side_shift
     if idle:
@@ -371,7 +474,7 @@ def candidates(units: Units, reply: Reply, seg: tuple[int, int], cfg: GenCfg, rn
     q = summarize(reply.feats[qa:qb], reply.voiced[qa:qb], reply.pitch[qa:qb], FPS)[cols]
     qz = (q - units.audio_mu) / units.audio_sd
     d_audio = np.linalg.norm(units.audio_z[idx] - qz, axis=1) / units.audio_scale
-    d_len = np.abs(np.log(stretch[idx])) / np.log1p(cfg.max_stretch)
+    d_len = np.abs(np.log(stretch[idx]) - pref) / np.log1p(cfg.max_stretch)
     speech_frac = float(reply.feats[qa:qb, 4].mean())
     # Pauses: calm hands, only in segments that are mostly pause (a 20% pause share must not calm
     # speech; that made every reply subdued, 2026-11-11).
@@ -379,23 +482,33 @@ def candidates(units: Units, reply: Reply, seg: tuple[int, int], cfg: GenCfg, rn
     # Intensity: the activity of the units whose own audio is most like this segment (any length).
     # Units that fit a segment's length are calmer than average (long units are calm, short ones are
     # quick beats), so without this the search drifts calm.
-    near = np.argpartition(np.linalg.norm(units.audio_z - qz, axis=1), cfg.k_activity)[: cfg.k_activity]
-    target = float(units.activity[near].mean())
+    dist = np.linalg.norm(units.audio_z - qz, axis=1)
+    if units.named.any():
+        dist = np.where(units.named, np.inf, dist)
+    near = np.argpartition(dist, cfg.k_activity)[: cfg.k_activity]
+    target = float(units.activity[near].mean()) + float(ctx.get("activity", 0.0))
     d_act = np.abs(units.activity[idx] - target)
     cost = cfg.w_audio * d_audio + cfg.w_length * d_len + cfg.w_pause * pause + cfg.w_activity * d_act
+    if ctx.get("reach_w"):  # emphasis: big strokes (hands far from the trunk) cost less
+        cost = cost - ctx["reach_w"] * np.clip((units.reach[idx] - units.reach_mu) / units.reach_sd, -2, 2)
+    if ctx.get("emotion"):  # mood: units from takes recorded in that emotion cost less
+        cost = cost - ctx.get("w_mood", 0.5) * (units.emotion[idx] == ctx["emotion"])
     keep = np.argsort(cost)[: cfg.k_prefilter]
     idx, cost = idx[keep], cost[keep]
     # Timing: reply accents (moved to the output clock, where audio starts LEAD_S late) vs stroke
     # ends of the placed, stretched unit.
     lead = round(LEAD_S * FPS)
-    acc = reply.accents + lead
+    if ctx.get("accents") is not None:
+        acc = np.asarray(ctx["accents"], int)
+    else:
+        acc = reply.accents + lead
     acc = acc[(acc >= qa) & (acc < qb)]
     if len(acc):
         placed = qa + units.strokes[idx] * stretch[idx][:, None]  # (K, 12), NaN = no stroke
         d = np.abs(acc[None, :, None] - placed[:, None, :])  # (K, accents, strokes)
         d = np.nanmin(np.where(np.isnan(d), np.inf, d), axis=2)
         timing = np.minimum(d, cfg.timing_cap_s * FPS).mean(1) / (cfg.timing_cap_s * FPS)
-        cost = cost + cfg.w_timing * timing
+        cost = cost + cfg.w_timing * float(ctx.get("timing_mult", 1.0)) * timing
     order = np.argsort(cost)[: cfg.k]
     return idx[order], cost[order], {"speech_frac": speech_frac, "accents": acc.tolist(), "activity_target": target}
 
@@ -443,14 +556,73 @@ def search(units: Units, cands: list[np.ndarray], costs: list[np.ndarray], cfg: 
 # ---------------------------------------------------------------------------------------- stitch
 
 
+CLIP_PACK_ENV = "GESTURE_CLIP_PACK"
+_PACK: dict | None = None
+
+
+def _clip_pack() -> dict:
+    """The clip pack named by $GESTURE_CLIP_PACK (``gesture clip-pack``): every source clip the library
+    and the named gestures use, in one file, looked up by file name. On the robot the clips' own paths
+    (this laptop's) don't exist; the pack replaces them."""
+    global _PACK
+    if _PACK is None:
+        path = os.environ.get(CLIP_PACK_ENV, "")
+        if path:
+            z = np.load(path)
+            off = np.concatenate([[0], np.cumsum(z["lengths"])]).astype(int)
+            _PACK = {"z": z, "index": {str(n): (off[i], off[i + 1]) for i, n in enumerate(z["names"])}}
+        else:
+            _PACK = {"index": {}}
+    return _PACK
+
+
 def _load_pkl(path: str, cache: dict) -> dict:
     if path not in cache:
+        pack = _clip_pack()
+        hit = pack["index"].get(Path(path).name)
+        if hit is not None:
+            a, b = hit
+            cache[path] = {k: pack["z"][k][a:b].astype(float) for k in ("root_pos", "root_rot", "dof_pos")}
+            return cache[path]
         with open(path, "rb") as f:
             d = pickle.load(f)
         if int(d["fps"]) != PKL_FPS:
             raise ValueError(f"{path}: {d['fps']} fps, expected {PKL_FPS}")
         cache[path] = {k: np.asarray(d[k], float) for k in ("root_pos", "root_rot", "dof_pos")}
     return cache[path]
+
+
+@dataclass
+class ClipPackCfg:
+    library: Path = Path.home() / "robotics/data/gesture/library_v0.npz"
+    out: Path = Path.home() / "robotics/data/gesture/clips_v0.npz"
+
+
+def clip_pack(cfg: ClipPackCfg) -> Path:
+    """Write every source clip the library and named_gestures.json use into one file (30 fps root
+    position, rotation, joints; float32), for machines without the clip folders (the robot)."""
+    from booster_mjlab.gesture.context import load_named
+
+    paths = [str(p) for p in dict.fromkeys(np.load(cfg.library)["clip_source"])]
+    paths += [str(Path(v["pkl"]).expanduser()) for vs in load_named().values() for v in vs if "pkl" in v]
+    names = [Path(p).name for p in paths]
+    if len(set(names)) != len(names):
+        raise SystemExit("two source clips share a file name: the pack looks clips up by name")
+    parts = {k: [] for k in ("root_pos", "root_rot", "dof_pos")}
+    lengths = []
+    cache: dict = {}
+    for p in paths:
+        c = _load_pkl(p, cache)
+        cache.clear()
+        for k in parts:
+            parts[k].append(c[k].astype(np.float32))
+        lengths.append(len(c["dof_pos"]))
+    cfg.out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(cfg.out, names=np.array(names), lengths=np.array(lengths), fps=PKL_FPS,
+             **{k: np.concatenate(v) for k, v in parts.items()})
+    print(f"[clip-pack] {len(paths)} clips, {sum(lengths) / PKL_FPS / 3600:.2f} h -> {cfg.out} "
+          f"({cfg.out.stat().st_size / 1e6:.0f} MB)")
+    return cfg.out
 
 
 def _slerp(q0: np.ndarray, q1: np.ndarray, t: np.ndarray) -> np.ndarray:
