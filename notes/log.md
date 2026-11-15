@@ -1018,6 +1018,50 @@ Words + audio is worse than audio alone in every run (the word inputs cost more 
   transition cost. Stage 2 as a learned selector on BEAT2: no-go. Meaning stays with the LLM's context tags; the
   word check suggests one cheap use: size / height modulation for image words ("huge", "everything", "top").
 
+## 2026-11-15 (later): stage 2 closed; V8 sweeps: joins add the extra speed, a calmer energy target fixes most of it
+
+Boston closed stage 2 (no learned selector this semester) and asked for the next step: V8. Pushed `24ef591`.
+Laptop restarted at 07:02 (clean power-off, new kernel 7.0.0-43); sweeps are now detached, restartable scripts in
+`logs/gesture/vocab/v8_*.sh` (skip finished runs).
+
+### Setup
+- `vocab eval --gen key=value` overrides any `GenCfg` field; stream runs now report hand speed near joins (+-0.24 s)
+  vs inside units, joins / min, and the share of joins that are real continuations.
+- New `GenCfg` settings, **all off by default** (robot path unchanged; tests 51 pass): `w_usage` (reuse penalty),
+  `continuations` + `w_continue` + `continue_stretch` (offer each candidate's real successor from its recording),
+  `activity_bias` (shift of the intensity target), `speakers` (persona as a list).
+
+### Results
+- Where the extra speed comes from (24 clips, retrieval, speaking): published 0.37 m/s, the same units in the library
+  0.29; near joins 0.42 vs 0.35 inside; idle 0.065 vs library 0.019. Foot lock changes nothing. Units are cut where
+  hands pause, so joins should be the slowest moments; the crossfade between poses makes them the fastest.
+  Also inside units retrieval runs above real people: `activity` is z-scored per take, so nothing calibrates
+  absolute energy.
+- Sweeps, 48 held-out-val clips (`logs/gesture/vocab/eval/v8_*.json`; FD noise ~0.05 at this size): pose matching x2
+  / x4 barely slows joins (0.40 -> 0.38); longer speech segments: 41 -> 28 joins / min, hands 0.32 but FD 0.27 -> 0.39
+  and hits 38 -> 32%; reuse penalty 0.5 / 1.0: reuse 17 -> 3 / 1% but FD 0.33 and faster hands; no speaker-switch
+  cost: no change; idle segment length: no effect in this eval (little idle); continuations without a bonus: 2% of
+  joins, with bonus 1 and 30% stretch: 36%.
+- Full held-out-val (146 clips, 39 min; real: hands 0.24, FD floor 0.05, hits 20%):
+
+| setting | hands | near joins | inside | FD | hits | reuse | continuations | variety bits |
+|---|---|---|---|---|---|---|---|---|
+| baseline | 0.36 | 0.40 | 0.34 | 0.33 | 40% | 41% | 1% | 5.05 |
+| `activity_bias=-0.6` | 0.27 | 0.33 | 0.23 | 0.19 | 37% | 38% | 1% | 4.91 |
+| + `w_transition=2` | 0.26 | 0.32 | 0.22 | 0.16 | 37% | 38% | 1% | 4.73 |
+| + continuations (bonus 1, 30%) | 0.27 | 0.28 | 0.26 | 0.15 | 31% | 35% | 40% | 5.19 |
+
+- Planning time (balanced profile held fixed; the governor leaves power-saver after a job and muddied the sweep
+  timings): median 155-160 ms in all; one piece in 155 is slow (463 ms calm, 734 ms with continuations), all of it foot
+  lock on one stance (5 ms / frame vs 0.6); first frames still out in 46-137 ms.
+
+### Takeaways
+- `activity_bias=-0.6` is the clear single fix: real hand speed, FD 0.33 -> 0.19, hits -3 points, no runtime cost.
+- Calm + pose x2 vs calm + continuations can't be told apart on numbers (FD 0.16 / 0.15; continuations: slower joins,
+  more variety, fewer accent hits): E2 ratings decide. Both are presets for v1, not defaults: `GenCfg` defaults stay
+  as the robot runs them until after Thursday.
+- Foot lock needs a guard for the rare slow stance (V4's planned second pass).
+
 ## Next
 Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/onboard_plan.md`** (its work list is this week's to-do; decided 2026-11-13: speech loop, gesture generator and tracker all on the robot, its own mics + speaker). First: `gesture live --robot` (frames to shared memory) + `booster_deploy` task `k1_gesture_live`, rehearsed with `fake_robot.py`; `tools/robot_probe.sh` (to write) for the first robot access. Context gestures: built in sim 2026-11-13 (`context_gesture_plan.md`); waiting on your review (grading sheet, named-gesture picks, comparison videos, live test: that day's Open). Tracker on the real K1: 4 floor runs 2026-11-12, no falls.
 
@@ -1029,12 +1073,11 @@ Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/
 - **IllinoisNet certificate renewal (JoinNow) before 2026-12-18** for the robot (`~/SecureW2_JoinNow.run`, run over `ssh -X` as `booster`, not root); credentials in `secrets/k1_access.md`
 
 **2. After Thursday**
-- **Motion vocabulary: `motion_tokens_plan.md`**. Done 2026-11-14: V1, V2 (library v1 + labels), V3, V4 (gate, 92%), V5 (K=512 candidate), V6, V7 (laptop), E1 through `MotionStream`, words probe (**stage 2 shrinks**). Next:
-  - [you] **Confirm stage 2 no-go** after the sequence-only test (2026-11-15 entry): no rhythm beyond pose, words small; then V8 + E2
+- **Motion vocabulary: `motion_tokens_plan.md`**. Done 2026-11-14: V1, V2 (library v1 + labels), V3, V4 (gate, 92%), V5 (K=512 candidate), V6, V7 (laptop), E1 through `MotionStream`, words probe; **stage 2 closed 2026-11-15** (no rhythm beyond pose, words small). Next:
   - [you] Watch `logs/gesture/vocab/k512/grid_{0..4}.mp4` (each row one motion word: same kind of motion? count yes / no over the 30 rows) and `logs/gesture/vocab/neighbours/library_v0_seed0.mp4`
-  - V8 variety: usage penalty for hub units (session reuse 37% on v1), energy closer to people (retrieval 0.36 vs real 0.24 m/s), persona = list of speakers / `all`
+  - V8 (2026-11-15 later): presets found (`activity_bias=-0.6` + `w_transition=2`, or + continuations); left: persona lists, foot-lock guard for slow stances (V4 second pass), reuse (38% over 39 min) only if ratings flag repeats
   - V4 check: 10-minute mixed-speaker replay in sim with pushes + 40 ms delay on v1 + gate (needs `live` to take the units file / gate: after Thursday)
-  - E2 rating page (decides gate 1); V9 named gestures from 19 speakers
+  - **E2 rating page next**: v0 (robot today) vs v1 calm vs v1 calm + continuations, on held-out speakers (decides gate 1); V9 named gestures from 19 speakers
   - V7: foot-lock models without meshes (~20 MB instead of ~400) after checking grounding needs no mesh; the bench on the K1
   - After Thursday: fold `uv run vocab` into `uv run gesture`; `live` loads the units file + mmap clip pack
 - Gesture: barge-in cancel, listening nods, `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)

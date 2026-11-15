@@ -162,6 +162,14 @@ Who: **[me]** = Claude builds it, **[you]** = needs you, **[gpu]** = club GPU ru
 
 ### V8. Variety and persona
 
+**Status 2026-11-15** (`log.md` that day, later): the extra hand speed comes from joins (crossfades between poses)
+and from no absolute energy calibration, not from which units are picked. New `GenCfg` settings, off by default:
+`activity_bias`, `continuations` / `w_continue` / `continue_stretch`, `w_usage`, `speakers`. Presets for v1 (E1 full
+held-out-val): **calm** = `activity_bias=-0.6 w_transition=2` (hands 0.26 vs real 0.24, FD 0.16 vs 0.33) and **calm +
+continuations** (`continuations=True w_continue=1 continue_stretch=0.3`: FD 0.15, joins 0.28 m/s, 40% real
+continuations, hits 31%). E2 picks between them. The reuse penalty cuts reuse but costs realism: only if ratings flag
+repeats. Item 3's per-cluster gap is replaced by continuations; item 1 is `GenCfg.speakers`.
+
 1. **[me]** `GenCfg.speaker` → `persona`: a list of speakers, or `all` (default, Boston's choice). Speaker-switch
    cost at transitions becomes a persona setting (0 for `all`; the pose / stance transition cost stays).
 2. **[me]** Session stance for `all`: median stance over all kept units; foot-lock failures logged per speaker.
