@@ -119,6 +119,14 @@ class GenCfg:
     length fits). That join costs nothing in the transition cost and is real motion; without this, successors rarely
     reach the shortlist and every join is a crossfade between poses (E1 2026-11-15: hands 0.40 m/s near joins vs 0.30
     inside units; units are cut where hands pause). ``MotionStream`` only."""
+    w_continue: float = 0.0
+    """V8: cost taken off a successor offered by ``continuations`` (real motion, no crossfade). Sweep 2026-11-15:
+    without a bonus only 2% of joins became continuations."""
+    continue_stretch: float = 0.15
+    """V8: largest time-stretch for an offered successor (``max_stretch`` for the rest)."""
+    activity_bias: float = 0.0
+    """V8: shift of the intensity target (per-take z units; < 0 calmer). Retrieval's hands run ~0.34 m/s inside units
+    vs ~0.26 for real people on held-out speakers (E1 2026-11-15)."""
     """Keep the feet on one stance (leg IK); off = blended legs, feet slide between units."""
 
 
@@ -492,16 +500,20 @@ def candidates(units: Units, reply: Reply, seg: tuple[int, int], cfg: GenCfg, rn
         idx = np.flatnonzero(ok & allowed)
         if len(idx) < cfg.k:
             idx = np.flatnonzero(allowed)[np.argsort(np.abs(np.log(stretch[allowed])))[: cfg.k * 4]]
-        idx = _with_extra(idx, extra, ok & allowed)
+        ok_x = np.abs(np.log(stretch)) <= np.log1p(max(cfg.continue_stretch, cfg.max_stretch))
+        idx = _with_extra(idx, extra, ok_x & allowed)
         cost = (units.speed_mean[idx] / cfg.idle_mean_speed
                 + cfg.w_length * np.abs(np.log(stretch[idx])) / np.log1p(cfg.max_stretch)
                 + rng.uniform(0, cfg.idle_noise, len(idx)))
+        if extra is not None and cfg.w_continue:
+            cost = cost - cfg.w_continue * np.isin(idx, extra)
         order = _keep(cost, idx, cfg.k, extra)
         return idx[order], cost[order], {"speech_frac": 0.0, "accents": [], "idle": True}
     idx = np.flatnonzero(ok & allowed)
     if len(idx) < cfg.k:  # nothing fits closely: take the closest lengths
         idx = np.flatnonzero(allowed)[np.argsort(np.abs(np.log(stretch[allowed])))[: cfg.k * 4]]
-    idx = _with_extra(idx, extra, ok & allowed)
+    ok_x = np.abs(np.log(stretch)) <= np.log1p(max(cfg.continue_stretch, cfg.max_stretch))
+    idx = _with_extra(idx, extra, ok_x & allowed)
     if cfg.random_baseline:
         pick = rng.choice(idx, size=min(cfg.k, len(idx)), replace=False)
         return pick, np.zeros(len(pick)), {}
@@ -521,9 +533,11 @@ def candidates(units: Units, reply: Reply, seg: tuple[int, int], cfg: GenCfg, rn
     if units.named.any():
         dist = np.where(units.named, np.inf, dist)
     near = np.argpartition(dist, cfg.k_activity)[: cfg.k_activity]
-    target = float(units.activity[near].mean()) + float(ctx.get("activity", 0.0))
+    target = float(units.activity[near].mean()) + float(ctx.get("activity", 0.0)) + cfg.activity_bias
     d_act = np.abs(units.activity[idx] - target)
     cost = cfg.w_audio * d_audio + cfg.w_length * d_len + cfg.w_pause * pause + cfg.w_activity * d_act
+    if extra is not None and cfg.w_continue:  # continuations: real motion across the join
+        cost = cost - cfg.w_continue * np.isin(idx, extra)
     if ctx.get("reach_w"):  # emphasis: big strokes (hands far from the trunk) cost less
         cost = cost - ctx["reach_w"] * np.clip((units.reach[idx] - units.reach_mu) / units.reach_sd, -2, 2)
     if ctx.get("emotion"):  # mood: units from takes recorded in that emotion cost less
