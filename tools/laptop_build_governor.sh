@@ -12,7 +12,8 @@
 #
 # Usage (detached, so it survives the terminal / a Claude Code restart):
 #   setsid nohup bash tools/laptop_build_governor.sh > /tmp/governor.log 2>&1 < /dev/null &
-# It exits by itself when no `tools/beat2_batch.py --spec` process is left. Don't stop it with
+# It exits by itself when no `tools/beat2_batch.py --spec` process is left (or none matching $GOVERNOR_PATTERN, a
+# `pgrep -f` pattern, e.g. GOVERNOR_PATTERN="[o]vernight.sh" for another long CPU job). Don't stop it with
 # `pkill -f governor`: that pattern matches the shell running pkill; use its PID.
 trap 'powerprofilesctl set power-saver; echo "$(date +%T) governor exiting: power-saver"' EXIT
 trap 'exit 1' INT TERM HUP
@@ -32,7 +33,7 @@ while true; do
   elif [ "$chassis" -le 52 ] && [ "$core" -le 70 ]; then
     powerprofilesctl set balanced && mode=balanced; cycles=$((cycles + 1))
   fi
-  if ! pgrep -f "[t]ools/beat2_batch.py --spec" > /dev/null; then echo "$(date +%T) build gone after $cycles cycles"; exit 0; fi
+  if ! pgrep -f "${GOVERNOR_PATTERN:-[t]ools/beat2_batch.py --spec}" > /dev/null; then echo "$(date +%T) job gone after $cycles cycles"; exit 0; fi
   if [ $((now - last)) -ge 1800 ]; then echo "$(date +%H:%M) $cycles cycles; $mode, core ${core}C, chassis ${chassis}C"; last=$now; fi
   sleep 5
 done
