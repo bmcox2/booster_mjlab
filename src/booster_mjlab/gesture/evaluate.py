@@ -80,6 +80,9 @@ class EvalCfg:
     """Override ``GenCfg.max_side_shift`` (0.08 m today; the V4 sweep supports 0.12)."""
     clusters: int = 128
     """Motion words for the diversity numbers: frozen k-means centroids fit once on v0's shape vectors."""
+    gen: tuple[str, ...] = ()
+    """Generator overrides for the retrieval selectors, ``key=value`` (``GenCfg`` fields), e.g. ``--gen w_transition=2
+    idle_seg_s=4``: the V8 sweeps."""
     seed: int = 0
     out: Path = Path("logs/gesture/vocab/eval")
     name: str | None = None
@@ -186,6 +189,15 @@ def _gen(cfg: EvalCfg, random_baseline: bool):
     gen = GenCfg(reply=Path("."), library=cfg.library, speaker=cfg.speaker, seed=cfg.seed, random_baseline=random_baseline)
     if cfg.max_side_shift is not None:
         gen.max_side_shift = cfg.max_side_shift
+    for kv in cfg.gen:
+        key, val = kv.split("=", 1)
+        if not hasattr(gen, key):
+            raise SystemExit(f"--gen: GenCfg has no field {key}")
+        old = getattr(gen, key)
+        if isinstance(old, tuple):
+            setattr(gen, key, tuple(v for v in val.split(",") if v))
+        else:
+            setattr(gen, key, val if isinstance(old, str) or old is None else type(old)(val == "True" if isinstance(old, bool) else val))
     return gen
 
 
@@ -297,10 +309,15 @@ class StreamRun:
             ut = unit_track[f0:f0 + n]
             starts = np.flatnonzero((ut >= 0) & np.r_[True, ut[1:] != ut[:-1]])
             outs.append({"motion": M.hand_features(bp, bq, names, FPS), "joints": jq, "lead": 0,
-                         "units": ut[starts].astype(int).tolist(), "unit_t": ((f0 + starts) / FPS).tolist()})
+                         "units": ut[starts].astype(int).tolist(), "unit_t": ((f0 + starts) / FPS).tolist(),
+                         "unit_f": starts[1:].tolist()})
         # Every pick of the session (idle included), with its time: for repeats within 60 s.
         allstarts = np.flatnonzero((unit_track >= 0) & np.r_[True, unit_track[1:] != unit_track[:-1]])
-        session = {"picks": unit_track[allstarts].astype(int).tolist(), "pick_t": (allstarts / FPS).tolist(),
+        picks = unit_track[allstarts].astype(int)
+        nxt = self.units.next
+        cont = [bool(0 <= a < len(nxt) and nxt[a] == b) for a, b in zip(picks[:-1], picks[1:])]
+        session = {"picks": picks.tolist(), "pick_t": (allstarts / FPS).tolist(),
+                   "continued": float(np.mean(cont)) if cont else 0.0,
                    "planner": summarize(stats), "session_min": st.n_pub / FPS / 60}
         return outs, session
 
@@ -359,8 +376,23 @@ def clip_metrics(q: Query, out: dict, norm: D.Normalizer, centroids: np.ndarray,
     return {"clip": q.clip, "speaker": q.speaker, "seconds": len(speed) / FPS, "accents": int(len(acc)), "hits": int(hits),
             "hits_by_lag": hits_by_lag,
             "chance": chance, "hand_speed": float(speed.mean()), "units_cut": int(len(sz)),
+            **_seam_speed(speed, out.get("unit_f")),
             "words": words.tolist(), "shape_z": sz, "lib_units": out.get("units"), "unit_t": out.get("unit_t"),
             "select_s": out.get("select_s")}
+
+
+SEAM_FRAMES = 12  # a frame within this many frames (0.24 s) of a join between units counts as "near a join"
+
+
+def _seam_speed(speed: np.ndarray, joins: list[int] | None) -> dict:
+    """Hand speed near joins between placed units vs inside units (stream selectors). Units are cut where the hands
+    pause, so in real motion these moments are the slowest; a fast join is the crossfade swinging between poses."""
+    if not joins:
+        return {}
+    f = np.arange(len(speed))
+    near = np.min(np.abs(f[:, None] - np.asarray(joins)[None, :]), axis=1) <= SEAM_FRAMES
+    return {"seam_frames": int(near.sum()), "seam_speed_sum": float(speed[near].sum()),
+            "inner_frames": int((~near).sum()), "inner_speed_sum": float(speed[~near].sum()), "joins": len(joins)}
 
 
 def summarize(rows: list[dict], real_z: np.ndarray | None) -> dict:
@@ -393,6 +425,11 @@ def summarize(rows: list[dict], real_z: np.ndarray | None) -> dict:
             s["repeat_60s"] = _repeat_share(lib, times)
         if rows[0].get("select_s") is not None:
             s["select_ms_per_s"] = 1000 * sum(r["select_s"] for r in rows) / secs
+    if "seam_frames" in rows[0]:
+        sf, inner = sum(r.get("seam_frames", 0) for r in rows), sum(r.get("inner_frames", 0) for r in rows)
+        s["seam_speed"] = sum(r.get("seam_speed_sum", 0) for r in rows) / max(sf, 1)
+        s["inner_speed"] = sum(r.get("inner_speed_sum", 0) for r in rows) / max(inner, 1)
+        s["joins_per_min"] = sum(r.get("joins", 0) for r in rows) / (secs / 60)
     return s
 
 
@@ -434,6 +471,7 @@ def evaluate(cfg: EvalCfg) -> Path:
             summary[sel]["repeat_60s"] = _repeat_share(ss["picks"], ss["pick_t"])
             summary[sel]["session_unit_reuse"] = 1 - len(set(ss["picks"])) / max(len(ss["picks"]), 1)
             summary[sel]["piece_ms"] = ss["planner"].get("piece", {})
+            summary[sel]["continued"] = ss.get("continued", 0.0)
     if "real" in rows:  # split half: odd vs even clips, the floor for FD
         R = rows["real"]
         summary["real"]["fd_vs_real"] = frechet(np.concatenate([r["shape_z"] for r in R[0::2]]),
@@ -449,7 +487,9 @@ def evaluate(cfg: EvalCfg) -> Path:
     for sel, s in summary.items():
         if "piece_ms" in s:
             print(f"{sel}: planning per piece {s['piece_ms'].get('median_ms', nan):.0f} ms median, "
-                  f"{s['piece_ms'].get('max_ms', nan):.0f} max; session unit reuse {100 * s['session_unit_reuse']:.0f}%")
+                  f"{s['piece_ms'].get('max_ms', nan):.0f} max; session unit reuse {100 * s['session_unit_reuse']:.0f}%; "
+                  f"hands near joins {s.get('seam_speed', nan):.2f} m/s, inside units {s.get('inner_speed', nan):.2f}, "
+                  f"{s.get('joins_per_min', nan):.0f} joins / min, {100 * s.get('continued', nan):.0f}% real continuations")
     print("(real FD = split half: the floor. beat chance = same strokes vs random accent times. word bits: entropy of the "
           "output's motion words, frozen v0 centroids. rep 60s: picks repeating a pick of the last 60 s.)")
     cfg.out.mkdir(parents=True, exist_ok=True)

@@ -95,6 +95,8 @@ class GenCfg:
     """Cost of switching speaker between consecutive units (styles differ between people)."""
     speaker: str | None = None
     """Only use this speaker's units (e.g. 9_miranda): one consistent style."""
+    speakers: tuple[str, ...] = ()
+    """V8 persona as a list of speakers (combined with ``speaker`` if both are set); empty = all."""
     foot_lock: bool = True
     idle_mean_speed: float = 0.10
     """Idle (listening) units: mean hand speed below this (m/s) ..."""
@@ -109,6 +111,14 @@ class GenCfg:
     (over one leg); a locked stance can't reach it (miranda_1_5_5_t515-530, 12 cm, held 65 frames)."""
     reuse_gap_s: float = 60.0
     """A unit may come back only after this long (a viewer notices repeats close together)."""
+    w_usage: float = 0.0
+    """V8, off by default: cost per earlier use of a unit in the session, ``w_usage * log(1 + uses)``, against hub units
+    the transition cost keeps returning to (E1 v1: 37% of picks repeated a unit). ``MotionStream`` only."""
+    continuations: bool = False
+    """V8, off by default: offer each candidate's natural successor in its recording to the next segment (when its
+    length fits). That join costs nothing in the transition cost and is real motion; without this, successors rarely
+    reach the shortlist and every join is a crossfade between poses (E1 2026-11-15: hands 0.40 m/s near joins vs 0.30
+    inside units; units are cut where hands pause). ``MotionStream`` only."""
     """Keep the feet on one stance (leg IK); off = blended legs, feet slide between units."""
 
 
@@ -435,8 +445,27 @@ def segment_query(q: Reply, cfg: GenCfg) -> list[tuple[int, int]]:
     return out
 
 
+def _with_extra(idx: np.ndarray, extra: np.ndarray | None, ok: np.ndarray) -> np.ndarray:
+    """``idx`` plus the ``extra`` units that pass ``ok`` (length fits, allowed)."""
+    if extra is None or not len(extra):
+        return idx
+    extra = extra[(extra >= 0)]
+    extra = extra[ok[extra]]
+    return np.union1d(idx, extra) if len(extra) else idx
+
+
+def _keep(cost: np.ndarray, idx: np.ndarray, n: int, extra: np.ndarray | None) -> np.ndarray:
+    """Positions of the ``n`` cheapest, plus every ``extra`` unit present (never cut by the shortlist)."""
+    order = np.argsort(cost)[:n]
+    if extra is None or not len(extra):
+        return order
+    forced = np.flatnonzero(np.isin(idx, extra))
+    return np.concatenate([order, np.setdiff1d(forced, order)])
+
+
 def candidates(units: Units, reply: Reply, seg: tuple[int, int], cfg: GenCfg, rng,
-               idle: bool = False, ctx: dict | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
+               idle: bool = False, ctx: dict | None = None,
+               extra: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
     """Best ``k`` units for one segment and their costs (without transitions). ``idle``: a listening
     stretch: calm units only, calmer preferred, with a little randomness for variety.
 
@@ -444,13 +473,17 @@ def candidates(units: Units, reply: Reply, seg: tuple[int, int], cfg: GenCfg, rn
     ``activity`` shift of the intensity target (sd); ``accents``: stroke targets replacing the
     segment's own (segment frames, already on the output clock); ``timing_mult``: weight on hitting
     them; ``reach_w``: preference for units whose hands reach far (emphasis); ``emotion`` + ``w_mood``:
-    bonus for units from takes of that emotion; ``stretch``: preferred log time-stretch (mood speed)."""
+    bonus for units from takes of that emotion; ``stretch``: preferred log time-stretch (mood speed).
+
+    ``extra``: units to score and keep in the list whatever their rank, if their length fits (``GenCfg.continuations``)."""
     ctx = ctx or {}
     qa, qb = seg
     stretch = (qb - qa) / units.length
     pref = float(ctx.get("stretch", 0.0))
     ok = np.abs(np.log(stretch)) <= np.log1p(cfg.max_stretch)
     allowed = units.speaker == cfg.speaker if cfg.speaker else np.ones(len(ok), bool)
+    if cfg.speakers:
+        allowed &= np.isin(units.speaker, list(cfg.speakers))
     allowed &= ~units.named
     if cfg.foot_lock:
         allowed &= units.side_shift <= cfg.max_side_shift
@@ -459,14 +492,16 @@ def candidates(units: Units, reply: Reply, seg: tuple[int, int], cfg: GenCfg, rn
         idx = np.flatnonzero(ok & allowed)
         if len(idx) < cfg.k:
             idx = np.flatnonzero(allowed)[np.argsort(np.abs(np.log(stretch[allowed])))[: cfg.k * 4]]
+        idx = _with_extra(idx, extra, ok & allowed)
         cost = (units.speed_mean[idx] / cfg.idle_mean_speed
                 + cfg.w_length * np.abs(np.log(stretch[idx])) / np.log1p(cfg.max_stretch)
                 + rng.uniform(0, cfg.idle_noise, len(idx)))
-        order = np.argsort(cost)[: cfg.k]
+        order = _keep(cost, idx, cfg.k, extra)
         return idx[order], cost[order], {"speech_frac": 0.0, "accents": [], "idle": True}
     idx = np.flatnonzero(ok & allowed)
     if len(idx) < cfg.k:  # nothing fits closely: take the closest lengths
         idx = np.flatnonzero(allowed)[np.argsort(np.abs(np.log(stretch[allowed])))[: cfg.k * 4]]
+    idx = _with_extra(idx, extra, ok & allowed)
     if cfg.random_baseline:
         pick = rng.choice(idx, size=min(cfg.k, len(idx)), replace=False)
         return pick, np.zeros(len(pick)), {}
@@ -493,7 +528,7 @@ def candidates(units: Units, reply: Reply, seg: tuple[int, int], cfg: GenCfg, rn
         cost = cost - ctx["reach_w"] * np.clip((units.reach[idx] - units.reach_mu) / units.reach_sd, -2, 2)
     if ctx.get("emotion"):  # mood: units from takes recorded in that emotion cost less
         cost = cost - ctx.get("w_mood", 0.5) * (units.emotion[idx] == ctx["emotion"])
-    keep = np.argsort(cost)[: cfg.k_prefilter]
+    keep = _keep(cost, idx, cfg.k_prefilter, extra)
     idx, cost = idx[keep], cost[keep]
     # Timing: reply accents (moved to the output clock, where audio starts LEAD_S late) vs stroke
     # ends of the placed, stretched unit.
@@ -509,7 +544,7 @@ def candidates(units: Units, reply: Reply, seg: tuple[int, int], cfg: GenCfg, rn
         d = np.nanmin(np.where(np.isnan(d), np.inf, d), axis=2)
         timing = np.minimum(d, cfg.timing_cap_s * FPS).mean(1) / (cfg.timing_cap_s * FPS)
         cost = cost + cfg.w_timing * float(ctx.get("timing_mult", 1.0)) * timing
-    order = np.argsort(cost)[: cfg.k]
+    order = _keep(cost, idx, cfg.k, extra)
     return idx[order], cost[order], {"speech_frac": speech_frac, "accents": acc.tolist(), "activity_target": target}
 
 

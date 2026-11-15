@@ -133,6 +133,7 @@ class MotionStream:
         self.features = RunningFeatures()
         self.cache: dict = {}
         self.used: dict[int, int] = {}  # unit -> frame it last started at
+        self.uses: dict[int, int] = {}  # unit -> times placed this session (GenCfg.w_usage)
         self.lock = threading.Lock()
         self.n = 0  # frames planned (planner thread)
         self.n_pub = 0  # frames the control loop may read
@@ -186,6 +187,8 @@ class MotionStream:
         ok = (u.side_shift <= self.gen.max_side_shift) & ~u.named
         if self.gen.speaker:
             ok &= u.speaker == self.gen.speaker
+        if self.gen.speakers:
+            ok &= np.isin(u.speaker, list(self.gen.speakers))
         return ok
 
     def _feet(self) -> dict:
@@ -321,6 +324,7 @@ class MotionStream:
             a["unit"][fa:fb], a["kind"][fa:fb] = i, kind
             self.n, self.last_piece = fb, piece
             self.used[int(i)] = fa
+            self.uses[int(i)] = self.uses.get(int(i), 0) + 1
         t_stitch = time.perf_counter() - t0
         # Foot lock is the slow part (~0.7 ms per frame), so the control loop gets the plan half a
         # second of motion at a time: the first frames are out ~20 ms after stitching, and the rest
@@ -560,7 +564,22 @@ class MotionStream:
         gap = gen.reuse_gap_s * FPS
         for s, (fa, _) in enumerate(segs):
             costs[s] += 1e6 * np.array([fa - self.used.get(int(i), -10 ** 9) < gap for i in cands[s]])
+            if gen.w_usage:
+                costs[s] += gen.w_usage * np.log1p([self.uses.get(int(i), 0) for i in cands[s]])
         return search(u, cands, costs, gen, [fa / FPS for fa, _ in segs])
+
+    def _successors(self, prev_cands: np.ndarray | None, start: int) -> np.ndarray | None:
+        """``GenCfg.continuations``: the natural successors (next unit in the same recording) of the previous
+        segment's candidates, or of the unit playing just before ``start`` for the first segment."""
+        if not self.gen.continuations:
+            return None
+        if prev_cands is None:
+            if not self.n:
+                return None
+            prev_cands = np.array([int(self._a["unit"][min(start, self.n) - 1])])
+        prev_cands = prev_cands[(prev_cands >= 0) & (prev_cands < len(self.units.next))]
+        nxt = self.units.next[prev_cands]
+        return np.unique(nxt[nxt >= 0])
 
     def extend_idle(self, earliest: int = 0) -> dict:
         """Add one chunk of idle (listening) motion at the end of the timeline."""
@@ -568,7 +587,10 @@ class MotionStream:
         k = max(1, round(self.cfg.idle_chunk_s / self.gen.idle_seg_s))
         cuts = np.linspace(self.n, self.n + round(self.cfg.idle_chunk_s * FPS), k + 1).round().astype(int)
         segs = list(zip(cuts[:-1].tolist(), cuts[1:].tolist()))
-        cc = [candidates(self.units, None, (0, b - a), self.gen, self.rng, idle=True) for a, b in segs]
+        cc = []
+        for a, b in segs:
+            cc.append(candidates(self.units, None, (0, b - a), self.gen, self.rng, idle=True,
+                                 extra=self._successors(cc[-1][0] if cc else None, a)))
         chosen = self._choose([c[0] for c in cc], [c[1] for c in cc], segs)
         t_search = time.perf_counter() - t0
         return {**self.place(segs, chosen, earliest, 0), "search_s": t_search}
@@ -666,7 +688,8 @@ class MotionStream:
                 cands.append(np.array([plan["unit"]]))
                 costs.append(np.zeros(1))
                 continue
-            got = candidates(self.units, sub, (a - base, b - base), self.gen, self.rng, ctx=cx)
+            got = candidates(self.units, sub, (a - base, b - base), self.gen, self.rng, ctx=cx,
+                             extra=self._successors(cands[-1] if cands else None, a))
             cands.append(got[0])
             costs.append(got[1])
         chosen = self._choose(cands, costs, segs)
