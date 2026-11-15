@@ -46,6 +46,9 @@ class ProbeCfg:
     target: str = "shape"
     """``shape``: the full shape vector (paths, start / end poses, energy), as V5. ``movement``: paths relative to
     their start + energy, no poses (``movement_vectors``)."""
+    history2: bool = False
+    """Also the motion word two units back ("+ ... + prev2"): does history beyond one step add anything? If not, a
+    sequence model reduces to a one-step transition table, which retrieval's transition cost already approximates."""
     seed: int = 0
     out: Path = Path("logs/gesture/vocab/probe")
 
@@ -230,6 +233,10 @@ def probe(cfg: ProbeCfg) -> Path:
     cont = np.r_[False, (uc[1:] == uc[:-1]) & (ua[1:] == ub[:-1])]
     prev_id[cont] = cluster[np.flatnonzero(cont) - 1]
     prev = _onehot(prev_id, np.arange(cfg.clusters + 1))
+    prev2_id = np.full(n, cfg.clusters)  # two back, same clip and contiguous; else "clip start"
+    cont2 = cont & np.r_[False, cont[:-1]]
+    prev2_id[cont2] = cluster[np.flatnonzero(cont2) - 2]
+    prev2 = _onehot(prev2_id, np.arange(cfg.clusters + 1))
     prev_pose = np.zeros((n, 9), np.float32)  # previous unit's end arm pose + "no previous unit" flag
     prev_pose[cont, :8] = _end_pose(Z)[np.flatnonzero(cont) - 1]
     prev_pose[~cont, 8] = 1
@@ -250,18 +257,20 @@ def probe(cfg: ProbeCfg) -> Path:
         "+ audio + prev pose + prev": [base, audio, prev_pose, prev],
         "+ audio + prev pose + words": [base, audio, prev_pose, words],
     }
+    if cfg.history2:
+        sets["+ audio + prev pose + prev + prev2"] = [base, audio, prev_pose, prev, prev2]
     if cfg.mlp:
         res = {}
         for name in ("speaker+emotion", "+ audio", "+ audio + words", "+ audio + shuffled words", "+ audio + prev",
                      "+ audio + words + prev", "+ audio + prev pose", "+ audio + prev pose + prev",
-                     "+ audio + prev pose + words"):
+                     "+ audio + prev pose + words") + (("+ audio + prev pose + prev + prev2",) if cfg.history2 else ()):
             res[name] = _fit_eval_mlp(np.hstack(sets[name]), cluster, cfg.clusters, split, device)
             print(f"[probe] mlp {name}: {res[name]}", flush=True)
         print(f"\nMLP, test takes ({len(split[2])} units), motion word ({cfg.clusters}):")
         for name, r in res.items():
             print(f"{name:28} {r['logloss']:8.3f} {r['perplexity']:10.1f} {100 * r['top1']:5.1f}% {100 * r['top5']:5.1f}%")
         cfg.out.mkdir(parents=True, exist_ok=True)
-        path = cfg.out / f"{time.strftime('%Y-%m-%d_%H-%M')}_{cfg.library.stem}_{cfg.target}_k{cfg.clusters}_mlp.json"
+        path = cfg.out / f"{time.strftime('%Y-%m-%d_%H-%M')}_{cfg.library.stem}_{cfg.target}_k{cfg.clusters}_s{cfg.seed}_mlp.json"
         path.write_text(json.dumps({"cfg": {k: str(v) for k, v in vars(cfg).items()}, "results": res}, indent=1))
         return path
     results = {"motion_word": {}, "sem_kind": {}}
@@ -305,7 +314,7 @@ def probe(cfg: ProbeCfg) -> Path:
     for name, r in results["sem_kind"].items():
         print(f"{name:28} {r['logloss']:8.3f} {'':10} {100 * r['top1']:5.1f}%")
     cfg.out.mkdir(parents=True, exist_ok=True)
-    path = cfg.out / f"{time.strftime('%Y-%m-%d_%H-%M')}_{cfg.library.stem}_{cfg.target}_k{cfg.clusters}.json"
+    path = cfg.out / f"{time.strftime('%Y-%m-%d_%H-%M')}_{cfg.library.stem}_{cfg.target}_k{cfg.clusters}_s{cfg.seed}.json"
     path.write_text(json.dumps({"cfg": {k: str(v) for k, v in vars(cfg).items()}, "results": results}, indent=1))
     print(f"[probe] {path} ({time.time() - t0:.0f} s)")
     return path
