@@ -853,6 +853,124 @@ Baselines, held-out-val, 146 clips, 39.5 min (`logs/gesture/vocab/eval/2026-11-1
 
 Commits: `53d096a`, `14bc8b7`.
 
+## 2026-11-14 (later): plan revised; library v1 (19 speakers), quality gate, motion words; words probe: no-go for stage 2; E1 through MotionStream
+
+Boston asked how step 1 went and whether the plan needed changes, then: make the changes and keep going, robot
+deployment later. **Plan revised** (`motion_tokens_plan.md`, "Revised 2026-11-14 after step 1"): the words probe (M2)
+moves up as **stage 2's go / no-go**; V7 targets what was measured (clip loading, foot lock, the foot-lock models'
+RAM), the search-within-clusters idea is dropped (search is 2-9 ms); E1 measures through `MotionStream` with frozen
+descriptor scaling and pick-based diversity; viewer ratings (E2) decide both gates, numbers are guards.
+
+### V2: library v1
+- `uv run gesture build-library --speakers <19 training speakers> --out ~/robotics/data/gesture/library_v1.npz
+  --workers 12` (51 s; log `logs/gesture/vocab/build_library_v1.txt`): **58,158 units, 6,938 clips, 22.3 h**; 856 / 899
+  takes pass the jaw check. Units per speaker: Sophie 8,408, Miranda 7,846, Lawrence 7,055, Solomon 6,214, Wayne
+  5,613, Carla 3,856, then 13 speakers with 99-2,250. v0's three speakers give exactly v0's 20,514 units
+- `uv run vocab unit-labels` (`gesture/labels.py`) -> `library_v1_labels.npz` (and v0's): per unit the words in its
+  audio window (unit frames + 0.44 s) and the next 1.3 s, the take's emotion, the overlapping `sem` annotation. 92% of
+  units have words (median 3); sem kind: beat 50,085, iconic 2,623, metaphoric 2,300, deictic 1,374, other 1,395,
+  none 381 (semantic gestures ~11% of units); emotion: neutral 45,454, each other emotion ~1.5-2.3k
+- `uv run vocab descriptors --library ~/robotics/data/gesture/library_v1.npz`: v1 descriptors with **v0's frozen
+  scaling** (`--normalizer-from`, default v0's file); arms: both 32,680, right 9,270, left 7,477, still 8,731
+
+### Words probe (M2 step 0), `uv run vocab probe`
+- `gesture/wordvec.py`: GloVe 6B 300-d from `sentence-transformers/average_word_embeddings_glove.6B.300d` (safetensors
+  + JSON vocabulary, no pickles; read with numpy), first 50k words in float16 + the source's stop list ->
+  `~/robotics/data/wordvec/glove300_50k.npz` (34 MB). `uv run vocab wordvec`
+- `gesture/probe.py`: softmax regression (torch, CPU: the laptop GPU had dropped out again) predicting each unit's
+  motion word (k-means on shape vectors) from speaker + emotion, + audio window features, + content-word vectors
+  (window and next 1.3 s, PCA 64 each), + the previous unit's motion word; control: word features shuffled across
+  units. Takes split 70 / 15 / 15, weight decay picked on val, reported on test
+- **v0 pilot (K=128, 3,155 test units)**, log-loss in nats (lower is better), `logs/gesture/vocab/probe_2026-11-14.txt`:
+
+| inputs | log-loss | perplexity | top-5 | semantic units |
+|---|---|---|---|---|
+| frequency only | 4.581 | 97.6 | 15.0% | 4.818 |
+| speaker + emotion | 4.102 | 60.4 | 26.8% | 4.449 |
+| + audio | 4.038 | 56.7 | 30.3% | 4.377 |
+| + audio + words | 4.173 | 64.9 | 28.8% | 4.501 |
+| + audio + shuffled words | 4.209 | 67.3 | 26.2% | 4.547 |
+| + audio + prev | 3.078 | 21.7 | 56.6% | 3.327 |
+
+  Words: worse than without them, barely better than shuffled words (also on the semantic units); the semantic kind
+  (beat / deictic / iconic / metaphoric) isn't predicted above its base rate by anything. The previous motion word
+  helps most, but partly by construction: the shape vector includes the start arm pose = the previous unit's end
+  pose, which retrieval's transition cost already uses
+- **v1 (K=256, 856 takes, 9,216 test units)**, the go / no-go:
+
+| inputs | linear log-loss | top-5 | semantic units | MLP log-loss | MLP top-5 |
+|---|---|---|---|---|---|
+| frequency only | 5.356 | 4.6% | 5.619 | | |
+| speaker + emotion | 4.471 | 26.6% | 4.946 | 4.412 | 27.3% |
+| + audio | 4.410 | 28.5% | 4.905 | 4.341 | 29.2% |
+| + audio + words | 4.537 | 27.3% | 5.053 | 4.391 | 28.7% |
+| + audio + shuffled words | 4.570 | 26.0% | 5.072 | 4.421 | 27.5% |
+| + audio + prev | 3.514 | 50.9% | 3.994 | 3.346 | 51.5% |
+
+  (MLP: one hidden layer of 256, dropout, early stopping on val: `uv run vocab probe --mlp`, the check that a linear
+  model isn't hiding it.) Words against shuffled words (same size, same overfitting): **0.033 nats linear, 0.030
+  MLP**; audio 0.061 / 0.071; and words still lose to no words with either model. Semantic kind: words 0.459 vs
+  shuffled 0.468 (a trace of information, no prediction changes). **By the plan's rule: no clear gain from words, so
+  stage 2 shrinks** (M3-M5 wait; decision recorded for Boston in `motion_tokens_plan.md`). Meaning carried by words
+  reaches the robot through the LLM's context tags instead (named gestures, emphasis, mood)
+
+### E1 through MotionStream
+- `stream` / `stream-random` selectors (`evaluate.StreamRun`): all held-out clips as one session through
+  `MotionStream` (each clip a reply, cut into ~3 s pieces at word boundaries, /begin with pre-start 0.8 s before the
+  voice, first piece 0.2 s before, later ones ~1 s ahead), the published joint positions measured by forward
+  kinematics. `stream_replay.run_events` takes generated events (raw audio) as well as recorded sessions
+- Frozen measuring: v0's descriptor scaling for every library; motion-word centroids fit once on v0
+  (`eval_centroids_k128.npz`). Diversity from picks: share repeating a pick of the last 60 s; word entropy (bits)
+- The 50% reuse of random retrieval in the first baselines was not a bug: **hub units**. No unit repeats within a
+  clip, but across clips the transition cost keeps choosing the same few (one v0 unit 27 times, 82 units 5+ times);
+  random picks only the candidate list, so it has hubs too. In a long session they come back once the 60 s gap
+  expires: V8 needs a usage penalty
+- **Held-out-val, 146 clips, 39.5 min, persona all speakers** (`logs/gesture/vocab/eval/2026-11-14_heldout-val_v{0,1}_stream.json`):
+
+| | beat hit (chance) | best (lag) | FD | hands m/s | word bits | session unit reuse |
+|---|---|---|---|---|---|---|
+| real | 20% (20%) | 27% (+0.22 s) | 0.05 floor | 0.24 | 4.98 | - |
+| v0 stream | 39% (23%) | 40% | 0.63 | 0.42 | 5.21 | 56% |
+| v0 stream-random | 18% (19%) | 21% | 1.50 | 0.27 | 4.50 | 37% |
+| **v1 stream** (gate, 12 cm) | 40% (24%) | 40% | **0.39** | 0.36 | 4.86 | **37%** |
+| v1 stream-random | 22% (24%) | 27% | 0.18 | 0.31 | 4.97 | 15% |
+
+  v1 beats v0 on every guard (FD, energy, reuse; beats the same; no repeats within 60 s for either). Through
+  `MotionStream` beat hits are 39-40%, not the offline 50%: pieces, pre-start and running loudness normalization cost
+  alignment. On v1, random selection is closer to real people's motion distribution than retrieval (FD 0.18 vs 0.39):
+  with 19 speakers the pool resembles people, and retrieval's activity target makes it livelier than people (0.36
+  vs 0.24 m/s): a V8 tuning target. FD measures typical motion, not fit to the speech: ratings decide. Planning times
+  of these runs are not comparable (three CPU jobs at once)
+
+### V4: quality gate, `uv run vocab quality` (`gesture/quality.py`)
+- Drops: head / arm joint > 7 rad/s (1,201 units), trunk over one leg (side shift). At retrieval's 8 cm limit only 67%
+  survived (Wayne 43%, Lawrence 49%), so **`uv run vocab foot-lock-sweep`** measured foot lock's reach: 40 units per
+  side-shift bin, each between two calm Miranda units (their stance), foot-locked: 0-14 cm 199/200 reached (legs
+  > 3 rad/s in 3), 14-30 cm 39/40 (5 fast). **Limit 12 cm**: keeps **53,697 of 58,158 (92.3%)**; Lawrence lowest
+  (73%: leans over one leg, 412 joint spikes), Katya 78%, Carla 82%. Information only: twist > 20 deg at start / end
+  14,394, clip had Gate 1 flags 9,483. Still to do for V4's check: a 10-minute mixed replay in sim with pushes + delay
+
+### V5: motion words, `uv run vocab clusters` (`gesture/clusters.py`), kept v1 units
+
+| K | spread | size min / median / max | words >= 20 units | speakers per word | top speaker share |
+|---|---|---|---|---|---|
+| 256 | 0.63 | 7 / 160 / 898 | 99% | 12 | 42% |
+| 512 | 0.58 | 1 / 80 / 453 | 93% | 9 | 49% |
+| 1024 | 0.54 | 1 / 38 / 364 | 75% | 7 | 54% |
+
+  (random unit pairs 2.34 apart.) **K=512 is the candidate** (largest with >= 20 units in most words), pending the look:
+  `uv run vocab cluster-grids --k 512` -> `logs/gesture/vocab/k512/grid_{0..4}.mp4` (each row one random word, 6
+  members from different takes; `grids.json` names the rows). Stills: rows mostly alike. Auto names repeat ("both
+  arms mirrored, wide, fast, waist height" for several words): the readable descriptors don't capture path direction
+
+### V7: foot-lock models' RAM
+- Each `Grounder` model is ~200 MB resident (two per planner ~400 MB); buffers 38-49 MB (collision trees over 88k /
+  120k mesh vertices), `malloc_trim` returns only 60 MB. **Compiled without mesh geoms (MjSpec), both models take
+  ~20 MB together with identical body positions** (16 primitive geoms left, feet included). Not changed: it's
+  `tools/ground_clip.py` + `MotionStream` (robot path); first confirm grounding / foot lock read no mesh geometry
+
+Commits: `6d1d493`, `cebc542`, `c6e9275`, and the closing commit.
+
 ## Next
 Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/onboard_plan.md`** (its work list is this week's to-do; decided 2026-11-13: speech loop, gesture generator and tracker all on the robot, its own mics + speaker). First: `gesture live --robot` (frames to shared memory) + `booster_deploy` task `k1_gesture_live`, rehearsed with `fake_robot.py`; `tools/robot_probe.sh` (to write) for the first robot access. Context gestures: built in sim 2026-11-13 (`context_gesture_plan.md`); waiting on your review (grading sheet, named-gesture picks, comparison videos, live test: that day's Open). Tracker on the real K1: 4 floor runs 2026-11-12, no falls.
 
@@ -864,10 +982,13 @@ Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/
 - **IllinoisNet certificate renewal (JoinNow) before 2026-12-18** for the robot (`~/SecureW2_JoinNow.run`, run over `ssh -X` as `booster`, not root); credentials in `secrets/k1_access.md`
 
 **2. After Thursday**
-- **Motion vocabulary + learned selector: `motion_tokens_plan.md`**. Done 2026-11-14 on v0: V1 (all audio + TextGrids, jaw gate), V3 code, V6, V7 on the laptop, E1 baselines. Next:
-  - [you] watch `logs/gesture/vocab/neighbours/library_v0_seed0.mp4`: does each row look like one kind of gesture? (V3 check)
-  - V2 library v1 (19 speakers; per unit words, emotion, sem label), then V3 descriptors on v1, V4 quality gate, V5 clusters; E1 on v1 and semantic hits; E2 rating page
-  - V7 on the K1 (`tools/planner_bench.py` with the robot's p2venv; no motors); RAM: why each `Grounder` holds ~415 MB (meshes?) before anything else
+- **Motion vocabulary: `motion_tokens_plan.md`**. Done 2026-11-14: V1, V2 (library v1 + labels), V3, V4 (gate, 92%), V5 (K=512 candidate), V6, V7 (laptop), E1 through `MotionStream`, words probe (**stage 2 shrinks**). Next:
+  - [you] **Decide stage 2** (plan "Status of stage 2"): accept the shrink, or ask for the sequence-only test first
+  - [you] Watch `logs/gesture/vocab/k512/grid_{0..4}.mp4` (each row one motion word: same kind of motion? count yes / no over the 30 rows) and `logs/gesture/vocab/neighbours/library_v0_seed0.mp4`
+  - V8 variety: usage penalty for hub units (session reuse 37% on v1), energy closer to people (retrieval 0.36 vs real 0.24 m/s), persona = list of speakers / `all`
+  - V4 check: 10-minute mixed-speaker replay in sim with pushes + 40 ms delay on v1 + gate (needs `live` to take the units file / gate: after Thursday)
+  - E2 rating page (decides gate 1); V9 named gestures from 19 speakers
+  - V7: foot-lock models without meshes (~20 MB instead of ~400) after checking grounding needs no mesh; the bench on the K1
   - After Thursday: fold `uv run vocab` into `uv run gesture`; `live` loads the units file + mmap clip pack
 - Gesture: barge-in cancel, listening nods, `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)
 - History experiment, club GPU (`git pull` first; same settings as `y1r48dhc` except the task, so the comparison is fair):

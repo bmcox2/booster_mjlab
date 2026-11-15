@@ -23,6 +23,14 @@ robot runs), with fixed descriptor scaling and repeat-based diversity; (4) the r
    the specific real clip itself (smooth transition, no repeats, persona). Kept only if it wins a blind test
    against stage 1.
 
+**Status of stage 2 (2026-11-14): shrinks, by the go / no-go rule.** The words probe on library v1 (`log.md`
+2026-11-14 later): words beat shuffled words by 0.03 nats (linear and MLP), less than audio (0.06-0.07), and lose to
+no words; the previous motion word carries most of what is predictable, mostly pose continuity that the transition
+cost already uses. So M3-M5 wait. **Boston decides** between (a) accept: stage 1 + V8 variety / persona carry on, and
+meaning keeps coming from the LLM's context tags; (b) first a cheap sequence-only test: motion words defined without
+the start / end poses, then "does the previous word still predict the next?" (if yes, a small sequence model could
+add rhythm and variety without words).
+
 **Done when:** stage 1 replaces library v0 (gate 1); stage 2 is either adopted (gate 2 passed) or written up with
 its numbers as a baseline for the next-semester generator (option D).
 

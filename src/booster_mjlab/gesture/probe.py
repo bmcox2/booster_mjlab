@@ -36,6 +36,9 @@ class ProbeCfg:
     library: Path = DATA / "library_v1.npz"
     clusters: int = 256
     word_dims: int = 64
+    mlp: bool = False
+    """Nonlinear check instead: one hidden layer (256, dropout 0.3, early stopping on val) on the deciding comparisons
+    (audio vs audio + words vs audio + shuffled words)."""
     seed: int = 0
     out: Path = Path("logs/gesture/vocab/probe")
 
@@ -107,6 +110,44 @@ def _fit_eval(X, y, n_cls, split, device, wds=(1e-3, 1e-2, 3e-2, 0.1, 0.3, 1.0),
             "top5": float(np.mean((top == yte[:, None]).any(1))), "wd": wd}
 
 
+def _fit_eval_mlp(X, y, n_cls, split, device, hidden=256, epochs=40, seed=0) -> dict:
+    import torch
+
+    tr, va, te = split
+    mu, sd = X[tr].mean(0), X[tr].std(0) + 1e-6
+    Xt = torch.tensor((X - mu) / sd, dtype=torch.float32, device=device)
+    yt = torch.tensor(y, dtype=torch.long, device=device)
+    torch.manual_seed(seed)
+    net = torch.nn.Sequential(torch.nn.Dropout(0.1), torch.nn.Linear(X.shape[1], hidden), torch.nn.ReLU(),
+                              torch.nn.Dropout(0.3), torch.nn.Linear(hidden, n_cls)).to(device)
+    opt = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-2)
+    rng = np.random.default_rng(seed)
+    best, state, bad = np.inf, None, 0
+    for _ in range(epochs):
+        net.train()
+        for b in np.array_split(rng.permutation(tr), max(1, len(tr) // 1024)):
+            opt.zero_grad()
+            torch.nn.functional.cross_entropy(net(Xt[b]), yt[b]).backward()
+            opt.step()
+        net.eval()
+        with torch.no_grad():
+            v = float(torch.nn.functional.cross_entropy(net(Xt[va]), yt[va]))
+        if v < best - 1e-4:
+            best, state, bad = v, {k: t.clone() for k, t in net.state_dict().items()}, 0
+        else:
+            bad += 1
+            if bad >= 4:
+                break
+    net.load_state_dict(state)
+    net.eval()
+    with torch.no_grad():
+        logits = net(Xt[te])
+        ll = float(torch.nn.functional.cross_entropy(logits, yt[te]))
+        top = logits.topk(min(5, n_cls), dim=1).indices.cpu().numpy()
+    return {"logloss": ll, "perplexity": float(np.exp(ll)), "top1": float(np.mean(top[:, 0] == y[te])),
+            "top5": float(np.mean((top == y[te][:, None]).any(1)))}
+
+
 def probe(cfg: ProbeCfg) -> Path:
     import torch
     from scipy.cluster.vq import kmeans2, vq
@@ -169,6 +210,19 @@ def probe(cfg: ProbeCfg) -> Path:
         "+ audio + prev": [base, audio, prev],
         "+ audio + words + prev": [base, audio, words, prev],
     }
+    if cfg.mlp:
+        res = {}
+        for name in ("speaker+emotion", "+ audio", "+ audio + words", "+ audio + shuffled words", "+ audio + prev",
+                     "+ audio + words + prev"):
+            res[name] = _fit_eval_mlp(np.hstack(sets[name]), cluster, cfg.clusters, split, device)
+            print(f"[probe] mlp {name}: {res[name]}", flush=True)
+        print(f"\nMLP, test takes ({len(split[2])} units), motion word ({cfg.clusters}):")
+        for name, r in res.items():
+            print(f"{name:28} {r['logloss']:8.3f} {r['perplexity']:10.1f} {100 * r['top1']:5.1f}% {100 * r['top5']:5.1f}%")
+        cfg.out.mkdir(parents=True, exist_ok=True)
+        path = cfg.out / f"{time.strftime('%Y-%m-%d_%H-%M')}_{cfg.library.stem}_k{cfg.clusters}_mlp.json"
+        path.write_text(json.dumps({"cfg": {k: str(v) for k, v in vars(cfg).items()}, "results": res}, indent=1))
+        return path
     results = {"motion_word": {}, "sem_kind": {}}
     freq = np.bincount(cluster[split[0]], minlength=cfg.clusters) + 1.0
     p = freq / freq.sum()
