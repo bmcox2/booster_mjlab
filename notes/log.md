@@ -971,6 +971,53 @@ descriptor scaling and pick-based diversity; viewer ratings (E2) decide both gat
 
 Commits: `6d1d493`, `cebc542`, `c6e9275`, and the closing commit.
 
+## 2026-11-15: words follow-ups and the sequence-only test (stage 2 question)
+
+Boston chose (b), the sequence-only test, and asked why words aren't predictive. Added three tools and ran everything
+overnight on the laptop CPU (GPU dropped out again; 6 threads, a package-temperature watchdog pausing at 88 C, and
+`tools/laptop_build_governor.sh` with the new `GOVERNOR_PATTERN`; chassis stayed < 65 C, 0 governor cycles; the
+first try with 14 threads ran the package at 91-100 C and was restarted).
+
+### Setup
+- `uv run vocab word-check` (`gesture/word_check.py`): per word group, expected direction written first; effect vs the
+  same speaker's other units with length and word count removed; null = 362 other words.
+- `uv run vocab probe-regress` (`gesture/probe_regress.py`): no clusters, ridge regression onto the continuous movement
+  vector and readable descriptors (kept units only).
+- `uv run vocab probe --target movement` (motion words from movement only: paths relative to their start + energy, no
+  poses), `--history2` (word two back), and a "+ prev pose" control (previous unit's end arm pose) in every run.
+- Bug fixed: the probe's setup took ~15 min because `lab["words"][u]` re-read the whole npz array per unit; now 0.3 s.
+- Logs: `logs/gesture/vocab/probe_*_2026-11-15.txt`, `word_check/`, `probe/*_regress.json`, `overnight_2026-11-15.log`.
+
+### Results
+Word check (cm, after speaker / length / wordiness): big words +2.1 size (huge +5.3, everything +3.2), up words +1.4
+height, down words +1.35 height (wrong way), me / my -0.5 reach, small words -0.8 size (n.s.), you / your 0. None stands
+out against other words (z 0.2-1.8; other words shift these by +-0.8-1.3 cm, topic / mood of the take).
+
+No-cluster probe (R^2 on test takes): words vs shuffled +0.001 movement, +0.01 size / reach / held share; previous pose
+explains far more (movement 0.016 -> 0.169, reach 0.23 -> 0.47, height 0.19 -> 0.47).
+
+Cluster probe, test log-loss (lower better), gains in nats:
+
+| run | words vs shuffled | prev word on top of prev pose | prev2 on top |
+|---|---|---|---|
+| movement K256 linear, seeds 0 / 1 / 2 | +0.013 / +0.013 / +0.018 | -0.024 / +0.011 / +0.003 | -0.15 / -0.13 / -0.14 |
+| movement K256 MLP | +0.018 | -0.135 | -0.09 |
+| movement K128 / K512 linear | +0.013 / +0.007 | +0.062 / -0.217 | |
+| shape K256 linear | +0.033 | +0.198 | -0.16 |
+| shape K256 MLP | +0.030 | -0.046 | -0.12 |
+| shape K128 / K512 linear | +0.027 / +0.032 | +0.164 / +0.148 | |
+
+Words + audio is worse than audio alone in every run (the word inputs cost more than they carry).
+
+### Takeaways
+- Words carry a real but small signal, the same sign in every run (+0.01-0.03 nats, ~1% R^2); BEAT2 (people alone,
+  answering to a camera, ~90% beat gestures, no listener or task) has little meaning-driven motion to learn from.
+- The previous motion word's gain is pose continuity: with the pose given to a nonlinear model it adds nothing, on
+  either target; the linear shape gains are pose the linear model can't use. Two back adds nothing anywhere.
+- So no rhythm / sequence structure beyond "where the hands are" that a sequence model could add over retrieval's
+  transition cost. Stage 2 as a learned selector on BEAT2: no-go. Meaning stays with the LLM's context tags; the
+  word check suggests one cheap use: size / height modulation for image words ("huge", "everything", "top").
+
 ## Next
 Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/onboard_plan.md`** (its work list is this week's to-do; decided 2026-11-13: speech loop, gesture generator and tracker all on the robot, its own mics + speaker). First: `gesture live --robot` (frames to shared memory) + `booster_deploy` task `k1_gesture_live`, rehearsed with `fake_robot.py`; `tools/robot_probe.sh` (to write) for the first robot access. Context gestures: built in sim 2026-11-13 (`context_gesture_plan.md`); waiting on your review (grading sheet, named-gesture picks, comparison videos, live test: that day's Open). Tracker on the real K1: 4 floor runs 2026-11-12, no falls.
 
@@ -983,7 +1030,7 @@ Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/
 
 **2. After Thursday**
 - **Motion vocabulary: `motion_tokens_plan.md`**. Done 2026-11-14: V1, V2 (library v1 + labels), V3, V4 (gate, 92%), V5 (K=512 candidate), V6, V7 (laptop), E1 through `MotionStream`, words probe (**stage 2 shrinks**). Next:
-  - [you] **Decide stage 2** (plan "Status of stage 2"): accept the shrink, or ask for the sequence-only test first
+  - [you] **Confirm stage 2 no-go** after the sequence-only test (2026-11-15 entry): no rhythm beyond pose, words small; then V8 + E2
   - [you] Watch `logs/gesture/vocab/k512/grid_{0..4}.mp4` (each row one motion word: same kind of motion? count yes / no over the 30 rows) and `logs/gesture/vocab/neighbours/library_v0_seed0.mp4`
   - V8 variety: usage penalty for hub units (session reuse 37% on v1), energy closer to people (retrieval 0.36 vs real 0.24 m/s), persona = list of speakers / `all`
   - V4 check: 10-minute mixed-speaker replay in sim with pushes + 40 ms delay on v1 + gate (needs `live` to take the units file / gate: after Thursday)
