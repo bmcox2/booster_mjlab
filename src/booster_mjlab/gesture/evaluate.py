@@ -289,6 +289,7 @@ class StreamRun:
             spans.append((round(play0 * FPS), len(q.reply.feats)))
             t = end + gap_s
         events.sort(key=lambda e: e["at"])
+        self.spans = spans  # (first frame, frames) of each query on the session timeline (E2 videos read them)
         stats = run_events(self.st, events)
         st = self.st
         snap = st.snapshot(st.n_pub)

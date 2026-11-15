@@ -14,6 +14,7 @@ Kept apart from ``uv run gesture`` until the robot day (2026-11-19) so nothing t
     uv run vocab probe --target movement                # sequence-only test: movement-only words, prev pose control
     uv run vocab word-check                             # do particular words move the hands as expected?
     uv run vocab probe-regress                          # words probe without clusters (continuous targets, ridge)
+    uv run vocab rating-clips                           # E2: rating videos (real / v0 / v1 calm / v1 + continuations)
     uv run vocab quality [--library ...]                # V4: quality gate per unit
     uv run vocab clusters [--ks 256 512 1024]           # V5: motion words (k-means), stats per K
     uv run vocab cluster-grids --k 512                  # V5 check: review videos of random words
@@ -134,6 +135,7 @@ def main() -> None:
     from booster_mjlab.gesture import units_file as U
     from booster_mjlab.gesture import word_check as WC
     from booster_mjlab.gesture import probe_regress as PR
+    from booster_mjlab.gesture import rating as RT
 
     cmds = {
         "descriptors": (DescriptorsCfg, descriptors),
@@ -144,6 +146,7 @@ def main() -> None:
         "probe": (P.ProbeCfg, P.probe),
         "word-check": (WC.WordCheckCfg, WC.word_check),
         "probe-regress": (PR.RegressCfg, PR.probe_regress),
+        "rating-clips": (RT.RatingClipsCfg, RT.rating_clips),
         "quality": (Q.QualityCfg, Q.quality),
         "foot-lock-sweep": (Q.SweepCfg, Q.foot_lock_sweep),
         "clusters": (C.ClustersCfg, C.clusters),
