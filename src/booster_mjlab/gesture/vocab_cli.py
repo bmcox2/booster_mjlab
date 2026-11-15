@@ -11,6 +11,9 @@ Kept apart from ``uv run gesture`` until the robot day (2026-11-19) so nothing t
     uv run vocab unit-labels [--library ...]            # V2: words / emotion / sem label per unit (sidecar file)
     uv run vocab wordvec                                # GloVe 300-d lookup table (50k words, float16)
     uv run vocab probe [--library ...]                  # M2 step 0: do words help predict the motion word?
+    uv run vocab probe --target movement                # sequence-only test: movement-only words, prev pose control
+    uv run vocab word-check                             # do particular words move the hands as expected?
+    uv run vocab probe-regress                          # words probe without clusters (continuous targets, ridge)
     uv run vocab quality [--library ...]                # V4: quality gate per unit
     uv run vocab clusters [--ks 256 512 1024]           # V5: motion words (k-means), stats per K
     uv run vocab cluster-grids --k 512                  # V5 check: review videos of random words
@@ -129,6 +132,8 @@ def main() -> None:
     from booster_mjlab.gesture import probe as P
     from booster_mjlab.gesture import quality as Q
     from booster_mjlab.gesture import units_file as U
+    from booster_mjlab.gesture import word_check as WC
+    from booster_mjlab.gesture import probe_regress as PR
 
     cmds = {
         "descriptors": (DescriptorsCfg, descriptors),
@@ -137,6 +142,8 @@ def main() -> None:
         "units-check": (U.UnitsCheckCfg, U.units_check),
         "unit-labels": (LB.LabelsCfg, LB.unit_labels),
         "probe": (P.ProbeCfg, P.probe),
+        "word-check": (WC.WordCheckCfg, WC.word_check),
+        "probe-regress": (PR.RegressCfg, PR.probe_regress),
         "quality": (Q.QualityCfg, Q.quality),
         "foot-lock-sweep": (Q.SweepCfg, Q.foot_lock_sweep),
         "clusters": (C.ClustersCfg, C.clusters),

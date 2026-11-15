@@ -17,6 +17,10 @@ and the emotion? If not, a learned selector has little to learn that retrieval d
 - Split by take, 70 / 15 / 15 (train / val for weight decay / test). Softmax regression (a linear model, torch).
   Reported on test: log-loss (nats per unit; lower is better), perplexity (how many words it is "choosing between"),
   top-1 and top-5 accuracy.
+- ``--target movement`` (the sequence-only test, 2026-11-15): motion words from the hands' movement only (each path
+  minus its start point, plus energy; no start / end arm poses), so "the hands were already there" can't make words
+  predictable. Adds "+ prev pose" (the previous unit's end arm pose, 8 numbers) as a control: what "+ prev" gains on
+  top of it is sequence structure (rhythm), not pose continuity.
 """
 
 from __future__ import annotations
@@ -39,8 +43,36 @@ class ProbeCfg:
     mlp: bool = False
     """Nonlinear check instead: one hidden layer (256, dropout 0.3, early stopping on val) on the deciding comparisons
     (audio vs audio + words vs audio + shuffled words)."""
+    target: str = "shape"
+    """``shape``: the full shape vector (paths, start / end poses, energy), as V5. ``movement``: paths relative to
+    their start + energy, no poses (``movement_vectors``)."""
     seed: int = 0
     out: Path = Path("logs/gesture/vocab/probe")
+
+
+def movement_vectors(Z: np.ndarray) -> np.ndarray:
+    """Shape vectors (``descriptors.GROUPS`` layout, normalized) -> movement only: each hand path minus its first point
+    (7 x 3 each), energy as is. Each path group rescaled to contribute 1.0 to the mean squared distance (as
+    ``descriptors.Normalizer`` does), energy keeps its 0.75."""
+    from booster_mjlab.gesture import descriptors as D
+
+    off = np.cumsum([0] + [n for _, n in D.GROUPS])
+    g = {name: Z[:, off[i]:off[i + 1]] for i, (name, _) in enumerate(D.GROUPS)}
+    parts = []
+    for side in ("left_path", "right_path"):
+        path = g[side].reshape(len(Z), D.PATH_POINTS, 3)
+        rel = (path[:, 1:] - path[:, :1]).reshape(len(Z), -1)
+        rel = rel - rel.mean(0)
+        parts.append(rel / np.sqrt((rel ** 2).sum(1).mean()))
+    return np.hstack(parts + [g["energy"]])
+
+
+def _end_pose(Z: np.ndarray) -> np.ndarray:
+    from booster_mjlab.gesture import descriptors as D
+
+    off = np.cumsum([0] + [n for _, n in D.GROUPS])
+    i = [name for name, _ in D.GROUPS].index("end_arms")
+    return Z[:, off[i]:off[i + 1]]
 
 
 def _audio_windows(library: Path) -> np.ndarray:
@@ -172,17 +204,19 @@ def probe(cfg: ProbeCfg) -> Path:
     split = tuple(np.flatnonzero(which == i) for i in range(3))
 
     Z = dz["shape_z"].astype(np.float64)
-    cent, _ = kmeans2(Z[split[0]], cfg.clusters, seed=cfg.seed, minit="++")
-    cluster, _ = vq(Z, cent)
+    T = movement_vectors(Z) if cfg.target == "movement" else Z
+    cent, _ = kmeans2(T[split[0]], cfg.clusters, seed=cfg.seed, minit="++")
+    cluster, _ = vq(T, cent)
 
     base = np.hstack([_onehot(spk), _onehot(lab["emotion"])])
     audio = _audio_windows(cfg.library)
     wv = WordVectors()
     W = np.zeros((n, 2 * wv.dim), np.float32)
     cnt = np.zeros((n, 2), np.float32)
+    now_w, next_w = lab["words"], lab["next_words"]  # read once: indexing ``lab[...]`` re-reads the whole array
     for u in range(n):  # content words only: the 3-word windows are mostly "the", "and", "i"
-        W[u, :wv.dim], cnt[u, 0] = wv.mean(str(lab["words"][u]), content_only=True)
-        W[u, wv.dim:], cnt[u, 1] = wv.mean(str(lab["next_words"][u]), content_only=True)
+        W[u, :wv.dim], cnt[u, 0] = wv.mean(str(now_w[u]), content_only=True)
+        W[u, wv.dim:], cnt[u, 1] = wv.mean(str(next_w[u]), content_only=True)
     words = []
     for half in (slice(0, wv.dim), slice(wv.dim, 2 * wv.dim)):  # PCA on training units, per window
         Wh = W[:, half]
@@ -196,8 +230,11 @@ def probe(cfg: ProbeCfg) -> Path:
     cont = np.r_[False, (uc[1:] == uc[:-1]) & (ua[1:] == ub[:-1])]
     prev_id[cont] = cluster[np.flatnonzero(cont) - 1]
     prev = _onehot(prev_id, np.arange(cfg.clusters + 1))
+    prev_pose = np.zeros((n, 9), np.float32)  # previous unit's end arm pose + "no previous unit" flag
+    prev_pose[cont, :8] = _end_pose(Z)[np.flatnonzero(cont) - 1]
+    prev_pose[~cont, 8] = 1
     print(f"[probe] {n} units, {len(np.unique(take))} takes (train / val / test units {[len(s) for s in split]}), "
-          f"{cfg.clusters} motion words, words known for {100 * np.mean(cnt[:, 0] > 0):.0f}% of units, "
+          f"{cfg.clusters} motion words ({cfg.target}), words known for {100 * np.mean(cnt[:, 0] > 0):.0f}% of units, "
           f"device {device} ({time.time() - t0:.0f} s)")
 
     sets = {
@@ -209,18 +246,22 @@ def probe(cfg: ProbeCfg) -> Path:
         "+ prev": [base, prev],
         "+ audio + prev": [base, audio, prev],
         "+ audio + words + prev": [base, audio, words, prev],
+        "+ audio + prev pose": [base, audio, prev_pose],
+        "+ audio + prev pose + prev": [base, audio, prev_pose, prev],
+        "+ audio + prev pose + words": [base, audio, prev_pose, words],
     }
     if cfg.mlp:
         res = {}
         for name in ("speaker+emotion", "+ audio", "+ audio + words", "+ audio + shuffled words", "+ audio + prev",
-                     "+ audio + words + prev"):
+                     "+ audio + words + prev", "+ audio + prev pose", "+ audio + prev pose + prev",
+                     "+ audio + prev pose + words"):
             res[name] = _fit_eval_mlp(np.hstack(sets[name]), cluster, cfg.clusters, split, device)
             print(f"[probe] mlp {name}: {res[name]}", flush=True)
         print(f"\nMLP, test takes ({len(split[2])} units), motion word ({cfg.clusters}):")
         for name, r in res.items():
             print(f"{name:28} {r['logloss']:8.3f} {r['perplexity']:10.1f} {100 * r['top1']:5.1f}% {100 * r['top5']:5.1f}%")
         cfg.out.mkdir(parents=True, exist_ok=True)
-        path = cfg.out / f"{time.strftime('%Y-%m-%d_%H-%M')}_{cfg.library.stem}_k{cfg.clusters}_mlp.json"
+        path = cfg.out / f"{time.strftime('%Y-%m-%d_%H-%M')}_{cfg.library.stem}_{cfg.target}_k{cfg.clusters}_mlp.json"
         path.write_text(json.dumps({"cfg": {k: str(v) for k, v in vars(cfg).items()}, "results": res}, indent=1))
         return path
     results = {"motion_word": {}, "sem_kind": {}}
@@ -264,7 +305,7 @@ def probe(cfg: ProbeCfg) -> Path:
     for name, r in results["sem_kind"].items():
         print(f"{name:28} {r['logloss']:8.3f} {'':10} {100 * r['top1']:5.1f}%")
     cfg.out.mkdir(parents=True, exist_ok=True)
-    path = cfg.out / f"{time.strftime('%Y-%m-%d_%H-%M')}_{cfg.library.stem}_k{cfg.clusters}.json"
+    path = cfg.out / f"{time.strftime('%Y-%m-%d_%H-%M')}_{cfg.library.stem}_{cfg.target}_k{cfg.clusters}.json"
     path.write_text(json.dumps({"cfg": {k: str(v) for k, v in vars(cfg).items()}, "results": results}, indent=1))
     print(f"[probe] {path} ({time.time() - t0:.0f} s)")
     return path
