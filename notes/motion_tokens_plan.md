@@ -12,6 +12,23 @@ the foot-lock models' RAM), not search over many units (2-9 ms); (3) E1 measures
 robot runs), with fixed descriptor scaling and repeat-based diversity; (4) the rating page (E2) is built early and is
 **the main evidence at both gates**, the numbers are guards.
 
+**Revised 2026-11-16 after E2 round 1** (`log.md` that day: 3 raters × 12 held-out-test clips): v0 fits the speech
+best (3.56 vs real 3.36, v1 calm 2.94, v1 calm + continuations 3.00) and v1 is no more natural (2.69 / 2.92 vs v0 2.78,
+real 3.53), so **gate 1 is not passed and v0 stays the robot's generator**. Changes:
+1. **v0 is the base to improve, not only the thing to replace.** Its strength is timing (rest, then a clear gesture on
+   the stressed word); its weakness is naturalness, and the notes on it are all glitches at joins (jerks, "spazzes",
+   hands clicking). First fix to try: v0 + smoother joins (`w_transition=2` + continuations), **without**
+   `activity_bias`. Improvements reach the robot as `GenCfg` settings on v0 (after Thursday), not as a library swap.
+2. **The goal of stage 1 changes from "match real statistics" to "v0's style with more variety".** The calm preset
+   matched real hand speed and FD and lost on fit: it flattened the rest / gesture contrast. Presets are tuned on
+   ratings from now on; E1 numbers stay guards only.
+3. **v1 isn't ruled out: only v1 + calm was tested.** The torso side-to-side twitch notes were almost all v1, likely
+   joins between speakers with different trunk lean and stance. Next v1 = a persona list (a few speakers who stand
+   and gesture like Miranda) + continuations, no calm. v1's case is variety (v0 reuses ~56% of units in a session;
+   all 3 raters said "some" repeats), which 12-second clips barely test.
+4. **V9 (named gestures from 19 speakers) feeds v0 directly**, independent of gate 1.
+5. **E2 round 2** (below, E1–E2 item 4) decides; it comes after Thursday.
+
 **Two stages, with a decision point in between:**
 1. **Vocabulary (V-steps).** All 19 training speakers instead of 3 (23.1 h of standing motion, ~66k units
    instead of 20.5k). Describe every unit (descriptors), drop bad ones (quality gate), group them into a few
@@ -31,7 +48,7 @@ meaning keeps coming from the LLM's context tags; (b) first a cheap sequence-onl
 the start / end poses, then "does the previous word still predict the next?" (if yes, a small sequence model could
 add rhythm and variety without words).
 
-**Done when:** stage 1 replaces library v0 (gate 1); stage 2 is either adopted (gate 2 passed) or written up with
+**Done when:** stage 1 beats today's v0 on the rating page (gate 1: v1, or v0 with new settings); stage 2 is either adopted (gate 2 passed) or written up with
 its numbers as a baseline for the next-semester generator (option D).
 
 ## Decisions
@@ -47,7 +64,8 @@ its numbers as a baseline for the next-semester generator (option D).
 | Training compute | Club GPU (`sigrobotics`) for the model; everything else on the laptop CPU | Model is small; the club PC disk is nearly full, so only the tokenized dataset (~100 MB) goes there |
 | Runtime budget (Orin) | First published frames ≤ 50 ms after a piece arrives; piece planning ≤ 250 ms; startup ≤ 20 s; planner RAM: **set once measured on the K1** (`free -h`; was ≤ 1 GB) | Laptop, v0, units file + mmap clip pack: first frames 40 / 75 ms (median / max), pieces 102 / 281 ms, startup 2.2 s, RAM ~0.85 GB, most of it the two foot-lock MuJoCo models (~415 MB each), not the units |
 | Stage 2 go / no-go | **The words probe (M2), right after V2**: words + audio must predict the next motion word clearly better than audio alone on val, or stage 2 shrinks to variety / persona and M3–M5 wait | Real strokes are at chance on accents (E1), audio → motion r ~ 0.2 (`gesture_plan.md`): if words don't carry signal, a model has little to learn |
-| Gate evidence | **Viewer ratings (E2) decide; E1 numbers are guards** (falls, runtime, FD, repeats) | Beat hits reward v0 (its timing cost optimizes them) and FD uses our own descriptors |
+| Gate evidence | **Viewer ratings (E2) decide; E1 numbers are guards** (falls, runtime, FD, repeats); **presets are tuned on ratings, not on E1** | Beat hits reward v0 (its timing cost optimizes them) and FD uses our own descriptors; E2 round 1 (2026-11-16): the preset closest to real on hand speed / FD rated worst on fit |
+| Robot generator | **v0 stays** (decided 2026-11-16 by E2 round 1); improvements land as `GenCfg` settings on v0 first, a library swap only if v1 wins a round | v0 rated best on speech fit; its problems (join glitches) are settings, not the library |
 
 ## What we know (2026-11-14)
 
@@ -170,6 +188,12 @@ continuations** (`continuations=True w_continue=1 continue_stretch=0.3`: FD 0.15
 continuations, hits 31%). E2 picks between them. The reuse penalty cuts reuse but costs realism: only if ratings flag
 repeats. Item 3's per-cluster gap is replaced by continuations; item 1 is `GenCfg.speakers`.
 
+**E2 round 1 (2026-11-16): both presets lose to v0 on fit** (−0.6 / −0.56) and tie on naturalness; continuations add
++0.2 natural over calm (within noise). Drop `activity_bias` (it removed the rest / gesture contrast people liked). Keep
+continuations and `w_transition=2` as join smoothing, and try them **on v0** too. Item 1 (persona list) is now the
+main v1 test: pick speakers close to Miranda by descriptors (stance, trunk lean, rest share, gesture size), then check
+trunk sway (below) before rendering.
+
 1. **[me]** `GenCfg.speaker` → `persona`: a list of speakers, or `all` (default, Boston's choice). Speaker-switch
    cost at transitions becomes a persona setting (0 for `all`; the pose / stance transition cost stays).
 2. **[me]** Session stance for `all`: median stance over all kept units; foot-lock failures logged per speaker.
@@ -184,6 +208,8 @@ repeats. Item 3's per-cluster gap is replaced by continuations; item 1 is `GenCf
    descriptors that match the moment (speech energy, mood, the last gesture) instead of a fixed top 3. Optional
    modifiers the LLM may add (`{wave:small}`, `{big:excited}`).
 3. **[you]** Veto pass on the review grids (a [x] list, not picking).
+4. **[me]** Since E2 round 1 (2026-11-16): the variants plug into **v0** as context gestures (`named_gestures.json`),
+   whether or not v1 passes gate 1.
    - **Check:** ≥ 10 variants per tag where the data has them; `context-check` numbers no worse than 2026-11-14.
 
 ### E1–E2. Evaluation harness (develop on v0 in parallel)
@@ -204,12 +230,31 @@ repeats. Item 3's per-cluster gap is replaced by continuations; item 1 is `GenCf
    Built as soon as E1 runs through `MotionStream`, so first ratings (v0 vs random vs real) calibrate it early.
    - **Check:** the page works with 3 test pairs; first ratings show real > v0 > random (else the page or the
      videos are not telling viewers apart).
+   - **Built differently (2026-11-15/16):** 4 versions side by side per clip (`uv run vocab rating-clips` →
+     `logs/gesture/rating/e2/`), 1–5 "looks natural" + "fits the speech", best pick, notes; private artifact "K1
+     Gesture Ratings" (https://claude.ai/artifact/GgPfzfdpGHcmvKhMkejdvT), one DB doc per account with a session per
+     rater ("Next person" button). Analysis: `tools/rating_summary.py <ratings.json> logs/gesture/rating/e2/key.json`
+     (download the doc with ArtifactData `list ratings`). Round 1 done 2026-11-16 (`log.md`).
+4. **[me]** Before round 2 (after Thursday):
+   - **trunk sway per version** (trunk roll / lateral velocity, per clip, real / v0 / v1) on the round-1 clips: does
+     v1 twitch more than v0 and real? Confirms the twitch cause before changing anything;
+   - **rest / gesture contrast** in E1 (share of time with hands at rest, size of gestures after rest) and check it
+     against round 1's fit scores: the first E1 number that may track what people like;
+   - **hand jitter on the real retargeted clips** (jerk per clip): raters saw jitter in `real` too, so part of it is
+     data / GMR IK, not the generator;
+   - `rating-clips`: versions as an option (today the `VERSIONS` dict), a new output folder per round, and a new
+     page (or a `round` field) so round-1 ratings stay intact.
+5. **[you]** **E2 round 2**: v0 as is · v0 + smoother joins (`w_transition=2`, continuations; no `activity_bias`) ·
+   v1 persona list + continuations · real; same 12 or new held-out-test clips; 4+ raters (round 1 CIs were ±0.6).
 
 ### GATE 1: does stage 1 replace v0?
 
 - **[you]** + 3–5 people on the rating page: v1 vs v0, 10+ pairs each. **This decides.**
 - **[me]** Guards: 10-minute replays (pushes + delay) with 0 falls; runtime within budget on the K1; FD not worse
   than v0; repeats down.
+- **Round 1 (2026-11-16): not passed.** Natural / fit: real 3.53 / 3.36, v0 2.78 / 3.56, v1 calm 2.69 / 2.94, v1 calm
+  + continuations 2.92 / 3.00; best picks 14 / 13 / 3 / 6 of 36. Round 2 (E1–E2 item 5) compares v0 with v0 + smoother
+  joins and v1 persona.
 - **Ship if:** viewers don't prefer v0 (≥ 50% v1) and every guard holds. Then `library_v1` /
   units file / clip pack become the defaults (`CLAUDE.md`, `robot_install.sh`).
 

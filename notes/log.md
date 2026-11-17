@@ -1067,7 +1067,7 @@ Laptop restarted at 07:02 (clean power-off, new kernel 7.0.0-43); sweeps are now
 ### Setup
 - Rating page "K1 Gesture Ratings" (claude.ai artifact, private): 12 `heldout-test` clips (2 per speaker: kieks, nidal, li, ayana, yingqing, stewart), each in 4 versions side by side with the real voice, shuffled per clip, opaque codes (`logs/gesture/rating/e2/key.json`). Each version rated 1-5 on "looks natural" and "fits the speech", plus a best pick and notes. Videos from `uv run vocab rating-clips` (commit 4a7724c).
 - Versions: `real` (the speaker's own motion retargeted), `v0` (robot today: library v0, persona 9_miranda), `v1_calm` (library v1, 19 speakers, gate, `activity_bias=-0.6 w_transition=2`), `v1_cont` (calm + continuations).
-- 3 raters, all 12 clips each: Logan (Boston sometimes gave input), Mike, Boston. About 45 min per person.
+- 3 raters, all 12 clips each: two friends (friend 1 with Boston sometimes giving input; friend 2) and Boston. About 45 min per person.
 - Analysis: `uv run python tools/rating_summary.py <ratings.json> logs/gesture/rating/e2/key.json` → `logs/gesture/rating/e2/results_2026-11-16.txt` (ratings backup `ratings_2026-11-16.json`).
 
 ### Results (mean over 3 raters × 12 clips)
@@ -1087,7 +1087,7 @@ Laptop restarted at 07:02 (clean power-off, new kernel 7.0.0-43); sweeps are now
 - Repeats: all three answered "some".
 
 ### What people said (letters decoded with the key)
-- **Side-to-side torso twitch / leaning / "posturing to fight"**: mostly v1. Examples: v1_cont c01, c05, c10, c11 ("torso moved a lot"); v1_calm c08 ("glitching back and forth"). One real clip also got this note (Mike, c05).
+- **Side-to-side torso twitch / leaning / "posturing to fight"**: mostly v1. Examples: v1_cont c01, c05, c10, c11 ("torso moved a lot"); v1_calm c08 ("glitching back and forth"). One real clip also got this note (friend 2, c05).
 - **Hand jitter**: in every version, real included (real c09 "hand flicks very often", c12 "slightly more jittery"). So part of it is in the retargeted data, not the generator.
 - **Arms locking in place / hands still in an awkward spot**: v1_calm c04; real c01, c11.
 - **What Boston liked**: hands at the sides, then a clear gesture on a stressed word ("but" in v0 c04, the swipe in v0 c11, the quiet-then-big contrast in v1_calm c02). Hands held in front without doing much read badly.
@@ -1098,6 +1098,13 @@ Laptop restarted at 07:02 (clean power-off, new kernel 7.0.0-43); sweeps are now
 - **The calm preset matched the wrong target.** V8 tuned hand speed and FD toward real people's statistics, and that removed contrast: people rate rest-then-gesture higher than steady motion. Lower FD / speed error did not mean better ratings.
 - **The torso twitch is the most specific v1 complaint.** Likely cause: joins between units from different speakers with different trunk lean and stance. The persona list (V8 leftover) is the direct test. A trunk roll/sway rate per version would confirm it before the next round.
 - **Small study**: 3 raters × 12 clips gives CIs of about ±0.6. Good enough to reject "v1 calm is better"; not good enough to rank v1_cont against v1_calm.
+
+### Plan changes (decided the same day; `motion_tokens_plan.md` "Revised 2026-11-16")
+- **v0 stays the robot's generator and becomes the base to improve.** Timing is its strength (fit 3.56, above real); naturalness is its weakness (2.78), and the notes on it are join glitches. First try: v0 + smoother joins, no `activity_bias`. Improvements reach the robot as `GenCfg` settings after Thursday.
+- **Stage 1 aims at v0's style with more variety**, not at real-people statistics; presets are tuned on ratings, E1 numbers are guards.
+- **v1 gets one more chance with a persona list** (speakers like Miranda) + continuations, no calm. Its case is variety over long sessions.
+- **V9 named gestures feed v0** whatever gate 1 says.
+- **Thursday first**: nothing here touches the robot; round 2 waits until after 2026-11-19.
 
 ## Next
 Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/onboard_plan.md`** (its work list is this week's to-do; decided 2026-11-13: speech loop, gesture generator and tracker all on the robot, its own mics + speaker). First: `gesture live --robot` (frames to shared memory) + `booster_deploy` task `k1_gesture_live`, rehearsed with `fake_robot.py`; `tools/robot_probe.sh` (to write) for the first robot access. Context gestures: built in sim 2026-11-13 (`context_gesture_plan.md`); waiting on your review (grading sheet, named-gesture picks, comparison videos, live test: that day's Open). Tracker on the real K1: 4 floor runs 2026-11-12, no falls.
@@ -1112,10 +1119,11 @@ Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/
 **2. After Thursday**
 - **Motion vocabulary: `motion_tokens_plan.md`**. Done 2026-11-14: V1, V2 (library v1 + labels), V3, V4 (gate, 92%), V5 (K=512 candidate), V6, V7 (laptop), E1 through `MotionStream`, words probe; **stage 2 closed 2026-11-15** (no rhythm beyond pose, words small). Next:
   - [you] Watch `logs/gesture/vocab/k512/grid_{0..4}.mp4` (each row one motion word: same kind of motion? count yes / no over the 30 rows) and `logs/gesture/vocab/neighbours/library_v0_seed0.mp4`
-  - V8 (2026-11-15 later): presets found (`activity_bias=-0.6` + `w_transition=2`, or + continuations; **rated worse than v0 on fit in E2**); left: persona lists, foot-lock guard for slow stances (V4 second pass), reuse (38% over 39 min) only if ratings flag repeats
+  - V8: presets rated worse than v0 on fit (E2); `activity_bias` dropped. Left: persona lists (now the main v1 test), foot-lock guard for slow stances (V4 second pass), reuse (38% over 39 min) only if ratings flag repeats
   - V4 check: 10-minute mixed-speaker replay in sim with pushes + 40 ms delay on v1 + gate (needs `live` to take the units file / gate: after Thursday)
-  - E2 round 1 done 2026-11-16: v0 wins on fit, v1 calm presets fail gate 1. Next: (a) trunk roll / sway rate per version on the 12 rating clips (does v1 twitch more than v0 and real?); (b) v1 without `activity_bias`, with a persona list (a few speakers with matching stance) + continuations; (c) hand-jitter check on the real retargeted clips (jerk per clip; it shows in `real` too); (d) round 2 against v0 with 4+ raters, the same page (`vocab rating-clips` with new VERSIONS)
-  - V9 named gestures from 19 speakers
+  - **E2 round 1 done 2026-11-16: gate 1 not passed, v0 stays; plan revised** (`motion_tokens_plan.md` top, "Revised 2026-11-16"). Before round 2 (E1–E2 item 4): trunk sway per version on the 12 rating clips, rest / gesture contrast metric vs round-1 fit scores, hand jitter on the real retargeted clips, `rating-clips` versions as an option + a new page / round so round-1 ratings stay
+  - [you] E2 round 2 (item 5): v0 · v0 + smoother joins (`w_transition=2` + continuations, no `activity_bias`) · v1 persona list (speakers like Miranda) + continuations · real; 4+ raters
+  - V9 named gestures from 19 speakers: plug into **v0** as context gestures, independent of gate 1
   - V7: foot-lock models without meshes (~20 MB instead of ~400) after checking grounding needs no mesh; the bench on the K1
   - After Thursday: fold `uv run vocab` into `uv run gesture`; `live` loads the units file + mmap clip pack
 - Gesture: barge-in cancel, listening nods, `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)
