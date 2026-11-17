@@ -29,6 +29,16 @@ real 3.53), so **gate 1 is not passed and v0 stays the robot's generator**. Chan
 4. **V9 (named gestures from 19 speakers) feeds v0 directly**, independent of gate 1.
 5. **E2 round 2** (below, E1–E2 item 4) decides; it comes after Thursday.
 
+**2026-11-17, before round 2** (`log.md` that day, later; E1–E2 item 4 done): (1) the "side-to-side glitch" was one-frame
+trunk jumps in Sophie's `_1_` takes: new gate rule `trunk_jump`, the gate keeps 83.8%; (2) v1 also swayed twice as much
+as v0, and a persona list (Solomon, Miranda, Hailing: steady stance, hands not parked in front) brings it to v0's
+level; (3) what tracked "fits the speech" in round 1 was hand speed p90 (+0.64) and little time with hands held in
+front (−0.51), not a contrast ratio: those two are the E1 guards for presets now; (4) hand jitter is in the human
+recordings (r 0.90 with the K1's), a 6 Hz low-pass of the arm joints removes 30% of it (`v0_lp`); (5) round 2 is
+rendered and its page is up: `logs/gesture/rating/e2r2/`, https://claude.ai/artifact/B5qhZUheSjttyP25XRgYxi
+(real · v0 · v0_smooth · v0_lp · v1_persona, 12 new clips); (6) V9 mining over 19 speakers done
+(`logs/gesture/named/v1/`), waiting on the veto pass.
+
 **Two stages, with a decision point in between:**
 1. **Vocabulary (V-steps).** All 19 training speakers instead of 3 (23.1 h of standing motion, ~66k units
    instead of 20.5k). Describe every unit (descriptors), drop bad ones (quality gate), group them into a few

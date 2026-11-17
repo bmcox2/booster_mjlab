@@ -8,7 +8,7 @@ import json, sys, itertools
 import numpy as np
 d = json.load(open(sys.argv[1])); key = json.load(open(sys.argv[2]))
 code = key["codes"]; clipk = key["clips"]
-V = ["real", "v0", "v1_calm", "v1_cont"]
+V = sorted(set(code.values()), key=lambda v: (v != "real", v))  # real first; any round's versions
 rows = []  # (rater, clip, ver, natural, fit, best)
 for sid, s in d["sessions"].items():
     lab = s.get("label") or sid
@@ -38,16 +38,17 @@ rng = np.random.default_rng(0)
 clips = sorted({r[1] for r in rows})
 M = {(r[0], r[1], r[2]): (r[3], r[4]) for r in rows}
 print("\nPaired differences (mean over raters x clips; 95% CI bootstrapping clips; wins/ties/losses)")
-for a, b in [("v1_calm","v0"),("v1_cont","v0"),("v1_cont","v1_calm"),("real","v0"),("real","v1_calm"),("real","v1_cont")]:
+gen = [v for v in V if v not in ("real", "v0")]
+for a, b in [(v, "v0") for v in gen] + list(itertools.combinations(gen[::-1], 2)) + [("real", v) for v in V if v != "real"]:
     for k, nm in [(0,"natural"),(1,"fit")]:
         diff = {c: [M[(w,c,a)][k]-M[(w,c,b)][k] for w in raters if (w,c,a) in M] for c in clips}
         allv = [x for c in clips for x in diff[c]]
         bs = [np.mean([x for c in rng.choice(clips, len(clips)) for x in diff[c]]) for _ in range(5000)]
         w_ = sum(x>0 for x in allv); t = sum(x==0 for x in allv); l = sum(x<0 for x in allv)
-        print(f"  {a:8s} - {b:8s} {nm:8s} {np.mean(allv):+.2f}  [{np.percentile(bs,2.5):+.2f}, {np.percentile(bs,97.5):+.2f}]  {w_}/{t}/{l}")
+        print(f"  {a:10s} - {b:10s} {nm:8s} {np.mean(allv):+.2f}  [{np.percentile(bs,2.5):+.2f}, {np.percentile(bs,97.5):+.2f}]  {w_}/{t}/{l}")
 # agreement: Spearman between raters of per-(clip,ver) scores
 from itertools import combinations
-print("\nRater agreement (Pearson r over 48 clip x version scores)")
+print("\nRater agreement (Pearson r over the clip x version scores)")
 for k, nm in [(0,"natural"),(1,"fit")]:
     for a, b in combinations(raters, 2):
         xa = [M[(a,c,v)][k] for c in clips for v in V]; xb = [M[(b,c,v)][k] for c in clips for v in V]

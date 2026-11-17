@@ -1166,6 +1166,38 @@ session: **`notes/robot_session_plan.md`** (8 stages, each adds one new thing; r
   tracker commands were each run by hand from the installed copy
 - [you] Cartesia credit; optional `speech/.env.robot` with spend-limited keys (`--keys` copies `.env` otherwise)
 
+## 2026-11-17 (later): before round 2: trunk glitch traced to Sophie's takes, hand jitter is in the recordings, round-2 clips + page
+
+Everything in `motion_tokens_plan.md` E1–E2 item 4 that needs no review, plus V8's persona list and V9's mining. Nothing here touches what the robot runs (`generate.py`, `stream.py`, `live.py`, `named_gestures.json` unchanged).
+
+### Setup
+- `vocab rating-clips` now takes `--versions` (presets in `rating.PRESETS`), one `--out` folder per round, `--skip N` (new clips from other takes), `--no-render`, and saves `poses.npz` (the rendered frames as qpos). Round 1's motions regenerated: frame-identical to the videos people rated (PSNR inf on 8 checked).
+- New `vocab rating-metrics`: trunk sway, hand jitter and rest / gesture contrast per clip × version, and their correlation with the ratings (`logs/gesture/rating/e2/metrics_2026-11-17.txt`, `metrics.json`).
+
+### Results
+**1. Trunk (round-1 clips, mean of 12).** Sideways trunk speed: real 2.7 cm/s, v0 1.6, v1 calm 3.0, v1 calm + continuations 3.2; fast sideways movements per 10 s: 1.4 / 0.5 / 2.4 / 2.3. So v1 swayed about twice as much as v0, at the level of real people.
+- **The "glitching side to side" notes were something else: a data fault.** v1_calm c08, v1_cont c05 and c10 have one-frame trunk jumps (0.5–1 cm in a frame, 5–17 m/s² against ≤ 3 elsewhere). All three are units from **Sophie's `_1_` takes**, and the jump is in the source clip (`raw_pos`), not from foot lock or joins. In library v1, 62% of units from Sophie's `_1_` takes have a jump above 4 m/s²; her `_0_` takes 0.9%; Miranda 2.4%.
+- **Quality gate: new drop rule `trunk_jump`** (trunk over feet accelerates > 4 m/s² in one frame). Gate keeps 83.8% (was 92.3%); Sophie 66%. Old gate file kept as `library_v1_quality_2026-11-14.npz`. With it, v1's worst clip is 2.9–3.6 m/s².
+
+**2. What tracks the ratings (48 clip × version pairs, within clips).** "Fits the speech": hand speed p90 **+0.64**, share of time hands held −0.57, **hands raised but held still −0.51**. "Looks natural": nothing above 0.38 (p90 +0.38, trunk turn rate +0.37). Trunk sway and jitter: no relation to either score. The p90 / median "contrast" ratio: +0.01 with fit.
+- So the number that matches "fits" is how big the big moments are and how little time the hands are parked in front. v0: hands held in front 7% of the time, low 36%; v1 calm 35% / 9%; real 44% / 3%.
+
+**3. Hand jitter is in the human recordings** (`tools/jitter_source_check.py`, 1,463 library clips): K1 arm shaking above 5 Hz follows the human's shoulder + elbow shaking from clip to clip (r 0.90, K1 / human 0.91); only 0.4% of clips shake > 2× their human. Shakiest speakers: Daiki, Lawrence, Katya, Hailing, **Miranda** (v0's persona). On the rating clips v0 had the most hand jitter (4.0 cm/s vs real 3.4).
+- Test fix: `tools/clip_pack_lowpass.py` → `clips_v0_lp6/` (head + arm joints low-passed at 6 Hz, zero phase; median largest change 0.9°). As version `v0_lp`: jitter 3.8 → 2.6 cm/s, p90 hand speed 0.79 → 0.78 (gestures keep their size).
+
+**4. Persona list** (`vocab persona`: a stance as steady as Miranda's, hands not parked in front): **Solomon, Miranda, Hailing**, 5.7 h of the gated 18.5. On the round-1 clips `v1_persona` (smoother joins, no calm): trunk 2.0 cm/s and 0.4 fast movements per 10 s (v0 1.6 / 0.5; all 19 speakers with the same settings 3.0 / 1.9); hands held in front 23%; p90 0.74 m/s (v0 0.82).
+
+**5. Round 2 is ready to rate**: `logs/gesture/rating/e2r2/` (12 new `heldout-test` clips, `--skip 2`; real · v0 · v0_smooth · v0_lp · v1_persona; 60 videos, `key.json`). Page "K1 Gesture Ratings 2": https://claude.ai/artifact/B5qhZUheSjttyP25XRgYxi (private; ratings store checked empty and readable). `tools/rating_summary.py` now takes any version set (round-1 output unchanged).
+
+**6. V9 mining over 19 speakers** (`vocab named-mine` → `logs/gesture/named/v1/`, review grids + `candidates.json`; writes nothing the robot loads): point:me 268 candidates from 18 speakers, point:you 38 from 10 (was 13 from 3), big 123 from 15, arms_up 53 from 9; 47 dropped for trunk jumps.
+
+### Takeaways
+- **v1's torso complaint had two causes, both now handled offline**: noisy trunk data in one speaker's takes (gate rule) and mixing speakers with different stances (persona list).
+- **"Contrast" as a ratio didn't hold up; "big clear moments, hands not parked in front" did.** Use p90 hand speed and the held-in-front share as the E1 guards for presets.
+- **Jitter can't be fixed by better retargeting; smoothing the clips can.** Whether people see the difference is round 2's `v0` / `v0_smooth` / `v0_lp` comparison.
+- **Sophie's `_1_` takes are also in the tracker's training set** (`train-ab:v0`): the tracker is asked to follow that trunk noise. Added to the data follow-ups.
+- Motion words (`_clusters_k512`) were built with the old gate; units the new rule drops are still in them (retrieval skips them by the gate file). Rebuild after the k512 review.
+
 ## Next
 Current step: **first live conversation on the K1: follow `notes/robot_session_plan.md`** at the next robot time (target Thursday 2026-11-19). Everything laptop-side is built and rehearsed on the simulated robot (2026-11-17). Context gestures run on the provisional picks; your review (grading sheet, named-gesture picks, comparison videos) is optional before the session.
 
@@ -1181,9 +1213,10 @@ Current step: **first live conversation on the K1: follow `notes/robot_session_p
   - [you] Watch `logs/gesture/vocab/k512/grid_{0..4}.mp4` (each row one motion word: same kind of motion? count yes / no over the 30 rows) and `logs/gesture/vocab/neighbours/library_v0_seed0.mp4`
   - V8: presets rated worse than v0 on fit (E2); `activity_bias` dropped. Left: persona lists (now the main v1 test), foot-lock guard for slow stances (V4 second pass), reuse (38% over 39 min) only if ratings flag repeats
   - V4 check: 10-minute mixed-speaker replay in sim with pushes + 40 ms delay on v1 + gate (needs `live` to take the units file / gate: after Thursday)
-  - **E2 round 1 done 2026-11-16: gate 1 not passed, v0 stays; plan revised** (`motion_tokens_plan.md` top, "Revised 2026-11-16"). Before round 2 (E1–E2 item 4): trunk sway per version on the 12 rating clips, rest / gesture contrast metric vs round-1 fit scores, hand jitter on the real retargeted clips, `rating-clips` versions as an option + a new page / round so round-1 ratings stay
-  - [you] E2 round 2 (item 5): v0 · v0 + smoother joins (`w_transition=2` + continuations, no `activity_bias`) · v1 persona list (speakers like Miranda) + continuations · real; 4+ raters
-  - V9 named gestures from 19 speakers: plug into **v0** as context gestures, independent of gate 1
+  - **E2 round 1 done 2026-11-16: gate 1 not passed, v0 stays; plan revised** (`motion_tokens_plan.md` top). Pre-round-2 measurements done 2026-11-17 (log that day, later): trunk-jump gate rule, persona Solomon + Miranda + Hailing, jitter is in the recordings, low-pass test version
+  - [you] **E2 round 2: rate** https://claude.ai/artifact/B5qhZUheSjttyP25XRgYxi (12 new clips × real · v0 · v0 + smoother joins · the same + 6 Hz low-pass · v1 persona; about 45 min; 4+ raters; share it from the page's Share menu). Then download the ratings and run `tools/rating_summary.py <ratings.json> logs/gesture/rating/e2r2/key.json` and `uv run vocab rating-metrics --round logs/gesture/rating/e2r2 --ratings <ratings.json>`. To drop a version before anyone rates, say so (the page is rebuilt from `manifest.json`)
+  - [you] V9 veto pass: watch `logs/gesture/named/v1/{point_me,point_you,big,arms_up}.mp4` (numbered as `candidates.json`) and list the numbers to drop. Then [me]: variants into `named_gestures.json` for **v0** (their source clips must go into the robot's clip pack), styles by cluster
+  - If round 2 prefers `v0_lp`: low-pass the robot's clip pack (`tools/clip_pack_lowpass.py`) and set `w_transition=2` + continuations in the live `GenCfg`; rebuild `_clusters_k512` with the new gate after the grid review
   - V7: foot-lock models without meshes (~20 MB instead of ~400) after checking grounding needs no mesh; the bench on the K1
   - After Thursday: fold `uv run vocab` into `uv run gesture`; `live` loads the units file + mmap clip pack
 - Gesture: barge-in cancel, listening nods, `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)
@@ -1223,6 +1256,7 @@ Current step: **first live conversation on the K1: follow `notes/robot_session_p
 - Unexplained: run `y3k07rwu` died at it 244 (log cut at `Exception in thread Thread-1`). Train output is `tee`d to `logs/train_*.txt` now
 
 **6. Data follow-ups (before the v3 rebuild)**
+- **Sophie's `_1_` takes have one-frame trunk jumps** (62% of their gesture units above 4 m/s², 0.5–1 cm kinks; found 2026-11-17). They are in `train-ab:v0`. Find where it enters (BEAT2 `trans`, `beat2_to_gmr.py`'s up-axis fix, or `ground_clip`), then fix or exclude; a Gate 1 flag on root acceleration would catch other takes
 - Gate 2 (not done): histograms per split + watch 20 random + worst clips in `visualize-motions` (step-lift arcs, conversation takes, Tier B). Gate 1 missed the trunk lean; it can miss other things
 - ground_clip IK failures: 672 clips (mostly Tier B / conversations) excluded; find why leg IK fails there
 - 84 clips with the left arm > 10 cm behind the trunk (GMR IK-start bug signature) despite the HOME-arms seed
