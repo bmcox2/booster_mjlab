@@ -10,11 +10,14 @@
 #   src/booster_mjlab/{gesture,deploy,robots/booster_k1}  the gesture planner (`gesture live --robot`)
 #   policy/y1r48dhc.onnx                                  the planner reads its joint order and timing
 #   data/library_v0.npz                                   the gesture library (220 MB; skipped if unchanged)
-#   data/clips_v0.npz                                     the source clips the planner stitches (98 MB; `uv run gesture
-#                                                         clip-pack` makes it; skipped if unchanged)
+#   data/clips_v0/                                        the source clips the planner stitches (98 MB of .npy files,
+#                                                         read memory-mapped; `uv run gesture clip-pack` makes it
+#                                                         next to clips_v0.npz; skipped if unchanged)
 #   tools/ground_clip.py                                  the planner's foot lock uses its leg model
 #   speech/                                               the speech loop (no runs/, no .env unless --keys)
 #   tools/robot_conversation.sh                           starts everything on the robot
+#   replay/{ctx_commands,ctx_script}                      two recorded sessions to replay without a mic (3 MB)
+#   tools/robot_audio.sh                                  finds the USB mic / speaker for the speech loop
 # Then on the robot: p2venv/ (planner: numpy scipy mujoco onnxruntime tyro) and speech/.venv (uv sync without the
 # laptop's local models: no torch). booster_deploy's own scripts/sync_to_robot.sh copies the tracker side.
 set -euo pipefail
@@ -30,7 +33,9 @@ for f in "$POLICY" "$LIBRARY" "$CLIPS" speech/models/silero_vad.onnx speech/conf
   [[ -f "$f" ]] || { echo "missing $f (clips: uv run gesture clip-pack)"; exit 1; }
 done
 # The clip pack must hold every clip the library and named_gestures.json use: rebuild it if either is newer.
-if [[ "$LIBRARY" -nt "$CLIPS" || src/booster_mjlab/gesture/named_gestures.json -nt "$CLIPS" ]]; then
+CLIPS_DIR=${CLIPS%.npz}
+if [[ "$LIBRARY" -nt "$CLIPS" || src/booster_mjlab/gesture/named_gestures.json -nt "$CLIPS" \
+      || ! -f "$CLIPS_DIR/dof_pos.npy" || "$CLIPS" -nt "$CLIPS_DIR/dof_pos.npy" ]]; then
   echo "== clip pack older than the library or named gestures: rebuilding"
   uv run gesture clip-pack --library "$LIBRARY" --out "$CLIPS"
 fi
@@ -44,7 +49,11 @@ pack() {  # code + policy as a tar stream, laid out as on the robot
   cp "$POLICY" "$stage/policy/y1r48dhc.onnx"
   cp -r speech/src speech/models speech/pyproject.toml speech/uv.lock speech/config.toml speech/config.robot.toml \
     "$stage/speech/"
-  cp tools/robot_conversation.sh tools/ground_clip.py "$stage/tools/"
+  cp tools/robot_conversation.sh tools/robot_audio.sh tools/ground_clip.py "$stage/tools/"
+  # Two short scripted sessions to replay on the robot without a mic (robot_conversation.sh --replay <name>).
+  for r in ctx_commands ctx_script; do
+    [[ -d speech/runs/_context/$r ]] && mkdir -p "$stage/replay" && cp -r "speech/runs/_context/$r" "$stage/replay/"
+  done
   tar czf - -C "$stage" --exclude=__pycache__ .
   rm -rf "$stage"
 }
@@ -65,6 +74,7 @@ if ! ldconfig -p 2>/dev/null | grep -q libportaudio; then
   echo "!! libportaudio2 is missing: the speech loop cannot open the mic or speaker. Install it once:"
   echo "!!   sudo apt install libportaudio2"
 fi
+command -v tmux >/dev/null || echo "!! tmux is missing (robot_conversation.sh runs the three programs in it): sudo apt install tmux"
 echo "== done: $(du -sh . | cut -f1) in ~/'"$DEST"'"'
 
 if [[ "${1:-}" == "--to-dir" ]]; then
@@ -72,7 +82,7 @@ if [[ "${1:-}" == "--to-dir" ]]; then
   mkdir -p "$dir/data"
   pack | tar xzf - -C "$dir"
   cp "$LIBRARY" "$dir/data/library_v0.npz"
-  cp "$CLIPS" "$dir/data/clips_v0.npz"
+  rm -rf "$dir/data/clips_v0" && cp -r "$CLIPS_DIR" "$dir/data/clips_v0"
   echo "copied to $dir; setting up environments there"
   bash -c "${setup_cmds//\~\/$DEST/$dir}"
   exit 0
@@ -89,10 +99,12 @@ if [[ "$remote_size" != "$(stat -c %s "$LIBRARY")" ]]; then
   echo "== copying the gesture library ($(du -h "$LIBRARY" | cut -f1))"
   scp -o ControlPath="/tmp/ssh-k1-%r@%h:%p" "$LIBRARY" "$HOST:$DEST/data/library_v0.npz"
 fi
-remote_size=$("${SSH[@]}" "stat -c %s ~/$DEST/data/clips_v0.npz 2>/dev/null || echo 0")
-if [[ "$remote_size" != "$(stat -c %s "$CLIPS")" ]]; then
-  echo "== copying the clip pack ($(du -h "$CLIPS" | cut -f1))"
-  scp -o ControlPath="/tmp/ssh-k1-%r@%h:%p" "$CLIPS" "$HOST:$DEST/data/clips_v0.npz"
+# The clip pack folder: copied when any file's checksum differs (a rebuilt pack can keep its size).
+local_sum=$(cd "$CLIPS_DIR" && cat names.npy offsets.npy root_pos.npy root_rot.npy dof_pos.npy | sha256sum | cut -d' ' -f1)
+remote_sum=$("${SSH[@]}" "cd ~/$DEST/data/clips_v0 2>/dev/null && cat names.npy offsets.npy root_pos.npy root_rot.npy dof_pos.npy 2>/dev/null | sha256sum | cut -d' ' -f1 || echo none")
+if [[ "$remote_sum" != "$local_sum" ]]; then
+  echo "== copying the clip pack ($(du -sh "$CLIPS_DIR" | cut -f1))"
+  tar cf - -C "$CLIPS_DIR" . | "${SSH[@]}" "rm -rf ~/$DEST/data/clips_v0 ~/$DEST/data/clips_v0.npz && mkdir -p ~/$DEST/data/clips_v0 && tar xf - -C ~/$DEST/data/clips_v0"
 fi
 if [[ "${1:-}" == "--keys" ]]; then
   keys=speech/.env.robot

@@ -154,10 +154,12 @@ class ReferenceReader:
         if k < 0 or k >= h[_N_PUB]:
             return Read(k, "missing")
         s = k % self.capacity
-        for _ in range(3):
+        # The writer rewrites ~20 s of frames every 20 ms (about a millisecond of work), so a read lands inside
+        # a write now and then: wait for it to finish, up to ~4 ms of the 20 ms control step.
+        for _ in range(40):
             seq = h[_SEQ]
             if seq % 2:
-                time.sleep(0.0002)
+                time.sleep(0.0001)
                 continue
             stamp = self.stamp[s]
             jp, jv, aq = self.jp[s].copy(), self.jv[s].copy(), self.aq[s].copy()
@@ -197,6 +199,9 @@ class LiveReference:
       so the reference faces where the robot faces. The offset stays for the session.
     - **Stream lost** (writer stopped, frame missing, torn): hold the last frame for ``hold_s`` with zero
       velocity, then ease to the standing pose over ``ease_s`` and stand there.
+    - **Blips:** a gap shorter than ``blip_s`` while tracking (one unreadable frame) goes straight back to
+      tracking: the stream has moved on by a frame or two, no fade is needed. (Before 2026-11-17 every such
+      frame cost a 2 s fade-in: 4 in a 7-minute rehearsal.)
 
     ``step(now, joint_pos, robot_quat)`` returns (joint_pos, joint_vel, anchor_quat, state), state one of
     "fade_in" | "tracking" | "hold" | "ease" | "standing"; ``events`` lists the state changes and attaches
@@ -204,12 +209,14 @@ class LiveReference:
     """
 
     def __init__(self, path: Path, joint_names: list[str], standing_joint_pos: np.ndarray, fade_in_s: float = 2.0,
-                 hold_s: float = 0.5, ease_s: float = 2.0, stale_s: float = 0.2, attach_every_s: float = 0.5):
+                 hold_s: float = 0.5, ease_s: float = 2.0, stale_s: float = 0.2, attach_every_s: float = 0.5,
+                 blip_s: float = 0.1):
         self.path, self.joint_names, self.stale_s = Path(path), list(joint_names), stale_s
         self.attach_every_s, self.next_attach = attach_every_s, -math.inf
         self.reader: ReferenceReader | None = None
         self.standing = np.asarray(standing_joint_pos, dtype=np.float64)
-        self.fade_in_s, self.hold_s, self.ease_s = fade_in_s, hold_s, ease_s
+        self.fade_in_s, self.hold_s, self.ease_s, self.blip_s = fade_in_s, hold_s, ease_s, blip_s
+        self.was_tracking = False  # the state a hold interrupted was "tracking"
         self.yaw_q: np.ndarray | None = None
         self.state, self.since = "start", 0.0
         self.from_pos: np.ndarray | None = None  # where a fade or ease starts
@@ -257,6 +264,8 @@ class LiveReference:
                 half = (_yaw(robot_quat) - _yaw(r.anchor_quat)) / 2
                 self.yaw_q = np.array([math.cos(half), 0.0, 0.0, math.sin(half)])
             aq = _quat_mul(self.yaw_q, r.anchor_quat)
+            if self.state == "hold" and self.was_tracking and now - self.lost_at <= self.blip_s:
+                self._enter("tracking", now, "blip")
             if self.state not in ("fade_in", "tracking"):
                 self.from_pos = (np.asarray(joint_pos, dtype=np.float64).copy() if self.last is None
                                  else self.last[0].copy())
@@ -275,7 +284,7 @@ class LiveReference:
             self.last = (np.asarray(joint_pos, dtype=np.float64).copy(), np.asarray(robot_quat, dtype=np.float64))
             self._enter("hold", now, r.status)
         if self.state in ("fade_in", "tracking", "start"):
-            self.lost_at = now
+            self.lost_at, self.was_tracking = now, self.state == "tracking"
             self._enter("hold", now, r.status)
         zero = np.zeros_like(self.standing)
         if self.state == "hold":

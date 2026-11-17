@@ -616,7 +616,15 @@ def _clip_pack() -> dict:
     global _PACK
     if _PACK is None:
         path = os.environ.get(CLIP_PACK_ENV, "")
-        if path:
+        if path and Path(path).is_dir():
+            # Folder form (written next to the .npz): plain .npy files, memory-mapped, so a clip's rows are
+            # read from disk when it is used. The .npz re-reads a whole 98 MB array per new clip (67 ms on
+            # the laptop: late first frames of a piece; log.md 2026-11-14, V7).
+            d = Path(path)
+            names, off = np.load(d / "names.npy"), np.load(d / "offsets.npy")
+            z = {k: np.load(d / f"{k}.npy", mmap_mode="r") for k in ("root_pos", "root_rot", "dof_pos")}
+            _PACK = {"z": z, "index": {str(n): (int(off[i]), int(off[i + 1])) for i, n in enumerate(names)}}
+        elif path:
             z = np.load(path)
             off = np.concatenate([[0], np.cumsum(z["lengths"])]).astype(int)
             _PACK = {"z": z, "index": {str(n): (off[i], off[i + 1]) for i, n in enumerate(z["names"])}}
@@ -669,8 +677,15 @@ def clip_pack(cfg: ClipPackCfg) -> Path:
     cfg.out.parent.mkdir(parents=True, exist_ok=True)
     np.savez(cfg.out, names=np.array(names), lengths=np.array(lengths), fps=PKL_FPS,
              **{k: np.concatenate(v) for k, v in parts.items()})
+    # The same arrays as a folder of .npy files (what the robot uses: memory-mapped, see _clip_pack).
+    folder = cfg.out.with_suffix("")
+    folder.mkdir(exist_ok=True)
+    np.save(folder / "names.npy", np.array(names))
+    np.save(folder / "offsets.npy", np.concatenate([[0], np.cumsum(lengths)]).astype(np.int64))
+    for k, v in parts.items():
+        np.save(folder / f"{k}.npy", np.concatenate(v))
     print(f"[clip-pack] {len(paths)} clips, {sum(lengths) / PKL_FPS / 3600:.2f} h -> {cfg.out} "
-          f"({cfg.out.stat().st_size / 1e6:.0f} MB)")
+          f"({cfg.out.stat().st_size / 1e6:.0f} MB) and {folder}/ (memory-mapped form)")
     return cfg.out
 
 

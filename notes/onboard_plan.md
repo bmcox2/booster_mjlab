@@ -8,6 +8,11 @@ No laptop-to-robot frame streaming, no laptop speaker. Hiccups get fixed on the 
 story: the laptop design already assumes one machine (speech loop and `gesture live` share `time.monotonic()`), and
 the robot is that machine.
 
+**Status 2026-11-17: steps 0-2 done, laptop side ready. The robot part (steps 3-5 below) is now
+`robot_session_plan.md`: follow that at the robot.** Changes since this plan was written: the reference file lives in
+`deploy/shared_reference.py`; the voice is Cartesia; the clip pack is memory-mapped; the speech loop reaches the mic
+and speaker through ALSA plug devices (`tools/robot_audio.sh`).
+
 **Done when:** a 5-minute conversation on the floor with the robot's own mics and speaker, gestures in sync, no fall,
 no manual restarts.
 

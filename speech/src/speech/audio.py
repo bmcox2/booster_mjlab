@@ -25,17 +25,41 @@ import soundfile as sf
 from speech.config import RUNS_DIR, load_config
 
 
-def find_device(name: str, kind: str) -> int:
+CHECK_RATE = {"input": 16000, "output": 24000}  # what the loop opens: 16 kHz mic, 24 kHz voices (mono)
+
+
+def _opens(index: int, kind: str) -> bool:
+    """Can this device be opened the way the loop opens it? A bare USB sound card ("hw") often only does
+    44.1 / 48 kHz; the system's mixers and ALSA "plug" devices convert."""
+    check = sd.check_input_settings if kind == "input" else sd.check_output_settings
+    try:
+        check(device=index, samplerate=CHECK_RATE[kind], channels=1, dtype="float32")
+        return True
+    except Exception:
+        return False
+
+
+def find_device(name: str | list[str], kind: str) -> int:
     """Return the device number whose name contains `name`.
 
     Device numbers change when you plug things in, so we always look devices up by name.
     kind is "input" (microphone) or "output" (speaker/headphones).
+    A list of names (config.robot.toml) = try them in order and take the first device that exists and
+    opens at the loop's sample rate.
     """
     channels_key = "max_input_channels" if kind == "input" else "max_output_channels"
-    for index, device in enumerate(sd.query_devices()):
-        if name.lower() in device["name"].lower() and device[channels_key] > 0:
-            return index
-    sys.exit(f"No {kind} device named '{name}'. Run with --devices to see the list.")
+    names = [name] if isinstance(name, str) else list(name)
+    devices = list(enumerate(sd.query_devices()))
+    for want in names:
+        for index, device in devices:
+            if want.lower() in device["name"].lower() and device[channels_key] > 0:
+                if len(names) > 1 and not _opens(index, kind):
+                    print(f"({kind} device '{device['name']}' can't open at {CHECK_RATE[kind]} Hz mono: trying the next)")
+                    continue
+                if len(names) > 1:
+                    print(f"{kind} device: {device['name']}")
+                return index
+    sys.exit(f"No usable {kind} device named {' / '.join(repr(n) for n in names)}. Run with --devices to see the list.")
 
 
 def record_until_enter(sample_rate: int, device: int,
@@ -100,6 +124,13 @@ def main() -> None:
 
     if args.devices:
         print(sd.query_devices())
+        cfg = load_config()["audio"]
+        print("\nOpens the way the loop needs (mic 16 kHz mono, speaker 24 kHz mono):")
+        for i, d in enumerate(sd.query_devices()):
+            ok = [k for k, key in (("input", "max_input_channels"), ("output", "max_output_channels"))
+                  if d[key] > 0 and _opens(i, k)]
+            print(f"  {i:2d} {d['name'][:50]:50s} {', '.join(ok) or '-'}")
+        print(f"config: input_device = {cfg['input_device']!r}, output_device = {cfg['output_device']!r}")
         return
 
     cfg = load_config()["audio"]

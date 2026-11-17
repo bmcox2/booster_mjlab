@@ -1106,12 +1106,72 @@ Laptop restarted at 07:02 (clean power-off, new kernel 7.0.0-43); sweeps are now
 - **V9 named gestures feed v0** whatever gate 1 says.
 - **Thursday first**: nothing here touches the robot; round 2 waits until after 2026-11-19.
 
+## 2026-11-17: robot session made ready: probe, memory-mapped clips, audio devices, replay mode, session plan
+
+Goal: everything that can be done without the robot, so the next robot time is the deployment. Plan for that
+session: **`notes/robot_session_plan.md`** (8 stages, each adds one new thing; replaces the planned
+`robot_session_2026-11-19.md`).
+
+### Built
+- `tools/robot_probe.sh` (from the laptop; `--sound`, `--local`): clock vs laptop, memory, disk, load, tools
+  (`tmux`, `libportaudio2`, ROS setup, tracker Python), what is installed, https round trips to Anthropic / Groq /
+  Cartesia, sound cards, who holds them, a 4 s mic recording with its level, beeps + mic level, the devices the
+  speech loop would take. Problems as `!!` lines; output and WAVs in `logs/robot_probe/<time>/`
+- Clip pack memory-mapped on the robot: `gesture clip-pack` also writes `clips_v0/` (.npy files);
+  `$GESTURE_CLIP_PACK` may be that folder (`generate._clip_pack`); `robot_install.sh` copies the folder (by
+  checksum), `robot_conversation.sh` uses it. `Units(library)` unchanged (units file stays for after the session)
+- Audio devices: `find_device` takes a list and picks the first that opens at the loop's rates (mic 16 kHz, voice
+  24 kHz, mono); `speech.audio --devices` prints which devices open. `tools/robot_audio.sh` finds the USB mic /
+  speaker cards and defines ALSA plug devices `k1_mic` / `k1_speaker` in `~/gesture_conv/asound.k1.conf`, used
+  through `$ALSA_CONFIG_PATH` by our processes only (Booster's `/etc/asound.conf` untouched).
+  `config.robot.toml`: `input_device = ["k1_mic", "XFM", "pulse", "default"]`, `output_device = ["k1_speaker",
+  "pulse", "default"]`
+- `robot_conversation.sh`: speaker to `VOLUME` (60%), sources the ROS setup for the tracker, `--no-tracker`
+  (speech only), `--replay <name>` (recorded replies with voice + gestures, no mic; `replay/ctx_commands`,
+  `ctx_script` copied by the installer), `TRACKER_ARGS` (`--dry-run`, `--exit-mode damping`), waits 120 s for the
+  planner. `gesture live`: `--replay-delay-s`, `--replay-player`
+- `booster_deploy` commit `67a812b` (local, not pushed): `k1_gesture_live` + `shared_reference.py` committed,
+  guide section 4
+
+### Found and fixed
+- **A bare sound card refuses the loop's sample rates** (laptop `hw:0,0`: "Invalid sample rate" at 24 kHz and
+  16 kHz; PortAudio doesn't convert). The robot config named the C-Media card directly: the speech loop would
+  likely have failed at start. Hence the plug devices + fallback list
+- **`httpx` missing in the robot's slim speech environment** (Cartesia and ElevenLabs import it; on the laptop it
+  comes with the local models; the SDKs use `httpx2`). Now a direct dependency. Found by running
+  `speech.testset run` from the installed copy with `SPEECH_PROFILE=robot`
+- **One unreadable frame cost a 2 s fade-in.** The planner rewrites ~20 s of frames every 20 ms; a read that lands
+  in a write (longer when the planning thread takes the interpreter mid-write) gave "torn" → hold → fade-in from
+  scratch: 4 times in a 7-minute rehearsal. Reader now waits up to ~4 ms for the write; `LiveReference` treats a
+  gap ≤ 0.1 s while tracking as a blip (holds that step, then tracking). 2 new tests
+- `robot_conversation.sh` never sourced the ROS setup (on 2026-11-12 it was typed by hand)
+
+### Rehearsals (installed copy via `robot_install.sh --to-dir`, `fake_robot.py` running `k1_gesture_live`)
+| Run | Result |
+|---|---|
+| 21-turn session `2026-11-14_14-39-28`, before the reader fix | no fall, 404 s; 4 torn frames → 4 fade-ins; tilt max 18.3° |
+| same, after | no fall; 2 torn → 2 one-step blips; tilt max 8.8°; loop 20.0 ms median (p99 24.1); arms 3.4° mean error; frames not planned in time 0; planner ready in 6.7 s, 1.08 GB peak |
+| `--replay ctx_commands` with 25 s delay | no fall, 7 tags kept, tilt 8° |
+| `--dry-run` | 0 commands sent, `check_dry_run.py`: no problems |
+| slim speech install, 2 test-set turns | first audio 1.22 / 1.46 s, 0% words wrong |
+
+- The 18.3° tilt was the robot following the reference: idle unit 19410 (`miranda_1_10_10_t160-180`) bows 22.6°
+  forward with the trunk staying over the feet (0.4 cm). Timeline tilt p99 10.6°. Not changed; watch bows on the
+  gantry (plan stage 6)
+
+### Open
+- Not testable here: real mic / speaker through Python, three programs on the Orin, a live mic against
+  `gesture live --robot`, echo (list at the end of the plan)
+- `tmux` is not on the laptop, so `robot_conversation.sh` itself only passed `bash -n`; its planner, speech and
+  tracker commands were each run by hand from the installed copy
+- [you] Cartesia credit; optional `speech/.env.robot` with spend-limited keys (`--keys` copies `.env` otherwise)
+
 ## Next
-Current step: **full conversation onboard the K1 by Thursday 2026-11-19: `notes/onboard_plan.md`** (its work list is this week's to-do; decided 2026-11-13: speech loop, gesture generator and tracker all on the robot, its own mics + speaker). First: `gesture live --robot` (frames to shared memory) + `booster_deploy` task `k1_gesture_live`, rehearsed with `fake_robot.py`; `tools/robot_probe.sh` (to write) for the first robot access. Context gestures: built in sim 2026-11-13 (`context_gesture_plan.md`); waiting on your review (grading sheet, named-gesture picks, comparison videos, live test: that day's Open). Tracker on the real K1: 4 floor runs 2026-11-12, no falls.
+Current step: **first live conversation on the K1: follow `notes/robot_session_plan.md`** at the next robot time (target Thursday 2026-11-19). Everything laptop-side is built and rehearsed on the simulated robot (2026-11-17). Context gestures run on the provisional picks; your review (grading sheet, named-gesture picks, comparison videos) is optional before the session.
 
 **1. Robot**
-- **Decide before Thursday: memory-mapped clip pack on the robot.** Today's `.npz` pack re-reads 98 MB the first time each clip is used: laptop startup 16-22 s and first frames of a piece 93 ms median / 191 max, vs 2.2 s and 40 / 75 ms memory-mapped (2026-11-14, V7 table; worse on the Orin). Fix = `gesture live --robot` calls `units_file.use_clip_pack(<clips folder>)` and `robot_install.sh` copies `clips_v0/` (or a one-line change in `generate._clip_pack` to read the arrays once: +98 MB RAM). Rehearse with `fake_robot.py` after
-- **Next robot access (before anything else):** `cd ~/projects/booster_deploy && ROBOT=booster@10.193.195.162 scripts/sync_to_robot.sh` (run logs + Walking exit, commit `2ed4b62`); `amixer -c 0 set PCM 60%` before any sound; check `cat /proc/asound/cards` shows card 1 (iFlytek mic) after moving the robot
+- **Next robot access = the session plan**, stages 1-8: probe, install, speech only, canned clip, dry run, gantry replay, gantry conversation, floor 5 + 10 min. Before leaving: Cartesia credit
+- After the session: fix what it found; `/log-session`; then barge-in, listening nods
 - Follow-ups from 2026-11-12: Step 6 arm sign check (gantry, `--dry-run`); film `ayana_0_9_9_t52-69` (the energetic clip) with a run log → `scripts/check_run.py` (ankle chatter, tracking, real vs reference size); mic at 1 m, motors on, own-speaker echo; `--audio` → card 0 by name (`plughw:CARD=Device,DEV=0`); SDK arms + head while Booster holds the legs; compute module (`free -h`)
 - Ask the lead (details in `deploy_audit.md`): mic cable (dropped out under motion); how the firmware applies ankle `kp`/`kd`, firmware version, real joint limits, Ctrl-C exit mode; milestone 1 change + the speech/LLM extension (then update `proposal.md`); battery, Booster's Doubao assistant
 - **IllinoisNet certificate renewal (JoinNow) before 2026-12-18** for the robot (`~/SecureW2_JoinNow.run`, run over `ssh -X` as `booster`, not root); credentials in `secrets/k1_access.md`

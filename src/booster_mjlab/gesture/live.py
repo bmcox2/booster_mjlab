@@ -93,6 +93,10 @@ class LiveCfg:
     replay_audio: bool = False
     """Replay: play each reply's audio (paplay), to judge the sync by eye and ear."""
     replay_turns: int | None = None
+    replay_delay_s: float = 0.0
+    """Replay: idle this long before the first turn (on the robot: time to press X and A on the tracker)."""
+    replay_player: str = "paplay"
+    """Replay: the command that plays a reply's .wav (on the robot: ``aplay -q -D plughw:CARD=<speaker>,DEV=0``)."""
     out_dir: Path = Path("logs/gesture/live")
     seed: int = 0
     robot: bool = False
@@ -434,9 +438,9 @@ def live(cfg: LiveCfg) -> dict:
 
     def replayer() -> None:
         events = replay_events(cfg.replay_session, cfg.replay_gap_s, cfg.replay_turns)
-        start = time.monotonic()
+        start = time.monotonic() + cfg.replay_delay_s
         print(f"[live] replaying {cfg.replay_session} ({sum(e['path'] == '/end' for e in events)} replies, "
-              f"{events[-1]['at']:.0f} s)")
+              f"{events[-1]['at']:.0f} s)" + (f", first turn in {cfg.replay_delay_s:.0f} s" if cfg.replay_delay_s else ""))
         played = set()
         for e in events:
             time.sleep(max(0.0, start + e["at"] - time.monotonic()))
@@ -449,7 +453,7 @@ def live(cfg: LiveCfg) -> dict:
                     played.add(body["turn"])
                     wav = next(x["wav"] for x in events if x["path"] == "/end" and x["body"]["turn"] == body["turn"])
                     delay = max(0.0, start + e["play_at"] - time.monotonic())
-                    threading.Timer(delay, lambda w=wav: subprocess.Popen(["paplay", w])).start()
+                    threading.Timer(delay, lambda w=wav: subprocess.Popen([*cfg.replay_player.split(), w])).start()
             else:
                 body["played"] = [start + p for p in e["played_at"]]
             _post(url + e["path"], body)

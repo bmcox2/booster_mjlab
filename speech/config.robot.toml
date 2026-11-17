@@ -4,12 +4,23 @@
 
 [audio]
 # iFlytek XFM-DP-V0.0.18 USB mic board (ALSA card 1, mono 16 kHz) and the C-Media USB speaker adapter
-# (ALSA card 0). Matched by part of the name; if the mic drops off USB (seen 2026-11-12), reboot.
-input_device = "XFM"
-output_device = "C-Media"    # TO CHECK on the robot: the name PortAudio shows for card 0
+# (ALSA card 0). A list = tried in order; the first that exists and opens at the loop's rates wins.
+# "k1_mic" / "k1_speaker" are ALSA "plug" devices (convert sample rate and channels for the bare USB cards)
+# that tools/robot_conversation.sh defines for the speech loop only (asound.k1.conf; nothing system-wide
+# changes). The others are fallbacks: the bare card by name, then the robot's PulseAudio.
+# If the mic drops off USB (seen 2026-11-12), reboot.
+input_device = ["k1_mic", "XFM", "pulse", "default"]
+output_device = ["k1_speaker", "pulse", "default"]
 
 [stt]
 fallback = ""                # no local Whisper on the robot (no torch); Groq only
 
 [tts]
 fallback = "orpheus"         # no Kokoro on the robot: a second cloud voice instead (main: Cartesia, config.toml)
+
+# Knobs for the robot session (notes/robot_session_plan.md); restart the speech window after a change.
+[vad]
+echo_tail_ms = 300           # after the robot speaks, ignore the mic this long; raise (500-800) if it answers itself
+
+# [llm]
+# provider = "groq"          # uncomment if replies are slow on the robot's network (faster, less smart)

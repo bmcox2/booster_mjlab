@@ -1556,6 +1556,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
+    { name = "httpx" },
     { name = "huggingface-hub" },
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -1578,6 +1579,7 @@ local = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=2.8.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
     { name = "huggingface-hub" },
     { name = "numpy" },
     { name = "onnxruntime", specifier = ">=1.31.1" },

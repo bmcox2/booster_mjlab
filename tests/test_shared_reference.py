@@ -113,6 +113,53 @@ def test_live_reference_fade_hold_ease_heading(tmp_path):
     assert [e[1] for e in live.events] == ["attached", "fade_in", "tracking", "hold", "ease", "standing", "fade_in"]
 
 
+def test_one_unreadable_frame_is_a_blip_not_a_fade(tmp_path):
+    """A frame the reader can't get (caught mid-write, or not written yet) for one control step: hold that
+    step, then straight back to tracking with the stream's own frame (no 2 s fade-in)."""
+    t0 = time.monotonic()
+    w = ReferenceWriter(NAMES, DT, t0, path=tmp_path / "ref", capacity=1024)
+    w.write(0, *frames(0, 300))
+    live = LiveReference(tmp_path / "ref", NAMES, np.zeros(22), fade_in_s=1.0, stale_s=10.0)
+    pos, q = np.zeros(22), np.array([1.0, 0, 0, 0])
+    live.step(t0, pos, q)
+    assert live.step(t0 + 2.0, pos, q)[3] == "tracking"
+    before = live.step(t0 + 3.0, pos, q)[0]
+    w.stamp[151] = -1  # frame 151 unreadable
+    jp, jv, _, state = live.step(t0 + 3.02, pos, q)
+    assert state == "hold" and np.allclose(jp, before) and not jv.any()
+    jp, jv, _, state = live.step(t0 + 3.04, pos, q)
+    assert state == "tracking" and np.allclose(jp, frames(152, 1)[0][0]) and jv.any()
+    # A longer gap (0.2 s) still fades back in.
+    w.stamp[160:170] = -1
+    assert live.step(t0 + 3.2, pos, q)[3] == "hold"
+    assert live.step(t0 + 3.4, pos, q)[3] == "fade_in"
+
+
+def test_reader_waits_for_a_write_in_progress(tmp_path):
+    """The sequence number is odd while the writer works: the reader waits (a few ms at most) instead of
+    giving up, and only reports "torn" if the write never finishes."""
+    import threading
+
+    from booster_mjlab.deploy.shared_reference import _SEQ
+
+    t0 = time.monotonic()
+    w = ReferenceWriter(NAMES, DT, t0, path=tmp_path / "ref", capacity=256)
+    w.write(0, *frames(0, 100))
+    r = ReferenceReader(tmp_path / "ref", NAMES, stale_s=10.0)
+    w.header[_SEQ] += 1  # a write begins...
+
+    def finish():
+        time.sleep(0.002)
+        w.header[_SEQ] += 1  # ...and ends 2 ms later
+
+    th = threading.Thread(target=finish)
+    th.start()
+    assert r.read(t0 + 0.5).status == "ok"
+    th.join()
+    w.header[_SEQ] += 1  # a write that never ends (the writer died mid-write)
+    assert r.read(t0 + 0.5).status == "torn"
+
+
 def test_writer_restart_and_late_start(tmp_path):
     """The robot's loop may start first, and the planner may restart: no crash, re-attach, re-align."""
     path = tmp_path / "ref"
