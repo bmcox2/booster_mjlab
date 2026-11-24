@@ -173,7 +173,7 @@ def rating_metrics(cfg: RatingMetricsCfg) -> Path:
 
         corr = lambda a, b: float(np.corrcoef(a, b)[0, 1]) if a.std() > 0 and b.std() > 0 else float("nan")  # noqa: E731
         print(f"\nCorrelation with the mean ratings ({len(pairs)} clip x version pairs; 'within' = each clip's mean "
-              f"removed; |r| > ~0.29 is beyond chance at this size)")
+              f"removed; |r| > ~{1.96 / np.sqrt(max(len(pairs) - 1, 1)):.2f} is beyond chance at this size)")
         print(f"{'':17} {'natural':>8} {'within':>8} {'fit':>8} {'within':>8}")
         out["correlation"] = {}
         for m in METRICS:
