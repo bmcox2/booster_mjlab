@@ -1198,6 +1198,25 @@ Everything in `motion_tokens_plan.md` E1–E2 item 4 that needs no review, plus 
 - **Sophie's `_1_` takes are also in the tracker's training set** (`train-ab:v0`): the tracker is asked to follow that trunk noise. Added to the data follow-ups.
 - Motion words (`_clusters_k512`) were built with the old gate; units the new rule drops are still in them (retrieval skips them by the gate file). Rebuild after the k512 review.
 
+## 2026-11-24: industry scan (humanoid companies) → listening plan; barge-in plan gets the early duck + body duck
+
+Research and planning only; no code, runs or robot time. (Barge-in B1 code from the same day is in commit `6d300b1`; B2 is in progress separately.)
+
+### Setup
+- Web scan of ~15 humanoid / social-robot companies for design patterns (code is rarely public): Pollen (Reachy Mini), Engineered Arts (Ameca), Disney (BDX, Olaf), Furhat / KTH, Fourier GR-3, AgiBot X2, 1X NEO, Tesla Optimus, Figure (Helix, Helix 02), NVIDIA (SONIC), Google DeepMind (Gemini Robotics-ER), Boston Dynamics + TRI, Booster, Unitree; plus full-duplex speech models and dyadic listener datasets. Written up in `notes/industry.md` with sources.
+
+### Results
+- **Most useful open code: Pollen's Reachy Mini conversation app** (Apache 2.0). LLM tools (`play_emotion`, `move_head`, `head_tracking`, `idle_do_nothing`, `remember` / `forget`...): a template for roadmap step 7. Its barge-in ducks to 25 % on the first VAD candidate, stops only on confirmation, restores after 64 ms; its body goes still while it decides.
+- **`barge_in_plan.md` already ducked then stopped**; added from Reachy: duck earlier (B3 tries `min_speech_ms` 100 / 200 / 300, ≤ 1 false duck per reply), `unduck_ms`, and a **body duck** (`body_duck_gain` 0.4: arm gain + head hold through `Modulation`, new `/duck` endpoint, replayed in the sim).
+- **BEAT2 conversation takes = real listening data** (partner was remote, only the actor recorded). Counted over the 154 `additional` takes: 26 h, **3.3 h of silences ≥ 1 s**, **speech onsets after ≥ 1 / 2 / 4 s of silence: 4,071 / 1,468 / 739**; most after ≥ 2 s: Miranda 223 (our idle persona), Ayana 172 (held out), Scott 172, Lawrence 171, Carla 171. No partner audio, so they show *how* people listen and start talking, not *what* they react to.
+- **Corrections to the first scan:** a "thinking" look before every reply (Ameca's look-away) rejected: the same look each turn reads as robotic. Learned turn-taking (Furhat's VAP vs a silence rule) is mostly in place already: Smart Turn since 2026-11-08 (endpoint 0.32 s median); what VAP adds is predicting the turn end before the silence and backchannel (nod) timing.
+- New **`notes/listening_plan.md`** (roadmap step 7b; replaces `gesture_plan.md` step 8's listening item): L0 measure listening vs talking and the −2 … +1 s window around onsets → L1 listening idle from real listening segments → L2 the first second of a real onset in the thinking gap (varied by construction, chosen by fit) → L3 nods (rule, then VAP) → L4 head turned to the speaker via the SDK's DOA → L5 listener motion from the other person's speech with dyadic data (Seamless Interaction, 4,000+ h; next semester). Each piece kept only if preferred in a blind A/B.
+
+### Takeaways
+- Companies that sell conversational robots invest most in **always-on idle, listening and the switches between turns**, not in speaker gestures. That's our biggest gap, and BEAT2 already has the data for its first steps.
+- Industry splits slow language models from fast motion control (Figure: 7–9 Hz / 200 Hz / 1 kHz), as our LLM → 50 Hz reference → tracker does; our explicit joint-reference contract is the inspectable version of their latent interfaces.
+- Listener behavior on humanoids is less studied than speaker gestures: a possible paper angle (check the literature first, from SynerGest, arXiv 2610.24031).
+
 ## Next
 Current step: **first live conversation on the K1: follow `notes/robot_session_plan.md`** at the next robot time (target Thursday 2026-11-19). Everything laptop-side is built and rehearsed on the simulated robot (2026-11-17). Context gestures run on the provisional picks; your review (grading sheet, named-gesture picks, comparison videos) is optional before the session.
 
@@ -1220,7 +1239,9 @@ Current step: **first live conversation on the K1: follow `notes/robot_session_p
   - If round 2 prefers `v0_lp`: low-pass the robot's clip pack (`tools/clip_pack_lowpass.py`) and set `w_transition=2` + continuations in the live `GenCfg`; rebuild `_clusters_k512` with the new gate after the grid review
   - V7: foot-lock models without meshes (~20 MB instead of ~400) after checking grounding needs no mesh; the bench on the K1
   - After Thursday: fold `uv run vocab` into `uv run gesture`; `live` loads the units file + mmap clip pack
-- Gesture: barge-in cancel, listening nods, `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)
+- **Listening (`listening_plan.md`), after barge-in B3:** [me] L0 on the BEAT2 conversation takes (listening vs talking stats, onset window, 20 onset videos for you) → L1 → L2. [robot] L4 probe at the next session: DOA vs where you stand at 5 positions, motors on. [me] check Seamless Interaction's body format + license before L5
+- From `industry.md`: log K1 motor temperatures in the 10-minute runs (Disney's Olaf overheated); ask the lead whether head pitch / yaw could bypass the tracker; look for B-Human's RoboCup 2026 K1 code / team report; later: Gemini Robotics-ER for grounded `point_at` (step 7), SONIC's planner-over-tracker for mobility
+- Gesture: barge-in B2–B4 (`barge_in_plan.md`), `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)
 - History experiment, club GPU (`git pull` first; same settings as `y1r48dhc` except the task, so the comparison is fair):
   ```
   source ~/bmcox2/.wandb_env; E=bmcox2-university-of-illinois-urbana-champaign

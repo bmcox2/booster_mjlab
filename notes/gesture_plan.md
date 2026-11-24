@@ -385,7 +385,7 @@ response time not worse than 1.47 s median (first live test).
     context gestures / sparse / dense); pick the rate where "natural" peaks.
   - Gesture sources: AMASS waves and points (kept for this), BEAT2 clips found via TextGrid word
     alignments, phone video -> GVHMR -> GMR for missing ones (e.g. self-pointing).
-- **Listening reactions** (requested 2026-11-11 after the streaming-session video). Three levels, easiest first:
+- **Listening reactions** (requested 2026-11-11 after the streaming-session video). **Moved to `listening_plan.md` (2026-11-24)**; kept here for history. Three levels, easiest first:
   1. **Backchannel nods while the user talks** (easy, 1–2 sessions): small head-pitch nods (K1 has head
      pitch) layered onto the idle motion, triggered at the user's phrase ends (short pauses found by the
      speech loop's VAD), rate-limited (e.g. at most one per ~5 s, not every pause). People nod at pauses
