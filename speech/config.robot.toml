@@ -24,3 +24,7 @@ echo_tail_ms = 300           # after the robot speaks, ignore the mic this long;
 
 # [llm]
 # provider = "groq"          # uncomment if replies are slow on the robot's network (faster, less smart)
+
+[bargein]
+shadow = false               # mic off while the robot talks (the tested half-duplex loop) until barge-in B4's echo
+                             # probe (notes/barge_in_plan.md); Enter still interrupts

@@ -1,7 +1,8 @@
 # Barge-in: talking over the robot stops it
 
 Step 5 of `speech_plan.md`, written 2026-11-24. **Status: B1 done 2026-11-24** (tests pass; sim replay of an
-interrupted reply clean: idle 0.23 s after the cut, no falls; live headset test passed). B2 in progress. Replaces that step's short task list with a build plan for the
+interrupted reply clean: idle 0.23 s after the cut, no falls; live headset test passed). **B2 built 2026-11-24** (`speech/duplex.py`, `bargein.py`, `bench/bargein_bench.py`;
+21 speech tests; bench on synthetic recordings clean); left: your 28 recordings on the laptop speakers (B2 check). Replaces that step's short task list with a build plan for the
 code as it is now (streamed replies, live gestures, `SPEECH_PROFILE=robot`).
 
 Who: **[me]** = Claude builds it, **[you]** = needs you (listening, judging, talking), **[robot]** = needs robot time.
@@ -130,15 +131,22 @@ without a jerk; no thread or audio left over after 5 cancels (`timing.json`, no 
 Goal: the mic stays on while the robot talks, and we record what it hears then, so B3 can be tuned on real data.
 
 [me]
-1. `vad.Listener`: replace `pause()/resume()` with `set_robot_state("idle" | "thinking" | "speaking")`. Frames are
-   always processed. `echo_tail_ms` only applies when `[bargein] enabled = false` (keeps the old behaviour as the
-   fallback).
+1. **Built as** `speech/src/speech/duplex.py` (`DuplexConversation`): the main thread reads every mic frame, each
+   turn runs on a worker thread, the robot state comes from the turn thread + Player. `vad.Listener` is unchanged
+   (its frames / VAD / Endpointer are used directly); the old half-duplex loop runs when `shadow` and `enabled` are
+   both false (`config.robot.toml` sets that until B4). While the robot speaks, only frames the detector calls "the
+   person" reach the Endpointer, so its own voice never becomes a turn; after its voice stops the Endpointer is reset
+   and `echo_tail_ms` ignored, unless a real stop happened. In shadow mode, what you say over it is saved
+   (`heard_NN.wav`) and ignored.
 2. **Recording:** during each reply write `speech/runs/<session>/turn_NN/duplex.wav`: 2 channels at 16 kHz, mic and
    what the Player sent (resampled 24 → 16 kHz), aligned on `time.monotonic()` (both callbacks already stamp it).
    This pair is the test data for every later setting.
-3. `speech/src/speech/bargein.py`: `BargeInDetector.feed(frame, prob, t, playback_rms) -> None | "duck" | "stop" |
-   "unduck"`, the learned echo ratio, and `bargein.json` per turn (every decision, mic dB, predicted echo dB, VAD
-   probabilities). In **shadow** mode it only logs.
+3. `speech/src/speech/bargein.py`: `BargeInDetector.feed(t, mic_rms, prob, playback_rms) -> (person, None | "duck" |
+   "stop" | "unduck")`, the learned echo ratio, and `bargein.json` per turn (every decision, mic dB, predicted echo dB,
+   VAD probabilities). In **shadow** mode it only logs. **Bench finding (synthetic, 2026-11-24):** the echo ratio must
+   be learned as the 90th percentile of mic − loudest-nearby-playback, not the median (median: −35 dB for a true
+   −20 dB echo, 6 false ducks per reply; 90th: −20.5, none), and only from frames that fit the current echo
+   prediction (else a long interruption teaches it to expect a loud echo: −0.7 dB after one).
 4. **Early turn end merge:** in state `thinking` (turn ended, no audio yet), speech ≥ `min_speech_ms` at the normal
    threshold cancels the reply. The next utterance's audio is the previous utterance + the new one, transcribed once.
 5. `speech/bench/bargein_bench.py`: replays every `duplex.wav` through the detector with any settings and counts

@@ -30,6 +30,7 @@ def player() -> Player:
     """A Player without a sound card: the test calls its audio callback by hand."""
     p = Player.__new__(Player)
     p.sample_rate, p.chunks, p.done, p.latency = RATE, collections.deque(), threading.Event(), 0.0
+    p.levels, p.recording = collections.deque(maxlen=500), None
     p.begin()
     return p
 

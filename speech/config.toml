@@ -23,8 +23,20 @@ max_utterance_s = 30         # force a turn end after this long
 echo_tail_ms = 300           # after the robot speaks, ignore the mic this long (speaker ring-out)
 
 [bargein]
-# Talking over the robot stops it (notes/barge_in_plan.md). B1: by hand only; the detector comes in B2/B3.
+# Talking over the robot stops it (notes/barge_in_plan.md; detector: speech/src/speech/bargein.py).
+# shadow or enabled = the mic stays on while the robot talks (speech/src/speech/duplex.py); both false = the old
+# half-duplex loop (mic off while it talks).
+enabled = false              # true = the detector acts: ducks the volume, stops the reply
+shadow = true                # detect and log only (bargein.json + duplex.wav per turn); what you say over it is ignored
 key = true                   # hands-free mode: Enter while the robot thinks or talks interrupts it
+merge_before_audio = true    # you keep talking before its voice starts: drop that reply, your two utterances = one turn
+threshold = 0.7              # Silero probability that counts as speech while the robot talks (normal: [vad] threshold)
+min_speech_ms = 300          # this much of your speech -> duck (B3 tries 100 / 200 / 300: a false duck is cheap)
+confirm_ms = 700             # still speaking this long after you started -> stop (backchannels are shorter)
+unduck_ms = 100              # a gap this long ends your run of speech: volume back if it wasn't confirmed
+duck_gain = 0.3              # volume while deciding
+echo_margin_db = 6           # the mic must be this much louder than the robot's own voice should make it
+echo_ratio_db = 0            # first guess of (robot voice at the mic) - (speaker signal), dB; learned while it talks
 
 [stt]
 provider = "groq"            # "groq" (cloud, ~0.3 s) or "local" (this laptop, ~1.6 s on CPU)

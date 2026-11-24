@@ -67,11 +67,13 @@ class Pipeline:
 
     def run_turn(self, audio: np.ndarray, turn: Path, timer: TurnTimer,
                  output_device: int | None, mode: str, history: list[dict] | None = None,
-                 reference: str | None = None) -> dict:
+                 reference: str | None = None, cancel: CancelToken | None = None) -> dict:
         """input audio -> transcript -> reply -> speech (-> played if output_device is set).
 
         timer must already be started at the moment speech ended. reference = the correct text
         (test set only), to score the transcript. Returns the timing record.
+        cancel: this turn's token (barge-in; made here if not given). Set before the reply starts (the person
+        kept talking: merge) = no reply at all.
         """
         sample_rate = self.cfg["audio"]["sample_rate"]
         turn.mkdir(parents=True, exist_ok=True)
@@ -92,6 +94,11 @@ class Pipeline:
             print(f"(heard nothing: {describe(audio, sample_rate)})")
             return timer.save(turn, {**meta, "skipped": "empty transcript"})
 
+        if cancel is not None and cancel.is_set():  # cut while transcribing: don't ask the LLM at all
+            print(f"(cancelled before the reply: {cancel.reason})")
+            return timer.save(turn, {**meta, "interrupted": {"reason": cancel.reason, "interrupted_at_s": None,
+                                                             "heard_text": ""}})
+
         if history is None:
             history = session_history(turn)
         # Heard unclearly (Whisper unsure): tell the LLM, which then asks the person to repeat instead of
@@ -106,7 +113,7 @@ class Pipeline:
         if self.streaming:
             player = self.player(output_device) if output_device is not None else None
             self.gesture.start_turn(turn)
-            self.cancel = CancelToken()
+            self.cancel = cancel or CancelToken()
             try:
                 reply, speech, tts_info = stream_reply(self.llm, self.tts, messages, timer,
                                                        self.cfg["stream"], player, KOKORO_SAMPLE_RATE,
@@ -221,13 +228,20 @@ def main() -> None:
 
 def hands_free(pipeline: "Pipeline", cfg: dict, in_dev: int, out_dev: int, session: Path) -> None:
     """Listen -> answer -> listen... The mic is ignored while the robot talks (half-duplex),
-    because without echo cancellation the laptop mic would hear the robot and answer itself."""
+    because without echo cancellation the laptop mic would hear the robot and answer itself.
+    With [bargein] shadow or enabled, speech/duplex.py runs instead: the mic stays on."""
     from speech.vad import Listener
 
-    listener = Listener(cfg["vad"], in_dev)
-    key = cfg.get("bargein", {}).get("key", True)
+    bargein = cfg.get("bargein", {})
+    key = bargein.get("key", True)
     if key:
         start_key_trigger(pipeline)
+    if bargein.get("shadow") or bargein.get("enabled"):  # mic always on (notes/barge_in_plan.md B2)
+        from speech.duplex import DuplexConversation
+
+        DuplexConversation(pipeline, cfg, in_dev, out_dev, session).run()
+        return
+    listener = Listener(cfg["vad"], in_dev)
     print("Hands-free: just talk; the robot answers when you're done. "
           + ("Enter while it talks = interrupt it. " if key else "") + "Ctrl+C to quit.\n")
     turn_number = 0

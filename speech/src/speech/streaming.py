@@ -82,6 +82,11 @@ class Player:
         self.sample_rate = sample_rate
         self.chunks: collections.deque = collections.deque()
         self.done = threading.Event()
+        self.latency = 0.0
+        # Barge-in (speech/bargein.py): how loud each block was when it reached the speaker, (time, rms), for the
+        # echo estimate; and, when `recording` is a list, the blocks themselves (duplex.wav). Not reset by begin().
+        self.levels: collections.deque = collections.deque(maxlen=500)  # 10 s of 20 ms blocks
+        self.recording: list | None = None
         self.begin()
         self.stream = sd.OutputStream(samplerate=sample_rate, channels=1, dtype="float32",
                                       blocksize=block, device=device, callback=self._callback)
@@ -124,6 +129,14 @@ class Player:
             self.cancel_at = time.monotonic()
 
     def _callback(self, outdata, frames, time_info, status):
+        self._fill(outdata, frames)
+        out = outdata[:, 0]
+        at = time.monotonic() + self.latency  # when this block reaches the speaker (about)
+        self.levels.append((at, float(np.sqrt(np.mean(out * out)))))
+        if self.recording is not None:
+            self.recording.append((at, out.copy()))
+
+    def _fill(self, outdata, frames):
         out = outdata[:, 0]
         if self.cut_sample is not None:  # cancelled: silent until the next reply's begin()
             out[:] = 0.0
