@@ -162,6 +162,26 @@ early-turn merge works in all 3 pauses; shadow log exists for every turn.
 
 ### B3. Detection on the laptop speakers (1–2 sessions, laptop)
 
+**Findings 2026-11-24 (first laptop-speaker session `speech/runs/2026-11-24_01-40-07`, 11 turns, shadow mode):**
+- Recording works: mic ↔ speaker lag constant within each turn (GCC-PHAT, same value in every 2 s window), 32–71 ms
+  between turns. Shadow detector: 0 false stops, 2 false ducks; caught 2 of 4 interruptions (stop 0.6 s after
+  "wait"), missed 2–12 s of continuous talking in turn 8.
+- **The laptop is a poor stand-in for the robot.** Your voice at the built-in mic is only ~5 dB above the robot's
+  echo and ~9 dB above the background noise (fan: −32 dB); the echo itself is only ~7.5 dB above that noise. A level
+  gate can't separate 5 dB, and no echo canceller can beat the noise floor.
+- PipeWire's WebRTC echo canceller (`~/.config/pipewire/pipewire.conf.d/60-echo-cancel.conf`): with noise
+  suppression and gain control off, 3–5 dB more than a control that bypasses it, i.e. about nothing here. A
+  hand-written frequency-domain NLMS on `duplex.wav` (offline): 40–61 dB on synthetic echoes of white noise, but only
+  5–13 dB on a synthetic echo of real speech within a 5 s reply (too slow on speech) and ≤ 5 dB on the real turns.
+  In-process echo cancelling would need a real library (Speex MDF / WebRTC AEC3), and is only worth it on hardware
+  whose mic noise allows it.
+- Talking over it for 10 s raised the learned echo level by 7 dB (deafer as you talk). Skipping frames near
+  "maybe the person" made it worse (29 false ducks); kept the margin guard.
+
+**So:** the acting path (duck / unduck / stop, live) is tested with the **headset** (no echo), and the echo question
+moves to the K1 (B4: Booster's echo-cancelled `naec` stream, a speaker channel in `raw`, the mic board's own
+processing).
+
 [me]
 1. Tune on the B2 recordings with the bench: `threshold`, `min_speech_ms`, `confirm_ms`, `echo_margin_db`. Pick the
    setting with **0 false stops** first, then the most catches. Then the earliest `min_speech_ms` (duck) that
