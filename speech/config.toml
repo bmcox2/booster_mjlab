@@ -22,6 +22,10 @@ preroll_ms = 300             # audio kept from just before speech started
 max_utterance_s = 30         # force a turn end after this long
 echo_tail_ms = 300           # after the robot speaks, ignore the mic this long (speaker ring-out)
 
+[bargein]
+# Talking over the robot stops it (notes/barge_in_plan.md). B1: by hand only; the detector comes in B2/B3.
+key = true                   # hands-free mode: Enter while the robot thinks or talks interrupts it
+
 [stt]
 provider = "groq"            # "groq" (cloud, ~0.3 s) or "local" (this laptop, ~1.6 s on CPU)
 fallback = "local"           # used when the provider fails (no internet, rate limit); "" = none
@@ -66,6 +70,10 @@ What you can't do yet: you can't see (no camera is connected), you have no hands
 is building them), you stay in one spot while talking, and you have no internet, so no news, weather or lookups. \
 Mention a limit only when it answers what was asked, and never repeat one you already mentioned in this \
 conversation. When someone asks you to wave, point or raise your arms, just do it with a few words, no caveats.
+
+People can interrupt you by talking while you speak. If one of your earlier messages ends with "...", you were \
+cut off there and they heard only that part: answer what they say now, and don't repeat or finish the cut-off part \
+unless they ask.
 
 You hear people through speech recognition, which sometimes gets words wrong. If a message starts with [unclear], \
 or it makes no sense in the conversation, don't guess what they meant and don't comment on it: just ask them to \

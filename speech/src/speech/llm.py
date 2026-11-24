@@ -103,30 +103,46 @@ class StreamingModel:
         """Yield the reply's text as it arrives; set self.usage (and self.stop_reason) at the end."""
         raise NotImplementedError
 
-    def reply(self, messages: list[dict], on_text=None, _start: float | None = None) -> dict:
+    def reply(self, messages: list[dict], on_text=None, _start: float | None = None, cancel=None) -> dict:
         """Send messages, stream the answer back piece by piece, return text + timing.
 
         Streaming = the server sends the answer a few words at a time as it writes it, instead of
         all at once at the end. "First token" is when the first piece arrives; that number matters
         most for a talking robot, because speech can start then (step 4 of the plan).
         on_text(piece) is called for each piece (here: to print it as it arrives).
+        cancel (speech.cancel.CancelToken): when set, stop reading and close the connection (checked as
+        each piece arrives); the result then has "cancelled": True and no retry happens.
         """
         start = _start if _start is not None else time.monotonic()  # a retry keeps the first start
         first_token_seconds = first_sentence_seconds = None
         pieces = []
         self.usage = self.stop_reason = None
         thinking = ThinkFilter()
-        for raw in self._stream(messages):
-            piece = speakable(thinking.feed(raw))
-            if not pieces and not piece.strip():
-                continue  # nothing speakable yet (thinking block, leading newlines)
-            if first_token_seconds is None:
-                first_token_seconds = time.monotonic() - start
-            pieces.append(piece)
-            if first_sentence_seconds is None and SENTENCE_END.search("".join(pieces)):
-                first_sentence_seconds = time.monotonic() - start
-            if on_text:
-                on_text(piece)
+        cancelled = False
+        stream = self._stream(messages)
+        try:
+            for raw in stream:
+                if cancel is not None and cancel.is_set():
+                    cancelled = True
+                    break
+                piece = speakable(thinking.feed(raw))
+                if not pieces and not piece.strip():
+                    continue  # nothing speakable yet (thinking block, leading newlines)
+                if first_token_seconds is None:
+                    first_token_seconds = time.monotonic() - start
+                pieces.append(piece)
+                if first_sentence_seconds is None and SENTENCE_END.search("".join(pieces)):
+                    first_sentence_seconds = time.monotonic() - start
+                if on_text:
+                    on_text(piece)
+        finally:
+            stream.close()  # closes the HTTP stream now (not when garbage-collected) if we stopped early
+        if cancelled:
+            return {"text": "".join(pieces).strip(), "cancelled": True,
+                    "first_token_seconds": round(first_token_seconds or 0.0, 3),
+                    "first_sentence_seconds": round(first_sentence_seconds or 0.0, 3),
+                    "total_seconds": round(time.monotonic() - start, 3),
+                    "usage": None, "provider": self.cfg["provider"], "model": self.cfg["model"]}
         tail = speakable(thinking.flush())
         if tail and (pieces or tail.strip()):
             pieces.append(tail)
@@ -143,7 +159,7 @@ class StreamingModel:
             # Seen 2026-11-11 with qwen3.8-27b: after a statement that needs no answer, it sometimes
             # ends its reply at once (1 token, no text) and the robot just stays silent. Ask once
             # more with a nudge; timings then count from the first attempt.
-            retry = self.reply(messages + [self.NUDGE], on_text, _start=start)
+            retry = self.reply(messages + [self.NUDGE], on_text, _start=start, cancel=cancel)
             return {**retry, "retried_empty": True}
 
         result = {
@@ -177,14 +193,17 @@ class ChatModel(StreamingModel):
         stream = self.client.chat.completions.create(
             model=self.cfg["model"], messages=messages, stream=True,
             stream_options={"include_usage": True}, **extra)
-        for chunk in stream:
-            if chunk.usage:  # the last chunk carries the token counts
-                self.usage = chunk.usage.model_dump()
-            if chunk.choices:
-                if chunk.choices[0].finish_reason:
-                    self.stop_reason = chunk.choices[0].finish_reason
-                if chunk.choices[0].delta.content:
-                    yield chunk.choices[0].delta.content
+        try:
+            for chunk in stream:
+                if chunk.usage:  # the last chunk carries the token counts
+                    self.usage = chunk.usage.model_dump()
+                if chunk.choices:
+                    if chunk.choices[0].finish_reason:
+                        self.stop_reason = chunk.choices[0].finish_reason
+                    if chunk.choices[0].delta.content:
+                        yield chunk.choices[0].delta.content
+        finally:
+            stream.close()  # stopped early (barge-in): drop the connection instead of reading the rest
 
 
 class ClaudeModel(StreamingModel):
@@ -251,7 +270,7 @@ class LLM:
             print(f"[llm] {self.primary.cfg['provider']} warm-up failed ({type(e).__name__}); "
                   "turns will fall back until it works")
 
-    def reply(self, messages: list[dict], on_text=None) -> dict:
+    def reply(self, messages: list[dict], on_text=None, cancel=None) -> dict:
         said = []
 
         def tracked(piece):
@@ -260,13 +279,13 @@ class LLM:
                 on_text(piece)
 
         try:
-            return self.primary.reply(messages, tracked)
+            return self.primary.reply(messages, tracked, cancel=cancel)
         except PROVIDER_ERRORS as e:
-            if said or self.backup is None:
+            if said or self.backup is None or (cancel is not None and cancel.is_set()):
                 raise  # half a reply was already spoken: a second voice mid-sentence is worse
             print(f"[llm] {self.primary.cfg['provider']} failed ({type(e).__name__}: {e}); "
                   f"answering with {self.backup.cfg['provider']}")
-            result = self.backup.reply(messages, on_text)
+            result = self.backup.reply(messages, on_text, cancel=cancel)
             return {**result, "fell_back_from": self.primary.cfg["provider"], "error": str(e)[:300]}
 
 

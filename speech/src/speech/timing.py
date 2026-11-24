@@ -16,7 +16,9 @@ Events (in order):
     llm_done         whole reply arrived
     tts_done         whole reply voiced
     playback_start   audio handed to the speaker; you hear it output_latency_s later
-    playback_end     audio finished
+    playback_end     audio finished (or cut)
+    cancel           the reply was interrupted (barge-in: Enter key now, the detector later)
+    playback_stop    after a cancel: the voice is silent at the speaker (fade-out + output latency)
 """
 
 import json
@@ -41,6 +43,7 @@ STAGES = {
     "reply_ready": ("speech_end", "tts_done"),  # = response minus the hand-off to the speaker
     "handoff": ("tts_done", "playback_start"),
     "response": ("speech_end", "playback_start"),  # the number to get under 1 s
+    "stop": ("cancel", "playback_stop"),  # barge-in: how fast the voice stops (target < 0.1 s after the decision)
 }
 
 

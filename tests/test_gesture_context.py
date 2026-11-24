@@ -82,6 +82,14 @@ def test_modulation_is_continuous_and_returns_to_neutral():
     assert np.abs(np.diff(h2[:, 1])).max() < 0.05  # smooth
 
 
+def test_modulation_drop_after_keeps_events_under_way():
+    m = Modulation()
+    m.add("nod", 100, 0.14, 40)    # starts at 90
+    m.add("gain", 200, 0.3, 40)    # starts at 180
+    m.drop_after(95)               # barge-in at frame 95: the nod is under way, the gain bump hasn't started
+    assert [e[0] for e in m.events] == ["nod"]
+
+
 @pytest.fixture(scope="module")
 def stream():
     from booster_mjlab.gesture.context import NAMED_FILE

@@ -96,6 +96,11 @@ class Player:
         self.ended_at = None
         self.underrun_s = 0.0    # silence in the middle of the reply (chunk not ready in time)
         self.finished = False    # no more chunks will come
+        # Barge-in (notes/barge_in_plan.md): volume, and stopping part-way.
+        self.gain = self.gain_target = 1.0
+        self.played = 0          # samples of the reply handed to the speaker (silence between pieces not counted)
+        self.cancel_at = None    # time.monotonic() when cancel() was called
+        self.cut_sample = None   # set when the cut is done: reply samples played, the fade-out included
         self.done.clear()
 
     def add(self, audio: np.ndarray, index: int) -> None:
@@ -109,8 +114,21 @@ class Player:
     def wait(self) -> None:
         self.done.wait()
 
+    def set_gain(self, gain: float) -> None:
+        """Volume factor for the rest of the reply (ramped over one block, so it doesn't click)."""
+        self.gain_target = float(gain)
+
+    def cancel(self) -> None:
+        """Stop the reply now: the next block fades out (20 ms), everything queued is dropped."""
+        if self.cancel_at is None:
+            self.cancel_at = time.monotonic()
+
     def _callback(self, outdata, frames, time_info, status):
         out = outdata[:, 0]
+        if self.cut_sample is not None:  # cancelled: silent until the next reply's begin()
+            out[:] = 0.0
+            return
+        cutting = self.cancel_at is not None
         filled = 0
         now = time.monotonic()
         while filled < frames:
@@ -127,6 +145,18 @@ class Player:
             if self.pos >= len(self.current):
                 self.current = None
         out[filled:] = 0.0
+        self.played += filled
+        target = 0.0 if cutting else self.gain_target
+        if self.gain != 1.0 or target != 1.0:
+            out *= np.linspace(self.gain, target, frames, dtype=np.float32)
+            self.gain = target
+        if cutting:
+            self.chunks.clear()
+            self.current = None
+            self.cut_sample = self.played
+            self.ended_at = now + frames / self.sample_rate
+            self.done.set()
+            return
         if filled < frames and self.started_at and not self.done.is_set():
             if self.finished and not self.chunks and self.current is None:
                 self.ended_at = now + filled / self.sample_rate
@@ -180,8 +210,36 @@ def simulate_playback(ready: list[float], durations: list[float]) -> tuple[list[
     return starts, gaps
 
 
+def heard_text(chunks: list[dict], cut_s: float, sample_rate: int) -> str:
+    """The words a listener heard before the reply was cut at ``cut_s`` (seconds into the reply audio).
+
+    chunks: the voiced pieces in order, each with "text" (clean), "start_sample" and "info"["words"] (the TTS
+    engine's word times, seconds into the piece). A word counts as heard if its middle played before the cut.
+    Words are taken from the piece's text (not the engine's list, which splits punctuation and numbers)."""
+    out = []
+    for c in sorted(chunks, key=lambda c: c["index"]):
+        start = c["start_sample"] / sample_rate
+        if start >= cut_s:
+            break
+        words, engine = c["text"].split(), c["info"]["words"]
+        if not engine:  # no word times: the piece counts only if it played to the end
+            if start + len(c["audio"]) / sample_rate > cut_s:
+                break
+            out += words
+            continue
+        heard = True
+        for w, k in zip(words, context.align(words, engine)):
+            if k is not None:  # a word the engine didn't time keeps the previous word's answer
+                heard = start + (engine[k]["start"] + engine[k]["end"]) / 2 < cut_s
+            if not heard:
+                return " ".join(out)
+            out.append(w)
+    return " ".join(out)
+
+
 def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player: Player | None,
-                 sample_rate: int, print_text: bool = True, on_event=None) -> tuple[dict, np.ndarray, dict]:
+                 sample_rate: int, print_text: bool = True, on_event=None,
+                 cancel=None) -> tuple[dict, np.ndarray, dict]:
     """Stream one reply: LLM -> chunks -> TTS worker -> player. Returns (reply, audio, tts_info).
 
     Marks on `timer`: llm_first_chunk, tts_first_audio, tts_done, and (with a player)
@@ -197,7 +255,15 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
     piece's tags go out with it, timed to their words ("tags"), and the reply's mood with "begin".
     reply["text"] is the clean text (what was said, and what later turns see as history);
     reply["tagged_text"] keeps the tags.
+
+    cancel (speech.cancel.CancelToken, barge-in): when set, the speaker fades out at once, the gesture service
+    gets "cancel", the LLM stream is closed and pieces not yet voiced are dropped. reply["text"] is then only
+    what was heard, ending in "..." ("" if nothing played; the full text is in reply["full_text"]), and
+    tts_info has "interrupted_at_s" (seconds into the reply audio, None if nothing played) and "heard_text".
     """
+    def cancelled() -> bool:
+        return cancel is not None and cancel.is_set()
+
     chunk_queue: queue.Queue = queue.Queue()
     chunks: list[dict] = []
     errors: list[BaseException] = []
@@ -217,9 +283,13 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
             position = 0  # samples into the whole reply
             free_at = 0.0  # when the speaker finishes the pieces queued so far
             while (item := chunk_queue.get()) is not None:
+                if cancelled():
+                    continue  # drain the queue without voicing
                 index, tagged = item
                 text, tags = carry.take(tagged)
                 audio, info = tts.synthesize(text)
+                if cancelled():
+                    continue  # voiced while the cut happened: thrown away
                 audio, trimmed = trim_silence(audio, sample_rate)
                 # The natural pause goes at the END of this piece: it plays while the next piece
                 # is still being voiced, which hides that wait (at the start of the next piece it
@@ -253,6 +323,10 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
     worker.start()
     if player is not None:
         player.begin()
+    if cancel is not None:  # registered after begin(), which resets the player's cancel state
+        if player is not None:
+            cancel.on_set(lambda token: player.cancel())
+        cancel.on_set(lambda token: emit("cancel", {"t": token.at, "reason": token.reason}))
 
     chunker = Chunker(chunk_cfg["first_min_words"], chunk_cfg["min_words"], chunk_cfg["max_words"])
     sent = 0
@@ -282,15 +356,18 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
         print("robot: ", end="", flush=True)
 
     def on_text(piece):
+        if cancelled():
+            return
         if print_text and not captions:
             print(piece, end="", flush=True)
         send(chunker.feed(piece))
 
     llm_start = time.monotonic()
-    reply = llm.reply(messages, on_text=on_text)
+    reply = llm.reply(messages, on_text=on_text, **({"cancel": cancel} if cancel is not None else {}))
     if print_text and not captions:
         print()
-    send(chunker.flush())
+    if not cancelled():
+        send(chunker.flush())
     chunk_queue.put(None)
     timer.mark("llm_first_token", llm_start + reply["first_token_seconds"])
     timer.mark("llm_first_sentence", llm_start + reply["first_sentence_seconds"])
@@ -298,7 +375,7 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
 
     if captions:  # print pieces as they start playing
         printed, deadline = 0, None
-        while not errors:
+        while not errors and not cancelled():
             if printed < len(chunks) and printed in player.started_at:
                 print(next(c["text"] for c in chunks if c["index"] == printed), end=" ", flush=True)
                 printed += 1
@@ -318,18 +395,20 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
         player.finish()
         player.wait()
     if captions:
-        print()
+        print(" [interrupted]" if cancelled() else "")
 
     # Put it together: the whole reply audio, plus where each chunk sits and when it played.
     audio = (np.concatenate([c["audio"] for c in chunks]) if chunks
              else np.zeros(0, dtype=np.float32))
+    chunks.sort(key=lambda c: c["index"])
     durations = [len(c["audio"]) / sample_rate for c in chunks]
-    if player is not None and player.started_at:
+    if player is not None and (player.started_at or cancelled()):
         starts = [player.started_at.get(c["index"]) for c in chunks]
         gaps, measured = player.underrun_s, True
         emit("end", {"played": [None if s is None else s + latency for s in starts]})
-        timer.mark("playback_start", starts[0])
-        timer.mark("playback_end", player.ended_at or time.monotonic())
+        if player.started_at:
+            timer.mark("playback_start", min(player.started_at.values()))
+            timer.mark("playback_end", player.ended_at or time.monotonic())
         timer.extra["output_latency_s"] = round(player.latency, 4)
     else:
         starts, gaps = simulate_playback([c["ready"] for c in chunks], durations)
@@ -345,6 +424,19 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
     reply["text"] = context.strip(reply["text"])
     if reply_ctx["mood"]:
         reply["mood"] = reply_ctx["mood"]
+    interrupted = None
+    if cancelled():
+        cut_sample = getattr(player, "cut_sample", None) if player is not None else None
+        cut_s = None if cut_sample is None or not player.started_at else cut_sample / sample_rate
+        heard = heard_text(chunks, cut_s, sample_rate) if cut_s else ""
+        interrupted = {"reason": cancel.reason, "interrupted_at_s": None if cut_s is None else round(cut_s, 3),
+                       "heard_text": heard}
+        # The history keeps what the person heard, so the LLM knows where it was cut off (the system
+        # prompt explains the "..."); nothing heard = an empty reply, which the history leaves out.
+        reply.update(full_text=reply["text"], text=heard + "..." if heard else "", interrupted=interrupted)
+        timer.mark("cancel", cancel.at)
+        if player is not None and player.ended_at is not None:
+            timer.mark("playback_stop", player.ended_at + player.latency)  # the voice is silent at the speaker
     tts_info = {
         "text": reply["text"], "mood": reply_ctx["mood"], "voice": chunks[0]["info"]["voice"] if chunks else None,
         "sample_rate": sample_rate, "audio_seconds": round(len(audio) / sample_rate, 3),
@@ -358,4 +450,6 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
                    for c, d, s in zip(chunks, durations, starts)],
         "words": words,
     }
+    if interrupted:
+        tts_info.update(interrupted)
     return reply, audio, tts_info

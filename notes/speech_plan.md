@@ -175,6 +175,8 @@ streaming many small requests.
 
 ## Step 5. Interruptions / barge-in (2–3 sessions)
 
+**2026-11-24: build plan in `barge_in_plan.md`** (phases B1–B4; supersedes the task list below).
+
 **Why now:** it needs the concurrent pipeline from step 4, and what "cancel" means depends on how
 the stages stream.
 

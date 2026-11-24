@@ -65,6 +65,10 @@ class StreamCfg:
     margin_s: float = 0.1
     """A new plan may only change frames this far past "now": the time until its first frames are
     published (features + search + stitch + the first chunk of foot lock: 30-50 ms), plus a little."""
+    cancel_margin_s: float = 0.25
+    """Barge-in (``interrupt``): idle takes over this far past now. Longer than ``margin_s``: the plan (idle search,
+    stitch, first foot-lock chunk) took ~80 ms on the laptop and will be slower on the robot's Orin, and a quarter
+    second of the old gesture before easing into idle isn't noticeable."""
     publish_chunk_s: float = 0.5
     idle_chunk_s: float = 2.0
     """Idle is planned in chunks of this length (~50 ms each: a piece that arrives meanwhile waits)."""
@@ -581,11 +585,13 @@ class MotionStream:
         nxt = self.units.next[prev_cands]
         return np.unique(nxt[nxt >= 0])
 
-    def extend_idle(self, earliest: int = 0) -> dict:
-        """Add one chunk of idle (listening) motion at the end of the timeline."""
+    def extend_idle(self, earliest: int = 0, start: int | None = None) -> dict:
+        """Add one chunk of idle (listening) motion at the end of the timeline (or from frame ``start``:
+        everything planned after it is replaced, see ``interrupt``)."""
         t0 = time.perf_counter()
         k = max(1, round(self.cfg.idle_chunk_s / self.gen.idle_seg_s))
-        cuts = np.linspace(self.n, self.n + round(self.cfg.idle_chunk_s * FPS), k + 1).round().astype(int)
+        a0 = self.n if start is None else start
+        cuts = np.linspace(a0, a0 + round(self.cfg.idle_chunk_s * FPS), k + 1).round().astype(int)
         segs = list(zip(cuts[:-1].tolist(), cuts[1:].tolist()))
         cc = []
         for a, b in segs:
@@ -594,6 +600,18 @@ class MotionStream:
         chosen = self._choose([c[0] for c in cc], [c[1] for c in cc], segs)
         t_search = time.perf_counter() - t0
         return {**self.place(segs, chosen, earliest, 0), "search_s": t_search}
+
+    def interrupt(self, now_frame: int) -> dict | None:
+        """Barge-in: the reply was cut off. From ``cancel_margin_s`` past now, the planned speaking motion is replaced
+        by idle (crossfaded from the motion playing there, like any new plan); named gestures and head / arm
+        events that haven't started are dropped. Frames before the cut stay as they are (the control loop
+        may already have read them). None if nothing is planned past the cut."""
+        cut = now_frame + round(self.cfg.cancel_margin_s * FPS)
+        if cut >= self.n:
+            return None
+        self.protect_until = min(self.protect_until, cut)
+        self.mod.drop_after(cut)
+        return {**self.extend_idle(earliest=cut, start=cut), "cut_frame": int(cut)}
 
     def speak(self, audio: np.ndarray, words: list[tuple[str, float, float]], play_frame: int, now_frame: int,
               tags: list[dict] | None = None) -> dict | None:

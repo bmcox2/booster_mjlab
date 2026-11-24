@@ -23,6 +23,7 @@ import numpy as np
 import sounddevice as sd
 
 from speech.audio import describe, find_device, record_until_enter, save_wav
+from speech.cancel import CancelToken
 from speech.config import RUNS_DIR, load_config
 from speech.context import strip as strip_tags
 from speech.gesture import GestureClient
@@ -52,6 +53,7 @@ class Pipeline:
         self.streaming = cfg.get("stream", {}).get("enabled", False)
         self.players: dict[int, Player] = {}  # one open speaker stream per output device
         self.gesture = GestureClient(cfg.get("gesture", {}))  # K1 motion per reply (gesture service)
+        self.cancel: CancelToken | None = None  # the reply being made / spoken now (barge-in sets it)
 
     def player(self, device: int) -> Player:
         if device not in self.players:
@@ -104,9 +106,18 @@ class Pipeline:
         if self.streaming:
             player = self.player(output_device) if output_device is not None else None
             self.gesture.start_turn(turn)
-            reply, speech, tts_info = stream_reply(self.llm, self.tts, messages, timer,
-                                                   self.cfg["stream"], player, KOKORO_SAMPLE_RATE,
-                                                   on_event=self.gesture.live_event)
+            self.cancel = CancelToken()
+            try:
+                reply, speech, tts_info = stream_reply(self.llm, self.tts, messages, timer,
+                                                       self.cfg["stream"], player, KOKORO_SAMPLE_RATE,
+                                                       on_event=self.gesture.live_event, cancel=self.cancel)
+            finally:
+                self.cancel = None
+            if reply.get("interrupted"):
+                cut = reply["interrupted"]
+                meta["interrupted"] = cut
+                print(f'(interrupted by {cut["reason"]}; heard: "{reply["text"]}")' if cut["heard_text"]
+                      else f"(interrupted by {cut['reason']} before the voice started)")
             save_json(turn / "request.json", {"model": self.llm.cfg["model"], "messages": messages})
             save_json(turn / "reply.json", reply)
             save_wav(turn / "reply.wav", speech, KOKORO_SAMPLE_RATE)
@@ -152,6 +163,10 @@ class Pipeline:
 
 def summary_line(record: dict) -> str:
     s = record["stages"]
+    if record.get("interrupted"):  # barge-in
+        reason = record["interrupted"]["reason"]
+        return (f"interrupted ({reason}): voice silent {s['stop']:.2f} s after it" if "stop" in s
+                else f"interrupted ({reason}) before the voice started")
     if "first_audio" in s:  # streaming
         start = s.get("response", s["first_audio"])
         heard = "voice started" if "response" in s else "first audio ready"
@@ -210,7 +225,11 @@ def hands_free(pipeline: "Pipeline", cfg: dict, in_dev: int, out_dev: int, sessi
     from speech.vad import Listener
 
     listener = Listener(cfg["vad"], in_dev)
-    print("Hands-free: just talk; the robot answers when you're done. Ctrl+C to quit.\n")
+    key = cfg.get("bargein", {}).get("key", True)
+    if key:
+        start_key_trigger(pipeline)
+    print("Hands-free: just talk; the robot answers when you're done. "
+          + ("Enter while it talks = interrupt it. " if key else "") + "Ctrl+C to quit.\n")
     turn_number = 0
     try:
         while True:
@@ -233,6 +252,21 @@ def hands_free(pipeline: "Pipeline", cfg: dict, in_dev: int, out_dev: int, sessi
         pipeline.close()
     print(f"\nsaved {turn_number} turns in {session}")
     print("timing summary: uv run python -m speech.latency --mode live")
+
+
+def start_key_trigger(pipeline: "Pipeline") -> None:
+    """Barge-in by hand (notes/barge_in_plan.md B1): Enter while the robot thinks or talks interrupts it.
+    A background thread reads the terminal; Enter between replies does nothing."""
+    import sys
+    import threading
+
+    def read_keys():
+        for _ in sys.stdin:
+            token = pipeline.cancel
+            if token is not None:
+                token.set("key")
+
+    threading.Thread(target=read_keys, daemon=True, name="key-trigger").start()
 
 
 if __name__ == "__main__":

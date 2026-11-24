@@ -33,6 +33,7 @@ class GestureClient:
         self.live = False
         self.turn_name = ""
         self.events: queue.Queue = queue.Queue()
+        self.cancelled: set[str] = set()  # turns interrupted (barge-in): their queued pieces aren't sent
         if self.enabled:
             try:
                 with urllib.request.urlopen(self.url + "/health", timeout=2) as r:
@@ -56,6 +57,8 @@ class GestureClient:
         if not self.live:
             return
         body = {**data, "turn": self.turn_name}
+        if kind == "cancel":  # sent at once; the motion planned for the rest of the reply is replaced by idle
+            self.cancelled.add(self.turn_name)
         if "audio" in body:  # float32 samples -> 16-bit, base64 (a 3 s piece is ~190 kB)
             import numpy as np
 
@@ -66,6 +69,8 @@ class GestureClient:
     def _send_events(self) -> None:
         while True:
             kind, body = self.events.get()
+            if kind == "piece" and body["turn"] in self.cancelled:
+                continue  # voiced before the cut, but it will never play
             req = urllib.request.Request(f"{self.url}/{kind}", data=json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json"}, method="POST")
             try:

@@ -245,6 +245,14 @@ class Modulation:
         if len(self.events) > 64:  # old events never matter again
             self.events = self.events[-64:]
 
+    def drop_after(self, frame: float) -> None:
+        """Forget events that start at or after ``frame`` (barge-in: the reply they belonged to was cut).
+        Events already under way finish, so the head and arms don't jump."""
+        def start(e):
+            kind, c, _, n = e
+            return c - n / 4 if kind in ("nod", "shake") else c - n / 2
+        self.events = [e for e in self.events if start(e) < frame]
+
     def at(self, frames: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """(gain - 1 per frame, head offset (yaw, pitch) per frame)."""
         f = np.asarray(frames, float)

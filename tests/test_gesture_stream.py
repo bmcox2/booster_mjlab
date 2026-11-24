@@ -122,3 +122,44 @@ def test_replay_events_keep_the_recorded_timing(tmp_path):
     second = ev[2]["body"]
     assert len(base64.b64decode(second["audio"])) == 2 * rate * 2  # 2 s of 16-bit samples
     assert second["words"] == [{"word": "how", "start": pytest.approx(0.1), "end": pytest.approx(0.3)}]
+
+
+def test_interrupt_replaces_the_rest_of_the_reply_with_idle(stream):
+    """Barge-in (notes/barge_in_plan.md B1): the motion planned for the cut-off reply gives way to idle."""
+    s = stream
+    while s.n < 900:
+        s.extend_idle()
+    now = 800
+    info = s.speak(voice(4.0, 0.2), [], now + 40, now)
+    assert info and s.n > now + 200
+    before = s.snapshot(10 ** 9)
+    s.mod.add("nod", now + 150, 0.1, 25)  # a nod planned for a later word: dropped
+    cut_now = now + 60
+    out = s.interrupt(cut_now)
+    cut = cut_now + round(s.cfg.cancel_margin_s * FPS)
+    assert out["cut_frame"] == cut and out["first_frame"] == cut
+    after = s.snapshot(10 ** 9)
+    np.testing.assert_array_equal(before["joint_pos"][:cut], after["joint_pos"][:cut])  # what may have been read
+    assert (after["kind"][cut:] == 0).all() and s.n == cut + round(s.cfg.idle_chunk_s * FPS)
+    speed = np.abs(np.diff(after["joint_pos"][cut - 5:], axis=0)) * FPS
+    assert speed.max() < 10.0  # crossfaded, no jump
+    assert all(c < cut for _, c, _, _ in s.mod.events)
+    while s.n < cut + 400:  # the planner carries on from the new end
+        s.extend_idle()
+    assert s.interrupt(s.n + 10) is None  # nothing planned past the cut: nothing to do
+
+
+def test_replay_events_cancel_an_interrupted_turn(tmp_path):
+    turn = tmp_path / "2026-01-01_00-00-00" / "turn_01"
+    turn.mkdir(parents=True)
+    rate = 24000
+    wavfile.write(turn / "reply.wav", rate, np.zeros(3 * rate, np.int16))
+    chunks = [{"index": 0, "text": "Once upon a time,", "start_sample": 0, "audio_seconds": 1.0, "ready_s": 1.7, "played_s": 1.72},
+              {"index": 1, "text": "there was a robot.", "start_sample": rate, "audio_seconds": 2.0, "ready_s": 2.3, "played_s": None}]
+    (turn / "tts.json").write_text(json.dumps({"chunks": chunks, "words": [], "reason": "key", "interrupted_at_s": 0.6}))
+    (turn / "timing.json").write_text(json.dumps({"events": {"llm_first_chunk": 1.0, "cancel": 2.3, "playback_end": 2.34}}))
+    ev = replay_events(turn.parent, gap_s=1.5)
+    assert [e["path"] for e in ev] == ["/begin", "/piece", "/cancel", "/end"]  # the unplayed piece isn't sent
+    base = ev[0]["at"] - 1.0
+    assert round(ev[2]["at"] - base, 2) == 2.3 and ev[2]["body"]["reason"] == "key"
+    assert ev[3]["played_at"][1] is None

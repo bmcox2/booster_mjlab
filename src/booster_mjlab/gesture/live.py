@@ -16,6 +16,7 @@ processes on one machine share):
     POST /begin  {turn, text, t, mood, tags}          the reply's first words exist (not voiced yet)
     POST /piece  {turn, index, text, audio, sample_rate, words, play_time, tags}   a voiced piece, queued to play
     POST /end    {turn, played: [...], ended}         the reply finished; when each piece really played
+    POST /cancel {turn, t, reason}                    barge-in: the reply was cut off at t; idle from now on
     GET  /health                                      {"ok": true, "live": true, ...}
 
 Motion belongs 0.44 s *before* its audio (hands lead the voice). Pieces after the first are voiced
@@ -128,7 +129,8 @@ def _post(url: str, body: dict) -> None:
 def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> list[dict]:
     """A recorded speech-loop session as the events the live loop would have sent, with their
     recorded timing (``tts.json``: when each piece was ready and when it played). ``at``: seconds
-    from the start of the replay."""
+    from the start of the replay. An interrupted turn (barge-in: ``cancel`` in its timing.json) also gets its
+    ``/cancel`` at the recorded moment; pieces that never played are left out."""
     from booster_mjlab.gesture import audio as A
 
     events, t = [], 2.0
@@ -148,6 +150,8 @@ def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> 
                        "body": {"turn": name, "text": chunks[0]["text"], "mood": tts.get("mood"),
                                 "tags": [{"tag": t["tag"], "word": t["word"]} for t in chunks[0].get("tags", [])]}})
         for c in chunks:
+            if c.get("played_s") is None:  # voiced, but the reply was cut before it played
+                continue
             a = c["start_sample"]
             b = a + round(c["audio_seconds"] * rate)
             pcm = (np.clip(x[a:b], -1, 1) * 32767).astype("<i2")
@@ -157,8 +161,12 @@ def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> 
                            "body": {"turn": name, "index": c["index"], "text": c["text"], "sample_rate": rate,
                                     "audio": base64.b64encode(pcm.tobytes()).decode(), "words": words,
                                     "tags": c.get("tags", []), "mood": tts.get("mood")}})
-        end = base + ev.get("playback_end", chunks[-1]["played_s"] + chunks[-1]["audio_seconds"])
-        events.append({"at": end, "path": "/end", "played_at": [base + c["played_s"] for c in chunks],
+        if "cancel" in ev:
+            events.append({"at": base + ev["cancel"], "path": "/cancel",
+                           "body": {"turn": name, "reason": tts.get("reason", "replay")}})
+        played = [c for c in chunks if c.get("played_s") is not None]
+        end = base + ev.get("playback_end", played[-1]["played_s"] + played[-1]["audio_seconds"])
+        events.append({"at": end, "path": "/end", "played_at": [None if c.get("played_s") is None else base + c["played_s"] for c in chunks],
                        "body": {"turn": name}, "wav": str(turn / "reply.wav"), "wav_at": base + chunks[0]["played_s"]})
         t = end
     return sorted(events, key=lambda e: e["at"])
@@ -291,6 +299,25 @@ def live(cfg: LiveCfg) -> dict:
                 turn["pre_start"] = {"motion_start": frame_time(info["start_frame"]), "committed": time.monotonic(), "recv": recv}
                 turn["consumed"] = info.get("consumed", [])
             return
+        if kind == "cancel":  # barge-in (notes/barge_in_plan.md): replace the rest of the reply's motion by idle
+            turn["cancelled"] = {"t": body.get("t"), "reason": body.get("reason"), "recv": recv}
+            info = stream.interrupt(int(now_frame()))
+            stream.end_reply(int(now_frame()), int(now_frame()))
+            plan_s = time.monotonic() - job["start"]
+            if info:
+                cut = frame_time(info["cut_frame"])
+                # Late = the control loop had already passed the cut when idle was published: a small jump
+                late_plan = info["first_publish"] > cut
+                stats["late_plans"] += late_plan
+                turn["cancelled"].update(cut=cut, plan_s=plan_s, late_plan=late_plan)
+            sent = recv - body["t"] if body.get("t") else float("nan")
+            print(f"[live] {body.get('turn')}: interrupted ({body.get('reason')}); "
+                  + (f"idle from {cut - recv:.2f} s after the event arrived" + (" (LATE PLAN)" if late_plan else "")
+                     if info else "nothing planned past now")
+                  + f"; event took {1000 * sent:.0f} ms to arrive, planning {1000 * plan_s:.0f} ms")
+            return
+        if kind == "piece" and turn.get("cancelled"):
+            return  # voiced before the cut, never played
         if kind == "piece":
             pcm = np.frombuffer(base64.b64decode(body["audio"]), "<i2").astype(np.float64) / 32767
             rate = int(body["sample_rate"])
@@ -344,7 +371,12 @@ def live(cfg: LiveCfg) -> dict:
             stream.end_reply(int(now_frame()), int(now_frame()))
             played = body.get("played") or []
             rows = []
+            if turn.get("cancelled"):
+                with open(out / "cancels.jsonl", "a") as f:
+                    f.write(json.dumps({"turn": body.get("turn"), **turn["cancelled"]}) + "\n")
             for i, rec in sorted(turn["pieces"].items()):
+                if turn.get("cancelled"):
+                    rec["interrupted"] = True
                 play = played[i] if i < len(played) and played[i] is not None else rec["play_expected"]
                 rec["play"] = play
                 rec["ready_before_audio_s"] = play - rec["committed"]
@@ -420,7 +452,7 @@ def live(cfg: LiveCfg) -> dict:
                 self._send(400, {"ok": False, "error": str(e)})
                 return
             kind = self.path.strip("/")
-            if kind in ("begin", "piece", "end"):
+            if kind in ("begin", "piece", "end", "cancel"):
                 jobs.put({"kind": kind, "body": body, "recv": recv})
                 self._send(200, {"ok": True})
             elif kind == "reply":  # the offline service's request: motion is already made live
@@ -441,7 +473,7 @@ def live(cfg: LiveCfg) -> dict:
         start = time.monotonic() + cfg.replay_delay_s
         print(f"[live] replaying {cfg.replay_session} ({sum(e['path'] == '/end' for e in events)} replies, "
               f"{events[-1]['at']:.0f} s)" + (f", first turn in {cfg.replay_delay_s:.0f} s" if cfg.replay_delay_s else ""))
-        played = set()
+        played, procs = set(), {}
         for e in events:
             time.sleep(max(0.0, start + e["at"] - time.monotonic()))
             body = dict(e["body"])
@@ -453,9 +485,16 @@ def live(cfg: LiveCfg) -> dict:
                     played.add(body["turn"])
                     wav = next(x["wav"] for x in events if x["path"] == "/end" and x["body"]["turn"] == body["turn"])
                     delay = max(0.0, start + e["play_at"] - time.monotonic())
-                    threading.Timer(delay, lambda w=wav: subprocess.Popen([*cfg.replay_player.split(), w])).start()
+                    def play(w=wav, turn=body["turn"]):
+                        procs[turn] = subprocess.Popen([*cfg.replay_player.split(), w])
+
+                    threading.Timer(delay, play).start()
+            elif e["path"] == "/cancel":
+                body["t"] = time.monotonic()
+                if body["turn"] in procs:  # the recorded voice stops where it was cut
+                    procs[body["turn"]].terminate()
             else:
-                body["played"] = [start + p for p in e["played_at"]]
+                body["played"] = [None if p is None else start + p for p in e["played_at"]]
             _post(url + e["path"], body)
         time.sleep(3.0)
         stop.set()
