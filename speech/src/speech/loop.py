@@ -27,7 +27,7 @@ from speech.cancel import CancelToken
 from speech.config import RUNS_DIR, load_config
 from speech.context import strip as strip_tags
 from speech.gesture import GestureClient
-from speech.llm import LLM, session_history
+from speech.llm import LLM, pending_note, session_history
 from speech.metrics import word_error_rate
 from speech.streaming import Player, stream_reply
 from speech.stt import SpeechToText
@@ -57,7 +57,7 @@ class Pipeline:
 
     def player(self, device: int) -> Player:
         if device not in self.players:
-            self.players[device] = Player(device, KOKORO_SAMPLE_RATE)
+            self.players[device] = Player(device, KOKORO_SAMPLE_RATE, audio_cfg=self.cfg["audio"])
         return self.players[device]
 
     def close(self) -> None:
@@ -109,6 +109,7 @@ class Pipeline:
             user_text = f"[unclear] {user_text}"
             meta["unclear"] = True
             print(f"(heard unclearly: confidence {conf:.2f})")
+        user_text = pending_note(turn) + user_text  # the last reply was cut off: say where (llm.interrupted_note)
         messages = self.llm.build_messages(history, user_text)
         if self.streaming:
             player = self.player(output_device) if output_device is not None else None
@@ -123,7 +124,7 @@ class Pipeline:
             if reply.get("interrupted"):
                 cut = reply["interrupted"]
                 meta["interrupted"] = cut
-                print(f'(interrupted by {cut["reason"]}; heard: "{reply["text"]}")' if cut["heard_text"]
+                print(f'(interrupted by {cut["reason"]}; heard: "{cut["heard_text"]}")' if cut["heard_text"]
                       else f"(interrupted by {cut['reason']} before the voice started)")
             save_json(turn / "request.json", {"model": self.llm.cfg["model"], "messages": messages})
             save_json(turn / "reply.json", reply)
@@ -198,8 +199,10 @@ def main() -> None:
                         help="no Enter presses: the mic listens and detects when you stop (step 3)")
     args = parser.parse_args()
     cfg = load_config()
-    in_dev = find_device(cfg["audio"]["input_device"], "input")
-    out_dev = find_device(cfg["audio"]["output_device"], "output")
+    sdk_mic = cfg["audio"].get("mic_source", "sounddevice") == "booster_sdk"  # no sound card to look up
+    in_dev = None if sdk_mic else find_device(cfg["audio"]["input_device"], "input")
+    sdk_speaker = cfg["audio"].get("speaker_output", "sounddevice") == "booster_sdk"
+    out_dev = None if sdk_speaker else find_device(cfg["audio"]["output_device"], "output")
     sample_rate = cfg["audio"]["sample_rate"]
 
     print("loading models...")
@@ -241,7 +244,7 @@ def hands_free(pipeline: "Pipeline", cfg: dict, in_dev: int, out_dev: int, sessi
 
         DuplexConversation(pipeline, cfg, in_dev, out_dev, session).run()
         return
-    listener = Listener(cfg["vad"], in_dev)
+    listener = Listener(cfg["vad"], in_dev, cfg["audio"])
     print("Hands-free: just talk; the robot answers when you're done. "
           + ("Enter while it talks = interrupt it. " if key else "") + "Ctrl+C to quit.\n")
     turn_number = 0

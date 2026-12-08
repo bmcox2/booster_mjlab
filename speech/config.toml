@@ -4,6 +4,10 @@
 input_device = "pipewire"    # PortAudio only sees ALSA names; choose the headset in GNOME Sound settings
 output_device = "pipewire"
 sample_rate = 16000          # Whisper wants 16 kHz mono
+mic_source = "sounddevice"   # "sounddevice" = a sound card (input_device); "booster_sdk" = the K1's Booster SDK
+                             # capture stream (speech/src/speech/mic.py; settings sdk_stream, sdk_channel, sdk_net_if)
+speaker_output = "sounddevice"  # "sounddevice" = a sound card (output_device); "booster_sdk" = the K1's Booster SDK
+                             # PCM player (streaming.SdkOutput; sdk_output_latency_ms, sdk_output_ahead_ms)
 
 [vad]
 # Hands-free listening (speech/src/speech/vad.py). Times in milliseconds.
@@ -26,17 +30,47 @@ echo_tail_ms = 300           # after the robot speaks, ignore the mic this long 
 # Talking over the robot stops it (notes/barge_in_plan.md; detector: speech/src/speech/bargein.py).
 # shadow or enabled = the mic stays on while the robot talks (speech/src/speech/duplex.py); both false = the old
 # half-duplex loop (mic off while it talks).
-enabled = false              # true = the detector acts: ducks the volume, stops the reply
-shadow = true                # detect and log only (bargein.json + duplex.wav per turn); what you say over it is ignored
+enabled = true               # true = the detector acts: ducks the volume, stops the reply
+shadow = false               # true = detect and log only (bargein.json + duplex.wav per turn); what you say over it is
+                             # ignored. Recordings are written either way.
 key = true                   # hands-free mode: Enter while the robot thinks or talks interrupts it
 merge_before_audio = true    # you keep talking before its voice starts: drop that reply, your two utterances = one turn
-threshold = 0.7              # Silero probability that counts as speech while the robot talks (normal: [vad] threshold)
-min_speech_ms = 300          # this much of your speech -> duck (B3 tries 100 / 200 / 300: a false duck is cheap)
-confirm_ms = 700             # still speaking this long after you started -> stop (backchannels are shorter)
-unduck_ms = 100              # a gap this long ends your run of speech: volume back if it wasn't confirmed
-duck_gain = 0.3              # volume while deciding
+threshold = 0.5              # Silero probability that counts as speech while the robot talks (2026-12-08 sweep: 0.5 >
+                             # 0.7 once the canceller runs; the canceller leaves your voice thinner)
+min_speech_ms = 200          # this much of your speech -> duck (2026-12-08 sweep: 200 ducks 0.1 s sooner than 300 with
+                             # no false ducks on quiet replies; backchannels dip the volume briefly, which is fine)
+confirm_ms = 500             # still speaking this long after you started -> stop (2026-12-08 sweep: one-word
+                             # backchannels are 0.32-0.38 s; 500 catches interruptions 0.2 s sooner than 700, no
+                             # false stops on quiet replies; "Oh, nice" (0.64 s) does stop it)
+unduck_ms = 100              # a gap this long ends your run of speech: volume back if it wasn't confirmed (250-400
+                             # also caught "Stop." / "Wait..." but backchannels then stopped it 4-5 times out of 5)
+duck_gain = 1.0              # volume while deciding: 1 = no dip, full volume until it stops (2026-12-08 live test:
+                             # 0.3, then back up on a backchannel, sounded unnatural)
+word_check = true            # a short burst (ended before confirm_ms) is transcribed: "stop", "wait", "hold on",
+                             # 3+ words -> stop; "yeah", "mm-hm", "right" -> go on (bargein.say_stop; ~0.35 s, Groq)
+word_check_timeout_ms = 1000 # no answer by then (network): the volume comes back and the robot goes on
+# stop_words = ["stop", "wait", ...]   # replaces bargein.STOP_WORDS
 echo_margin_db = 6           # the mic must be this much louder than the robot's own voice should make it
 echo_ratio_db = 0            # first guess of (robot voice at the mic) - (speaker signal), dB; learned while it talks
+# Echo cancelling (speech/src/speech/echo.py), before everything above: "webrtc" = WebRTC's canceller in this process,
+# fed what the robot plays (laptop speakers 2026-12-08: removes 17-27 dB of its voice, keeps yours); "none" = the mic
+# source already removed the echo (the K1's Booster SDK naec stream, if B4 finds it works) or a comparison.
+aec = "webrtc"
+reference_lead_ms = 50       # hand the canceller what plays up to this far ahead of the mic (it must never lag)
+body_duck_gain = 0.4         # arm gesture size while ducked (1 = unchanged, 0 = calm pose); the head holds still
+
+[bargein.simulate]
+# Rehearse robot acoustics on the laptop with a HEADSET (its mic hears no echo of its own): a simulated echo of what
+# the robot plays, plus noise, is added to the mic before the canceller. The recording keeps the raw mic, and the
+# bench re-applies these settings (or others: bench/bargein_bench.py --sim-echo-db ...). Off on the robot.
+enabled = false
+echo_db = 10                 # echo level vs the speaker signal; laptop speakers measured ~0 dB, a K1-like loud echo +10
+delay_ms = 60                # speaker -> mic (laptop 32-71 ms)
+decay_ms = 250               # room tail: time to die down by 60 dB
+noise_db = -50               # background noise (dBFS RMS); the laptop fan was -32
+# ir = "runs/_echo_probe/<time>_<mic>/ir.wav"        # measured by bench/echo_probe.py (the K1 in B4): used as measured
+#                                                    # instead of delay / decay / echo_db (ir_gain_db = louder / quieter)
+# noise = "runs/_echo_probe/<time>_<mic>/noise.wav"  # its recorded background (fans, motors), looped, instead of noise_db
 
 [stt]
 provider = "groq"            # "groq" (cloud, ~0.3 s) or "local" (this laptop, ~1.6 s on CPU)
@@ -83,13 +117,15 @@ is building them), you stay in one spot while talking, and you have no internet,
 Mention a limit only when it answers what was asked, and never repeat one you already mentioned in this \
 conversation. When someone asks you to wave, point or raise your arms, just do it with a few words, no caveats.
 
-People can interrupt you by talking while you speak. If one of your earlier messages ends with "...", you were \
-cut off there and they heard only that part: answer what they say now, and don't repeat or finish the cut-off part \
-unless they ask.
+People can interrupt you while you speak. When a message starts with [interrupted: ...], they cut you off while you \
+were saying your previous message, and heard it only up to the quoted words. Answer what they say now, and don't \
+finish or repeat the part they missed unless they ask. Being interrupted is no reason to shorten later answers: a \
+story still gets a beginning, a middle and an ending.
 
 You hear people through speech recognition, which sometimes gets words wrong. If a message starts with [unclear], \
 or it makes no sense in the conversation, don't guess what they meant and don't comment on it: just ask them to \
-repeat, in a few words, like "Sorry, what was that?" or "Say that again?"
+repeat, in a few words, like "Sorry, what was that?" or "Say that again?" [unclear] and [interrupted: ...] are \
+notes added to their messages by the system: never write them yourself.
 
 Personality: warm, curious and a little playful. You like robotics, learning, and the people you talk to. \
 You're honest that you're a robot: don't claim to eat, sleep or feel things a body like yours can't, \

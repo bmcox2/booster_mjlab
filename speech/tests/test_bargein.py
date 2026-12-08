@@ -11,7 +11,7 @@ import time
 import numpy as np
 
 from speech.cancel import CancelToken
-from speech.llm import StreamingModel, session_history
+from speech.llm import StreamingModel, interrupted_note, pending_note, session_history, whole_sentences
 from speech.streaming import Player, heard_text, stream_reply
 
 RATE = 24000
@@ -30,7 +30,7 @@ def player() -> Player:
     """A Player without a sound card: the test calls its audio callback by hand."""
     p = Player.__new__(Player)
     p.sample_rate, p.chunks, p.done, p.latency = RATE, collections.deque(), threading.Event(), 0.0
-    p.levels, p.recording = collections.deque(maxlen=500), None
+    p.levels, p.recording, p.reference = collections.deque(maxlen=500), None, None
     p.begin()
     return p
 
@@ -157,8 +157,9 @@ def test_stream_reply_cancel_keeps_only_what_was_heard():
                                       {"first_min_words": 2, "min_words": 6, "max_words": 25}, CuttingPlayer(), RATE,
                                       print_text=False, on_event=on_event, cancel=token)
     assert reply["interrupted"]["reason"] == "key" and info["interrupted_at_s"] == 0.5
-    assert reply["text"] == "Okay, so..."  # 0.5 s: "Okay," (middle 0.125) and "so" (0.425); not "once"
+    assert reply["interrupted"]["heard_text"] == "Okay, so"  # 0.5 s: "Okay," (middle 0.125) and "so" (0.425); not "once"
     assert reply["full_text"].startswith("Okay, so once") and len(reply["full_text"]) < len(text)  # LLM stopped early
+    assert reply["text"] == whole_sentences(reply["full_text"], "Okay, so") and "..." not in reply["text"]
     assert "cancel" in events and events.index("cancel") > events.index("piece")
     assert len(tts.said) <= 2  # nothing voiced after the cut (one piece may have been in flight)
 
@@ -185,12 +186,33 @@ def test_streaming_model_closes_its_stream_on_cancel():
     assert out["cancelled"] and len(got) == 3 and closed == [True]  # no retry, connection closed at once
 
 
-def test_history_keeps_the_heard_part(tmp_path):
-    for n, (heard, said) in enumerate([("Tell me a story.", "Once upon a time..."), ("Hi.", "")], 1):
+def test_history_keeps_whole_sentences_and_notes_the_cut(tmp_path):
+    """2026-12-08: history replies ending mid-sentence or in "..." made the model end later stories the same way."""
+    turns = [("Tell me a story.", {"text": "Once upon a time there was a robot.",
+                                    "full_text": "Once upon a time there was a robot. It loved to",
+                                    "interrupted": {"reason": "barge-in", "heard_text": "Once upon a time there was"}}),
+             ("Wait, what?", {"text": "", "interrupted": {"reason": "merge", "heard_text": ""}}),  # cut before audio
+             ("Wait, what was its name?", {"text": "Its name was Bolt."})]
+    for n, (said, reply) in enumerate(turns, 1):
         turn = tmp_path / f"turn_{n:02d}"
         turn.mkdir()
-        (turn / "transcript.json").write_text(json.dumps({"text": heard}))
-        (turn / "reply.json").write_text(json.dumps({"text": said, "full_text": said + " there was a robot."}))
-    history = session_history(tmp_path / "turn_03")
-    assert history == [{"role": "user", "content": "Tell me a story."},
-                       {"role": "assistant", "content": "Once upon a time..."}]  # cut before audio: left out
+        (turn / "transcript.json").write_text(json.dumps({"text": said}))
+        (turn / "reply.json").write_text(json.dumps(reply))
+    note = interrupted_note("Once upon a time there was")
+    assert note == '[interrupted: they heard only up to "...Once upon a time there was"] '
+    assert pending_note(tmp_path / "turn_02") == note  # the message right after the cut gets the note
+    assert session_history(tmp_path / "turn_04") == [
+        {"role": "user", "content": "Tell me a story."},
+        {"role": "assistant", "content": "Once upon a time there was a robot."},  # whole sentences, no "..."
+        {"role": "user", "content": note + "Wait, what was its name?"},       # turn 2 (merged) left out
+        {"role": "assistant", "content": "Its name was Bolt."}]
+    assert pending_note(tmp_path / "turn_04") == ""
+
+
+def test_whole_sentences():
+    full = "Sure! An old keeper named Marta lived on a cliff. Every night she climbed the stairs. Then"
+    assert whole_sentences(full, "Sure! An old keeper") == "Sure! An old keeper named Marta lived on a cliff."
+    assert whole_sentences(full, "Sure! An old keeper named Marta lived on a cliff. Every") == full[:full.index("Then")].strip()
+    assert whole_sentences("Once upon a time, a small", "Once upon") == "Once upon"  # no whole sentence yet
+    assert whole_sentences(full, "Sure! An old keeper named Marta lived on a cliff. Every night she climbed the stairs. Th") \
+        == full[:full.index("Then")].strip()  # cut in an unfinished sentence: up to the last whole one

@@ -116,3 +116,26 @@ def test_stream_reply_strips_and_sends_tags():
     assert [t["tag"] for t in sent] == ["wave", "emph"]
     assert [t["text"] for t in sent] == ["hi", "recharge."]
     assert all("start" in t and "end" in t for t in sent)
+
+
+def test_markers_are_never_spoken_but_voice_directions_are_kept():
+    """2026-12-08: the model replied "[unclear]" and the voice said "unclear"."""
+    assert context.extract("[unclear]") == ("", [])
+    clean, tags = context.extract('[interrupted: they heard only up to "...a small"] Sure, {wave} hi.')
+    assert clean == "Sure, hi." and tags == [{"tag": "wave", "word": 1}]
+    assert context.strip("[cheerful] Hello there!") == "[cheerful] Hello there!"  # Orpheus voice direction stays
+
+
+def test_chunker_never_cuts_inside_brackets():
+    ch = Chunker(first_min_words=2, min_words=6, max_words=25)
+    assert ch.feed('[interrupted: they heard, up to "...x"] ') == []  # its ":" and "," are not places to cut
+    assert ch.feed("Okay, so here we go. ") == ['[interrupted: they heard, up to "...x"] Okay, so here we go.']
+
+
+def test_reply_that_is_only_a_marker_says_sorry():
+    tts, events = FakeTTS(), []
+    reply, audio, info = stream_reply(FakeLLM("[unclear]"), tts, [], FakeTimer(),
+                                      {"first_min_words": 2, "min_words": 6, "max_words": 25}, FakePlayer(), 24000,
+                                      print_text=False)
+    assert tts.said == ["Sorry, what was that?"] and reply["text"] == "Sorry, what was that?"
+

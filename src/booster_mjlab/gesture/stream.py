@@ -422,7 +422,8 @@ class MotionStream:
         """Context modulation of published frames (policy order): arm amplitude around the rest pose,
         head offsets; clamped to the joint limits. A function of the frame number only."""
         gain, head = self.mod.at(frames)
-        on = (np.abs(gain) > 1e-6) | np.any(np.abs(head) > 1e-6, axis=1)
+        duck = self.mod.duck_level(frames)
+        on = (np.abs(gain) > 1e-6) | np.any(np.abs(head) > 1e-6, axis=1) | (duck > 1e-6)
         if not on.any():
             return jp
         if self.rest is None:  # the persona's calm pose: the idle planned at start (never modulated)
@@ -430,12 +431,32 @@ class MotionStream:
         jp = jp.copy()
         ar, hd = self.arm_idx, self.head_idx
         sub = jp[on]
-        sub[:, ar] = self.rest[ar] + (1 + gain[on])[:, None] * (sub[:, ar] - self.rest[ar])
+        w = duck[on][:, None]
+        scale = (1 + gain[on])[:, None] * (1 - w * (1 - self.mod.duck_gain))  # body duck: smaller arm gestures
+        sub[:, ar] = self.rest[ar] + scale * (sub[:, ar] - self.rest[ar])
         sub[:, hd] += head[on]
+        if self.mod.head_hold is not None:  # body duck: the head eases to where it was and stays there
+            sub[:, hd] = (1 - w) * sub[:, hd] + w * self.mod.head_hold
         cols = np.concatenate([ar, hd])
         sub[:, cols] = np.clip(sub[:, cols], self.limits[cols, 0], self.limits[cols, 1])
         jp[on] = sub
         return jp
+
+    def duck(self, now_frame: int, on: bool, gain: float = 0.4, ramp_on_s: float = 0.15,
+             ramp_off_s: float = 0.3) -> int:
+        """Body duck (barge-in): the robot may be being interrupted, so it goes still. on: from ``margin_s`` past now,
+        the arm gestures shrink to ``gain`` of their size around the calm pose and the head holds where it is, over
+        ``ramp_on_s``. off: back to normal over ``ramp_off_s``. Applied at publish time like the mood (frames already
+        planned are re-published). Returns the frame it starts at."""
+        start = now_frame + round(self.cfg.margin_s * FPS)
+        if on:
+            self.mod.duck_gain = float(gain)
+            with self.lock:
+                k = min(max(start, 0), max(self.n_pub - 1, 0))
+                self.mod.head_hold = self._a["jp"][k, self.head_idx].copy()
+        self.mod.set_duck(start, (ramp_on_s if on else ramp_off_s) * FPS, 1.0 if on else 0.0)
+        self.republish(start)
+        return start
 
     def republish(self, lo: int) -> None:
         """Publish frames lo.. again (after the modulation changed for them)."""

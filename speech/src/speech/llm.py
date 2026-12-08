@@ -289,18 +289,52 @@ class LLM:
             return {**result, "fell_back_from": self.primary.cfg["provider"], "error": str(e)[:300]}
 
 
-def session_history(turn: Path) -> list[dict]:
-    """Earlier turns of the same session, as user/assistant messages."""
-    history = []
+SENTENCE_STOP = re.compile(r"[.!?](?=\s|$)")
+
+
+def whole_sentences(full: str, heard: str) -> str:
+    """An interrupted reply as the history keeps it: the reply up to the end of the sentence the cut fell in (or, if
+    the LLM hadn't finished that sentence yet, up to the last whole one). Never a broken sentence: 2026-12-08, history
+    entries ending mid-sentence or in "..." made the model end its later stories the same way ("One night, she...")."""
+    m = SENTENCE_STOP.search(full, max(0, len(heard) - 1))
+    if m:
+        return full[:m.end()]
+    ends = [m.end() for m in SENTENCE_STOP.finditer(full)]
+    return full[:ends[-1]] if ends else heard  # (rare: cut inside a first sentence the LLM hadn't finished)
+
+
+def interrupted_note(heard: str) -> str:
+    """Put in front of what the person said next: where they cut the robot off (the system prompt explains it)."""
+    return f'[interrupted: they heard only up to "...{" ".join(heard.split()[-8:])}"] '
+
+
+def _session(turn: Path) -> tuple[list[dict], str]:
+    history, note = [], ""
     for earlier in sorted(turn.parent.glob("turn_*")):
         if earlier.name >= turn.name:
             break
         transcript, reply = earlier / "transcript.json", earlier / "reply.json"
-        if transcript.exists() and reply.exists() and json.loads(reply.read_text())["text"]:
-            # (empty replies are left out: they teach the model that silence is an answer)
-            history.append({"role": "user", "content": json.loads(transcript.read_text())["text"]})
-            history.append({"role": "assistant", "content": json.loads(reply.read_text())["text"]})
-    return history
+        if not (transcript.exists() and reply.exists()):
+            continue
+        r = json.loads(reply.read_text())
+        if not r["text"]:  # empty replies are left out: they teach the model that silence is an answer
+            continue        # (and one cut before its voice started was merged into the next turn)
+        history.append({"role": "user", "content": note + json.loads(transcript.read_text())["text"]})
+        history.append({"role": "assistant", "content": r["text"]})
+        heard = (r.get("interrupted") or {}).get("heard_text")
+        note = interrupted_note(heard) if heard else ""
+    return history, note
+
+
+def session_history(turn: Path) -> list[dict]:
+    """Earlier turns of the same session, as user/assistant messages. After an interrupted reply, the person's next
+    message starts with interrupted_note()."""
+    return _session(turn)[0]
+
+
+def pending_note(turn: Path) -> str:
+    """interrupted_note() for this turn's message if the last reply before it was cut off, else ""."""
+    return _session(turn)[1]
 
 
 def main() -> None:

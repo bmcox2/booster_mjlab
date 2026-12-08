@@ -17,9 +17,13 @@ echo, so nothing triggers until it has learned) and carries over from reply to r
 prediction + margin are never learned from (they may be the person).
 
 Decisions, per run of person frames (gaps up to unduck_ms belong to the same run):
-    duck    the run has min_speech_ms of speech: lower the robot's volume (B3; logged only in shadow mode)
+    duck    the run has min_speech_ms of speech: maybe an interruption. The body goes still ([bargein] body_duck_gain);
+            the volume only dips if duck_gain < 1 (off since 2026-12-08: it sounded unnatural)
     stop    the run is still going confirm_ms after it started: interrupt the reply
-    unduck  the run ended before confirm_ms (a "yeah", a cough): volume back
+    check   (word_check on) the run ended before confirm_ms: "Stop." and "Yeah." are equally short, so the words
+            decide. The caller transcribes the run and calls resolve(): stop words or 3+ words -> stop, else unduck
+            (say_stop()), in ~0.35-0.7 s.
+    unduck  (word_check off) the run ended before confirm_ms (a "yeah", a cough): volume back
 
 Also here: the per-turn recording of what the mic heard while the robot talked (duplex.wav: mic + the robot's
 voice as sent to the speaker, both 16 kHz, on one time line) and bargein.json (every frame's numbers, the
@@ -53,6 +57,7 @@ class BargeInDetector:
         self.confirm_s = cfg.get("confirm_ms", 700) / 1000
         self.unduck_s = cfg.get("unduck_ms", 100) / 1000
         self.margin_db = cfg.get("echo_margin_db", 6.0)
+        self.word_check = bool(cfg.get("word_check", True))
         self.ratio_db = float(cfg.get("echo_ratio_db", 0.0))
         self.learned: collections.deque = collections.deque(maxlen=self.LEARN_FRAMES)
         self.start_reply()
@@ -71,7 +76,7 @@ class BargeInDetector:
         echo = ref_db > self.SILENT_DB
         pred_db = ref_db + self.ratio_db if echo else -120.0
         person = prob >= self.threshold and mic_db >= pred_db + self.margin_db
-        action = None
+        action, action_logged = None, False
         if person:
             if self.run_start is None:
                 self.run_start, self.voiced = t - FRAME_S, 0.0
@@ -80,9 +85,15 @@ class BargeInDetector:
             if not self.ducked and self.voiced >= self.min_speech_s - 1e-9:
                 self.ducked, action = True, "duck"
         elif self.run_start is not None and t - self.last_person > self.unduck_s:
+            run = None
             if self.ducked and not self.stopped:
-                action = "unduck"
+                action = "check" if self.word_check else "unduck"
+                run = {"run_start": round(self.run_start, 3), "run_end": round(self.last_person, 3),
+                       "voiced_s": round(self.voiced, 3)}
             self.run_start, self.ducked, self.voiced = None, False, 0.0
+            if run:
+                self.actions.append({"t": round(t, 3), "action": action, **run})
+                action_logged = True
         if (self.run_start is not None and self.ducked and not self.stopped
                 and t - self.run_start >= self.confirm_s - 1e-9):
             self.stopped, action = True, "stop"
@@ -97,11 +108,17 @@ class BargeInDetector:
                 self.ratio_db = float(np.percentile(self.learned, self.PERCENTILE))
         self.frames.append([round(t, 3), round(prob, 3), round(mic_db, 1), round(ref_db, 1), round(pred_db, 1),
                             int(person)])
-        if action:
+        if action and not action_logged:
             self.actions.append({"t": round(t, 3), "action": action, "voiced_s": round(self.voiced, 3),
                                  "run_s": round(t - self.run_start, 3) if self.run_start is not None else None,
                                  "mic_db": round(mic_db, 1), "echo_db": round(pred_db, 1)})
         return person, action
+
+    def resolve(self, t: float, text: str, decision: str) -> None:
+        """The words of a "check" are in: decision "stop" or "unduck" (from say_stop()), logged with the text."""
+        if decision == "stop":
+            self.stopped = True
+        self.actions.append({"t": round(t, 3), "action": decision, "by": "words", "text": text})
 
     def summary(self, t0: float) -> dict:
         """For bargein.json: times relative to t0."""
@@ -110,6 +127,22 @@ class BargeInDetector:
                 "actions": [{**a, "t": rel(a["t"])} for a in self.actions],
                 "frames_columns": ["t", "prob", "mic_db", "playback_db", "echo_db", "person"],
                 "frames": [[rel(f[0]), *f[1:]] for f in self.frames]}
+
+
+STOP_WORDS = ("stop", "wait", "hold on", "hang on", "hold up", "excuse me", "sorry", "pause", "quiet", "enough",
+              "never mind", "nevermind", "shut up", "one second", "one sec", "actually", "hey", "talos", "but", "listen")
+
+
+def say_stop(text: str, stop_words=STOP_WORDS, min_words: int = 3) -> str:
+    """What a short burst said while the robot talked means: "stop" (a stop word, or min_words+ words: a sentence, not
+    a backchannel) or "unduck" (nothing, or a short "yeah", "mm-hm", "right", "oh nice")."""
+    import re
+
+    t = " " + re.sub(r"[^a-z' ]", " ", text.lower()) + " "
+    t = re.sub(r"\s+", " ", t)
+    if any(f" {w} " in t for w in stop_words):
+        return "stop"
+    return "stop" if len(t.split()) >= min_words else "unduck"
 
 
 def playback_level(levels, t: float, window_s: float = 0.1) -> float:
@@ -141,19 +174,27 @@ class DuplexRecorder:
     def __init__(self, t_start: float):
         self.t_start = t_start
         self.mic: list[tuple[float, np.ndarray]] = []  # (time at the frame's end, 512 samples)
+        self.clean: list[np.ndarray] = []  # the same frames after echo cancelling (speech/echo.py)
 
-    def add_mic(self, frame: np.ndarray, t: float) -> None:
+    def add_mic(self, frame: np.ndarray, t: float, clean: np.ndarray | None = None) -> None:
         self.mic.append((t, frame))
+        if clean is not None:
+            self.clean.append(clean)
 
     def build(self, played: list[tuple[float, np.ndarray]], play_rate: int) -> np.ndarray:
-        """(samples, 2): column 0 the mic, column 1 the robot's voice as it reached the speaker. played: the
-        Player's blocks, (time the block starts playing, samples)."""
+        """(samples, 2 or 3): column 0 the mic as captured (before any simulated echo), column 1 the robot's voice as
+        it reached the speaker, column 2 (if cancelling or the simulator ran) what the detector heard: the mic + the
+        simulated echo, after echo cancelling. played: the Player's blocks,
+        (time the block starts playing, samples). Column 0 + 1 is what the bench re-runs any setting on."""
         if not self.mic:
             return np.zeros((0, 2), np.float32)
         mic = np.concatenate([f for _, f in self.mic])
         mic_t0 = self.mic[0][0] - len(self.mic[0][1]) / self.RATE  # frames arrive back to back
-        out = np.zeros((len(mic), 2), np.float32)
+        cols = 3 if len(self.clean) == len(self.mic) else 2
+        out = np.zeros((len(mic), cols), np.float32)
         out[:, 0] = mic
+        if cols == 3:
+            out[:, 2] = np.concatenate(self.clean)
         if played:
             voice = np.concatenate([b for _, b in played])  # the callback runs back to back: one signal
             voice = resample_24k_to_16k(voice) if play_rate == 24000 else voice

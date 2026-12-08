@@ -1,8 +1,9 @@
 # Barge-in: talking over the robot stops it
 
 Step 5 of `speech_plan.md`, written 2026-11-24. **Status: B1 done 2026-11-24** (tests pass; sim replay of an
-interrupted reply clean: idle 0.23 s after the cut, no falls; live headset test passed). **B2 built 2026-11-24** (`speech/duplex.py`, `bargein.py`, `bench/bargein_bench.py`;
-21 speech tests; bench on synthetic recordings clean); left: your 28 recordings on the laptop speakers (B2 check). Replaces that step's short task list with a build plan for the
+interrupted reply clean: idle 0.23 s after the cut, no falls; live headset test passed). **B2 done 2026-11-24**. **B3 built 2026-12-08** (canceller, simulator, body duck, word check,
+tuned settings, robot seams; 35 speech tests); left: switching it on in a live headset test (B3 check), then B4 on
+the K1. Replaces that step's short task list with a build plan for the
 code as it is now (streamed replies, live gestures, `SPEECH_PROFILE=robot`).
 
 Who: **[me]** = Claude builds it, **[you]** = needs you (listening, judging, talking), **[robot]** = needs robot time.
@@ -60,21 +61,25 @@ duck → confirm → stop, with two differences we adopt:
    restores them; stop hands over to `/cancel` as before. The person sees the robot react to them within
    ~0.2 s, before the voice stops: the first piece of the listening work (`listening_plan.md`).
 
-## Settings (new `[bargein]` table in `speech/config.toml`; robot overrides in `config.robot.toml`)
+## Settings
+
+`[bargein]` in `speech/config.toml` is the source of truth (each line commented with why); robot overrides in
+`config.robot.toml`. As tuned 2026-12-08:
 
 ```toml
 [bargein]
-enabled = false        # true = talking over the robot interrupts it
-shadow = true          # detect and log only, never duck or stop (first runs on a new machine)
-key = true             # press Enter while it talks = interrupt (testing B1 without detection)
-threshold = 0.7        # Silero probability that counts as speech while the robot talks (normal: 0.5)
-min_speech_ms = 300    # this much speech -> duck (B3 tries 100 / 200 / 300: a false duck is cheap)
-confirm_ms = 700       # still speaking this long after the start -> stop (backchannels are shorter)
-duck_gain = 0.3        # volume while deciding
-unduck_ms = 100        # silence after a candidate that wasn't confirmed -> volume back (Reachy: 64 ms)
-body_duck_gain = 0.4   # arm gesture size while ducked (1 = unchanged, 0 = calm pose); head holds still
-echo_margin_db = 6     # mic must be this much louder than the predicted echo
-merge_before_audio = true   # you keep talking before its voice starts: drop the reply, merge your two utterances
+enabled = false        # true = it acts (ducks, stops); with shadow = true it only logs
+shadow = true          # laptop default for recording; the robot keeps both off (half-duplex) until B4
+key = true             # Enter while it talks = interrupt
+merge_before_audio = true
+threshold = 0.5        # Silero, on the cancelled mic
+min_speech_ms = 200    # -> duck: the body goes still (body_duck_gain 0.4); the voice keeps its volume (duck_gain 1)
+confirm_ms = 500       # still talking -> stop
+unduck_ms = 100        # a gap this long ends a run
+word_check = true      # a shorter run is transcribed: stop words / 3+ words -> stop, else go on
+aec = "webrtc"         # or "none" when the mic source already cancels (Booster naec)
+[bargein.simulate]     # laptop + headset rehearsal of robot acoustics (settings, or the probe's ir.wav / noise.wav)
+[audio]                # mic_source / speaker_output: "sounddevice" or "booster_sdk"
 ```
 
 ## Phases
@@ -178,57 +183,168 @@ early-turn merge works in all 3 pauses; shadow log exists for every turn.
 - Talking over it for 10 s raised the learned echo level by 7 dB (deafer as you talk). Skipping frames near
   "maybe the person" made it worse (29 false ducks); kept the margin guard.
 
-**So:** the acting path (duck / unduck / stop, live) is tested with the **headset** (no echo), and the echo question
-moves to the K1 (B4: Booster's echo-cancelled `naec` stream, a speaker channel in `raw`, the mic board's own
-processing).
+**2026-12-08: in-process echo cancelling works.** WebRTC's audio processing (AEC3, the canceller in Chrome) ships
+inside the LiveKit Python SDK (`livekit`, `rtc.AudioProcessingModule`; ready-built wheels for x86 **and the K1's
+aarch64**, 28 MB, 1.2% of one laptop core, no system setup). We feed it the exact samples the Player sends, so it
+needs no PipeWire / PulseAudio configuration, on the laptop or the robot. Offline on the B2 recordings:
+- echo removed: **17–27 dB** on the 6 real quiet turns (60 dB on a clean synthetic room echo of real speech);
+- double-talk (a test-set voice mixed in at the level you spoke at): person over echo **+5 dB → +21–28 dB**, the
+  person's own voice loses ~1 dB (up to 5).
+So the detector gets a 20+ dB gap instead of 5, on the laptop speakers. The laptop finding above (no canceller can
+beat the noise floor) still holds; the gain comes from the residual being pushed under the noise floor while your
+voice stays above it.
+
+**B3 status 2026-12-08:** built: echo canceller stage, echo simulator (live + bench), body duck, mic source seam
+(`speech/mic.py`: sound card, or the Booster SDK stream from its 1.6.3 example, tested against a fake SDK), echo
+probe (`bench/echo_probe.py`, rehearsed on the laptop: delay 47.6 ms, matches B2), robot switches documented in
+`config.robot.toml`; bench re-scored B2 with the canceller: **all 3 stops were you talking (0 false stops)**, but
+0.7–1.4 s late. Headset session + tuning + word check: see below. Left: the live test with it switched on.
+
+**B3 headset session 2026-12-08** (`speech/runs/2026-12-08_12-52-42`, 30 turns, `notes/barge_in_test_script.md`; the
+simulator was off live, the bench added echo afterwards: `bench/bargein_sweep.py`, 24 settings × 5 echo levels):
+- Quiet replies: **0 false ducks and 0 false stops in every setting at every echo level**, up to an echo louder than you.
+- Merge worked (line 27: the reply to "Can you tell me…" was dropped and the whole sentence answered).
+- **The canceller has a double-talk limit:** when the robot's echo at the mic is louder than your voice, WebRTC's
+  canceller removes your voice with it (at +8.5 dB echo over you: your first second came out at the residual level;
+  Silero 0%). Its aggressiveness can't be set through livekit. Long interruptions caught: you +11.5 dB over the echo 7/7,
+  +6.5 dB 6/7, +1.5 dB 5/7 (0.70 s), echo 3.5 dB over you 1/7.
+- **Settings chosen:** `threshold` 0.5 (was 0.7), `confirm_ms` 500 (was 700), `min_speech_ms` 300, `unduck_ms` 100:
+  long interruptions stopped **0.51 s** after you start (no echo); one-word backchannels never stop it; "Oh, nice"
+  (0.64 s) does. Short "Stop." / "Wait…" are as short as backchannels: a length rule can't tell them apart
+  (`unduck_ms` 250–400 caught them but backchannels then stopped it 4–5 of 5 times) → the words must decide (next).
+- **Requirement for the K1 (B4):** at the mic, a person ~1 m away must be **≥ ~5 dB louder than the robot's own voice
+  after Booster's / our processing**. `bench/echo_probe.py` measures the robot's side; if it's louder: Booster's `naec`
+  (a mic array can also aim away from its speaker), lower volume, or a clip-on mic.
+
+**VAP bench 2026-12-08** (`speech/bench/vap_bench.py`, own uv script env, CPU; MaAI's pretrained English noise-robust
+VAP + backchannel detector `bc_det`, channel 1 = you after the canceller, channel 2 = the robot's voice; same session,
+read 0.3 / 0.5 / 0.7 s after you start). 14 events, so a hint, not a result:
+- Headset, no echo: VAP's `p_now(you)` at 0.5 s puts every backchannel ≤ 0.24 (incl. "Oh, nice", which the length rule
+  stops on) and 6/7 long interruptions ≥ 0.40 (turn 21 dips to 0.19, 0.54 at 0.7 s). "Wait…" 0.28 (borderline),
+  **"Stop." 0.06: looks like a backchannel to it too** → the words still decide the short ones.
+- `bc_det` fires on every backchannel (0.44–0.97) but also on interruptions that start with "wait" / "hmm" / "excuse
+  me" (0.59–0.86): not a separator on its own.
+- With simulated echo (0 / +5 dB) through the canceller, VAP gets worse than the rules: the canceller's double-talk
+  loss erases the starts of turns 20–21 (p_now ≈ 0), and residual echo lifts `p_now(you)` to 0.6–0.87 in quiet replies.
+- Verdict: not worth wiring in before B4. Rerun the bench on K1 recordings; if the robot's echo is low, try "stop if
+  the rule fires or `p_now(you)` ≥ ~0.3 at 0.5 s" on a fresh session (this one picked the threshold).
+
+**B3 live test 2026-12-08** (`speech/runs/2026-12-08_17-08-19`, switched on, headset, 39 turns): Parts A, B and D
+went well (all 11 cuts were real interruptions; "Stop." caught by the word check; both mid-thought pauses merged).
+Part C felt rough, but **not because of the detector**: its two checks there ("Mm-hmm", "Right") correctly let the
+robot go on. Two causes, both fixed the same day:
+- **The LLM copied the "..." of interrupted replies.** From turn 18, after 7 cut replies were in the history (stored as
+  heard words + "..."), the model started *writing* stories that stop mid-sentence ("One night, she..."): short
+  replies that end early, so your next "yeah" came after the end and became a turn of its own. Reproduced with the
+  real model on that history (old format: 4/4 stories end in "..."); storing only the heard words without "..." still
+  gave 4/4 stories cut mid-sentence. **Fix:** the history keeps whole sentences (up to the end of the sentence that
+  was cut, `llm.whole_sentences`) and the cut point goes into your next message:
+  `[interrupted: they heard only up to "...<last 8 words>"]` (`llm.interrupted_note`; system prompt explains it and
+  says interruptions are no reason to shorten later answers). Same test: 4/4 stories end on a full sentence, 42–56
+  words.
+- **The volume dip felt unnatural** (quieter, then louder again on a backchannel). **Fix:** `duck_gain = 1.0`: full
+  volume until it stops. The body duck (arms still, head holds) stays, untested by eye yet. Note for the K1: without
+  the dip, the robot's echo stays at full level while you talk, so the ≥ 5 dB requirement must hold at full volume
+  (the probe measures at full volume anyway).
+
+**Free-form run 2026-12-08** (`speech/runs/2026-12-08_17-29-58`, 25 turns, off-script, testing limits): barge-in
+behaved: a long cut-in answered cleanly (turn 4, "Well, who's Daedalus?" after a whole-sentence history), "Wait, hold
+up" stopped it by the word check and merged with the next words (6–8), a late merge joined the audio correctly
+(24 → 25). Found and fixed:
+- The model replied with the literal marker `[unclear]` (turn 17, to a low-confidence "Job."; no marker had been
+  added) and the voice said "unclear". Now `[unclear]` / `[interrupted: ...]` are stripped before the voice like
+  `{tags}` (`context.MARKER`; other brackets stay: Orpheus voice directions), the chunker never cuts inside brackets,
+  a reply that was only a marker says "Sorry, what was that?", and the prompt says the markers come from the system.
+- "Listen." over the robot didn't stop it (one word, not a stop word): "listen" added to `STOP_WORDS`.
+- Not barge-in: told it was "life or death" that it move its legs, the model answered with "call 911" in every turn
+  (20–25). Prompt behavior, left as is.
+
+**Revised B3 (2026-12-08): build everything so the robot is a config change.** The mic path becomes three swappable
+stages, each chosen in `[bargein]` / `config.robot.toml`:
+
+```
+mic source  ──►  echo canceller  ──►  VAD + Endpointer + BargeInDetector  (unchanged)
+sounddevice       "webrtc" (in-process, reference = Player output)
+(later: Booster   "none"   (when the source already removed the echo: the SDK's naec stream)
+ SDK naec / raw)
+      ▲
+ echo simulator (laptop + headset only): adds a robot-like echo of the Player's output + noise to the mic, from
+ settings now and from impulse-response / noise WAVs measured on the K1 later (B4 step e)
+```
 
 [me]
-1. Tune on the B2 recordings with the bench: `threshold`, `min_speech_ms`, `confirm_ms`, `echo_margin_db`. Pick the
-   setting with **0 false stops** first, then the most catches. Then the earliest `min_speech_ms` (duck) that
-   keeps false ducks ≤ 1 per reply.
-1b. **Body duck:** `GestureClient.duck(gain, at)` → `POST /duck {turn, gain, t}` in `gesture/live.py` →
-   `Modulation.set_mood`-style ramp of the arm gain to `body_duck_gain` over ~150 ms and a head hold; `/duck
-   {gain: 1}` ramps back over ~300 ms (to the mood's gain, not to 1, if a mood is on). Replay emits `/duck` from
-   `bargein.json` so it can be checked in the sim. Test: a duck → unduck leaves no seam faster than
-   `max_seam_speed`.
-2. PipeWire echo canceller as the second option: a config file in `~/.config/pipewire/pipewire.conf.d/` loading
-   `libpipewire-module-echo-cancel` (WebRTC). It adds an "Echo-Cancel Source" and "Echo-Cancel Sink"; both
-   must be the GNOME default (Settings → Sound) so the speech loop's `pipewire` device uses them. Record B2's set again
-   through it and compare on the bench (step-by-step instructions when we get there).
-3. Turn on `enabled = true`, `shadow = false` with the winning setting.
+Status 2026-12-08: steps 1, 2, 3, 4, 6 **done**; step 5 = the next live test; step 7 (added) **done**.
 
-[you] Live test on the laptop speakers, same 25 talks as B2.
+1. **Echo canceller stage** (`speech/src/speech/echo.py`): `EchoCanceller` interface; `WebRtcAec` (livekit APM, 10 ms
+   frames, reference fed from the Player's output blocks in time order, both clocks `time.monotonic()`); `NoAec`.
+   Used by `duplex.py` before the VAD, and by the bench (`--aec webrtc|none`) on `duplex.wav`. `duplex.wav` gets a
+   third column (the cancelled mic) for listening; column 0 stays the raw mic so every setting can be re-run.
+2. **Echo simulator** (`EchoSimulator` in `speech/src/speech/echo.py`): Player output → delay → room response
+   (synthetic decay, or an impulse-response WAV measured by `bench/echo_probe.py`, used as measured) → added to the
+   mic, plus noise (white at a level, or a noise WAV, e.g. K1 motors). Live in `duplex.py` (`[bargein.simulate]`),
+   and offline in the bench (`--sim-echo-db`, `--sim-ir`, `--sim-noise`, ...), so one headset session can be replayed
+   against many echo conditions. Recordings keep the raw mic (column 0), so the bench re-applies any of them.
+3. **Body duck:** `GestureClient.duck(gain, at)` → `POST /duck {turn, gain, t}` in `gesture/live.py` → the arm gain
+   ramps to `body_duck_gain` over ~150 ms and the head holds; `/duck {gain: 1}` ramps back over ~300 ms (to the mood's
+   gain if a mood is on). Replay emits `/duck` from `bargein.json`, so it can be checked in the sim. Test: a duck →
+   unduck leaves no seam faster than `max_seam_speed`.
+4. **Tune** on the bench: the B2 laptop session with the canceller, and headset sessions with simulated echo at
+   −10 / 0 / +10 dB relative to your voice. 0 false stops first, then catches, then the earliest duck.
+   Done: `bench/bargein_sweep.py` (24 settings × 5 echo levels) → threshold 0.5, duck 200 ms, confirm 500 ms, gap 100 ms.
+5. **Turn it on** (`enabled = true`, `shadow = false`) on the laptop with the winning setting.
+6. **Robot readiness:** `livekit` in the speech dependencies (its aarch64 wheel is in `uv.lock`); `robot_install.sh`
+   copies `speech/bench/` (the probe); the mic is swappable (`speech/mic.py`: sound card or Booster SDK capture
+   stream) and so is the speaker (`streaming.SdkOutput`: Booster's PCM player), both from the SDK 1.6.3 example and
+   tested against a fake SDK; `bench/echo_probe.py` rehearsed on the laptop, with a "you at 1 m" step that checks
+   the K1 requirement directly; `config.robot.toml` lists the switches step by step; B4 rewritten below.
+7. **Word check** (added 2026-12-08, was B5): a short burst that ends before `confirm_ms` is transcribed (Groq,
+   ~0.35 s, the volume stays down meanwhile; gives up after 1 s): "stop", "wait", "hold on", "excuse me", ... or 3+
+   words → stop; "yeah", "mm-hm", "right", "uh-huh" → go on (`bargein.say_stop`). On the headset session: Part B
+   **9/9** caught (with "Stop." and the quiet "Wait…"), backchannels 1/5 stopped ("Oh, nice", by length), quiet
+   replies 0. Bench: `--words`.
+
+[you] Headset session (no echo; the simulator adds it), then a laptop-speaker session with the canceller.
 
 **Check (from `speech_plan.md` step 5, adjusted for the duck):** 0 self-interruptions over 10 replies; ≥ 9/10 real
 interruptions stopped; ≤ 1/5 backchannels stopped the reply; volume drops ≤ 0.4 s and the voice stops ≤ 0.8 s after
 you start talking (median, from `bargein.json`); ≤ 1 false duck per reply; in the sim, the arms visibly settle on a
-duck and come back on a backchannel without a jerk; history matches what was heard.
+duck and come back on a backchannel without a jerk; history matches what was heard. The same on the bench with the
+simulated "K1-like" echo (+10 dB over your voice).
 
 ### B4. On the K1 (1–2 robot sessions)
 
 Prerequisite: the onboard conversation works (`robot_session_plan.md` stages 3 and 7 passed). The K1 is harder than the
-laptop: speaker and mic board share a body, the speaker is loud (PCM 60%), and the motors and fans add noise.
+laptop: speaker and mic board share a body, the speaker is loud (PCM 60%), and the motors and fans add noise. Everything
+below is a settings change (`speech/config.robot.toml` lists them in order); no code should need to change.
 
-[me before the session] `tools/robot_echo_probe.sh` + `speech/bench/echo_probe.py`, 10 minutes, nothing moves except
-step c:
-- a. Play a recorded reply at session volume and record `k1_mic` at the same time (echo level, robot alone).
-- b. Same, and you talk over it from 1 m ("stop, wait, I have a question").
-- c. a + b again with `gesture live --robot` driving the arms on the gantry (motor noise).
-- d. The Booster SDK capture (`AudioCaptureStream`): the `raw` 3-channel stream (is one channel the speaker signal?
-  Booster's own echo canceller needs it) and the `naec` stream (does it exist; is the robot's voice gone from it?).
-  Recordings copied back to the laptop for the bench.
+**1. Probe** (`bench/echo_probe.py`, ~1 min per run; stand ~1 m in front, read the sentence when it says GO):
 
-**Decide from the probe** (the bench on the four recordings):
-
-| Finding | Mic for the speech loop |
+| Run | Settings |
 |---|---|
-| `naec` works: your voice clear, robot voice ≥ 20 dB weaker | A new SDK mic source in `vad.Listener` (the SDK's callback instead of `sd.InputStream`) |
-| `raw` has a speaker channel, no `naec` | Own echo cancelling with that channel as the reference (choose a WebRTC / Speex Python binding with an aarch64 wheel at that point) |
-| Neither | Loudness gate only (B3's detector) with a higher `echo_margin_db`; lower volume a bit if needed |
-| Gate alone fails (robot alone still triggers) | Keep `enabled = false` on the robot (half-duplex, as now) and use the key / a clip-on USB mic for demos |
+| a | sound card mic (`k1_mic`), canceller `webrtc` (the default) |
+| b | `--source booster_sdk --stream naec` (Booster's echo-cancelled mic) |
+| c | `--source booster_sdk --stream naec --speaker booster_sdk` (if b leaves the robot's voice in: Booster's canceller may only know what its own player plays) |
+| d | `--source booster_sdk --stream raw --channel 0` / `1` / `2` (if one channel is much quieter for the robot) |
+| e | the best of a–d again with `gesture live --robot` moving the arms on the gantry (motor noise) |
 
-Then on the robot: one conversation in **shadow mode** with the motors on (count would-be false stops in
-`bargein.json`), and only then `shadow = false` and the B3 test list.
+Each prints the noise, the robot's voice at the mic, what the canceller removes, and **you over the robot's voice:
+PASS ≥ +5 dB** (from the 2026-12-08 sweep: below that the canceller erases you along with the echo), plus how much of
+you survives when you talk over it. Copy `runs/_echo_probe/` back to the laptop.
+
+**2. Decide:**
+
+| Finding | Settings |
+|---|---|
+| naec run passes | `mic_source = "booster_sdk"`, `sdk_stream = "naec"`, `aec = "none"` (+ `speaker_output = "booster_sdk"` if only c passed) |
+| sound card / a raw channel passes with `webrtc` | keep it, `aec = "webrtc"` |
+| nothing passes | lower `VOLUME` and probe again; a clip-on USB mic; or stay half-duplex (`shadow = false`, `enabled = false`: Enter still interrupts) |
+
+**3. Rehearse on the laptop with the K1's acoustics:** `[bargein.simulate] ir` / `noise` = the chosen run's `ir.wav` /
+`noise.wav`, headset, `notes/barge_in_test_script.md`, then `bench/bargein_sweep.py` (and `bargein_bench.py --words`).
+Re-tune if needed before the next robot session.
+
+**4. On the robot:** one conversation in **shadow mode** with the motors on (`shadow = true`), bench on its recordings,
+then `enabled = true`, `shadow = false` and the test script.
 
 **Check:** the B3 numbers on the K1 with the tracker running; the arms go back to idle on every stop (no falls,
 `check_run.py` clean); `bargein.json` of every turn copied back.
@@ -236,7 +352,8 @@ Then on the robot: one conversation in **shadow mode** with the motors on (count
 ### B5. After it works (not part of this plan)
 
 - A short "listening" reaction on a stop (head tilt toward you, `gesture` named move) instead of plain idle.
-- Use the interruption's transcript: "stop" / "wait" / "never mind" = stop without answering.
+- "Stop" / "never mind" = stop without answering (the word check already stops on them; it still answers what you
+  said next, which is usually right).
 - Barge-in during tool calls (step 6): the body cancels running actions on the same token.
 
 ## Files touched
@@ -244,22 +361,23 @@ Then on the robot: one conversation in **shadow mode** with the motors on (count
 | File | Change |
 |---|---|
 | `speech/src/speech/cancel.py` (new) | `CancelToken` |
-| `speech/src/speech/bargein.py` (new) | detector, echo ratio, `bargein.json` |
-| `speech/src/speech/streaming.py` | Player gain / cancel / heard samples; worker + caption loop stop on the token; `interrupted_at_s`, `heard_text` |
+| `speech/src/speech/bargein.py` (new) | detector (duck / check / stop / unduck), echo ratio, word rule `say_stop`, duplex recording, `bargein.json` |
+| `speech/src/speech/duplex.py` (new) | the always-on-mic conversation: robot state, merge, acting, background word checks, recordings |
+| `speech/src/speech/echo.py` (new) | `ReferenceStream`, `WebRtcAec` / `NoAec`, `EchoSimulator`, `room_response` |
+| `speech/src/speech/mic.py` (new) | mic sources: sound card, Booster SDK capture stream |
+| `speech/src/speech/booster_audio.py` (new) | the shared Booster SDK `AudioManager` |
+| `speech/src/speech/streaming.py` | Player gain / cancel / heard samples / level log / recording / echo reference; `SdkOutput` (Booster player); cancel in `stream_reply`; `heard_text` |
 | `speech/src/speech/llm.py` | `cancel` in `reply`, no retry / fallback after a cancel |
-| `speech/src/speech/vad.py` | always-on `Listener`, robot state, `duplex.wav` |
-| `speech/src/speech/loop.py` | turn runs in a worker thread so the main thread keeps listening; key trigger; merge; history text |
-| `speech/src/speech/gesture.py` | `cancel()` → `/cancel`; `duck(gain)` → `/duck` |
-| `src/booster_mjlab/gesture/context.py` | `Modulation`: duck ramp on the arm gain + head hold |
-| `speech/config.toml`, `config.robot.toml` | `[bargein]`; system prompt line about "..." |
-| `src/booster_mjlab/gesture/live.py` | `/cancel` and `/duck` handlers; replay emits both |
-| `src/booster_mjlab/gesture/stream.py` | `MotionStream.interrupt` |
-| `speech/bench/bargein_bench.py`, `echo_probe.py`, `tools/robot_echo_probe.sh` (new) | tuning + K1 probe |
-| tests | `speech/tests/test_bargein.py`, a `MotionStream.interrupt` test |
+| `speech/src/speech/vad.py` | `Listener` takes its mic from `mic.open_mic` |
+| `speech/src/speech/loop.py` | cancel token per turn; key trigger; duplex mode; history text |
+| `speech/src/speech/gesture.py` | `/cancel`; `duck()` → `/duck` |
+| `src/booster_mjlab/gesture/context.py`, `stream.py`, `live.py` | `Modulation.drop_after` / duck; `MotionStream.interrupt` / `duck`; `/cancel` and `/duck` handlers, replayed |
+| `speech/config.toml`, `config.robot.toml` | `[bargein]`, `[bargein.simulate]`, `[audio] mic_source / speaker_output`; system prompt line about "..." |
+| `speech/bench/bargein_bench.py`, `bargein_sweep.py`, `echo_probe.py` (new) | replay / tune / probe; `tools/robot_install.sh` copies them |
+| tests | `speech/tests/test_bargein.py`, `test_duplex.py`, `test_echo.py`, `test_mic.py`; gesture interrupt / duck tests |
 
-The biggest structural change is in `loop.py`: today one thread does listen → turn → listen. Full duplex needs the
-turn (STT, LLM, TTS) on a worker thread while the main thread keeps reading the mic and feeding both the Endpointer
-and the detector. Everything else is additions.
+The biggest structural change was full duplex (`duplex.py`): the turn (STT, LLM, TTS) runs on a worker thread while
+the main thread keeps reading the mic and feeding the canceller, the Endpointer and the detector.
 
 ## Pitfalls
 
@@ -271,3 +389,7 @@ and the detector. Everything else is additions.
 - The gesture timeline cut must be ahead of what the control loop already read (`margin_s`), or the tracker sees a jump.
 - The iFlytek board may already process the audio (gain control, noise suppression); B4's probe shows whether it
   hides or helps the echo.
+- WebRTC's canceller erases a voice that is quieter than the echo (double-talk limit, can't be tuned through
+  livekit): the K1 needs you ≥ ~5 dB over its voice at the mic.
+- The word check needs the network (Groq): without it, short bursts time out after 1 s and the robot goes on (only
+  "long" interruptions stop it).

@@ -46,12 +46,30 @@ def test_detector_learns_the_echo_then_ducks_and_stops():
     assert abs(det.ratio_db + 15) < 0.01  # not learned from the person's frames
 
 
-def test_detector_backchannel_ducks_then_unducks():
+def test_detector_short_burst_is_checked_by_words_or_unducks():
+    for word_check, last in ((True, "check"), (False, "unduck")):
+        det = BargeInDetector({**SETTINGS, "word_check": word_check})
+        t, _ = feed_frames(det, 0.0, 60, mic_db=-35, ref_db=-20)
+        t, out1 = feed_frames(det, t, 12, mic_db=-23, ref_db=-20)  # "yeah" or "stop": 0.38 s
+        t, out2 = feed_frames(det, t, 10, mic_db=-35, ref_db=-20)  # the robot alone again
+        assert [a for _, a in out1 + out2 if a] == ["duck", last]
+    a = det.actions[-1] if not word_check else None
     det = BargeInDetector(SETTINGS)
     t, _ = feed_frames(det, 0.0, 60, mic_db=-35, ref_db=-20)
-    t, out1 = feed_frames(det, t, 12, mic_db=-23, ref_db=-20)  # "yeah": 0.38 s
-    t, out2 = feed_frames(det, t, 10, mic_db=-35, ref_db=-20)  # the robot alone again
-    assert [a for _, a in out1 + out2 if a] == ["duck", "unduck"]
+    t, _ = feed_frames(det, t, 12, mic_db=-23, ref_db=-20)
+    feed_frames(det, t, 10, mic_db=-35, ref_db=-20)
+    check = det.actions[-1]
+    assert check["action"] == "check" and abs(check["run_end"] - check["run_start"] - 12 * 0.032) < 0.04
+    det.resolve(t + 0.5, "Stop.", "stop")
+    assert det.stopped and det.actions[-1]["by"] == "words"
+
+
+def test_say_stop_words():
+    from speech.bargein import say_stop
+    for text in ("Stop.", "Wait...", "Hold on a sec", "Excuse me, quick question.", "Hang on", "Sorry", "Listen."):
+        assert say_stop(text) == "stop", text
+    for text in ("Yeah.", "Mm-hm.", "Oh, nice.", "Right.", "Uh-huh.", "Okay.", "", "No way."):
+        assert say_stop(text) == "unduck", text
 
 
 def test_detector_first_guess_is_conservative():
@@ -98,11 +116,31 @@ class FakeListener:
         pass
 
 
+class FakeGesture:
+    def __init__(self):
+        self.ducks = []
+
+    def duck(self, on, gain=0.4):
+        self.ducks.append(on)
+
+
+class FakeSTT:
+    def __init__(self, text="", delay=0.0):
+        self.text, self.delay, self.heard = text, delay, []
+
+    def transcribe(self, audio):
+        self.heard.append(len(audio))
+        time.sleep(self.delay)
+        return {"text": self.text}
+
+
 class FakePipeline:
     """run_turn: 'thinks' until released, then 'speaks' (the test plays the robot's voice into the mic)."""
 
     def __init__(self, player):
         self.p, self.cancel, self.calls = player, None, []
+        self.gesture = FakeGesture()
+        self.stt = FakeSTT()
         self.speak = threading.Event()
         self.done_speaking = threading.Event()
 
@@ -128,9 +166,9 @@ VAD = {"threshold": 0.5, "neg_threshold": 0.35, "silence_ms": 300, "min_speech_m
        "max_utterance_s": 30, "echo_tail_ms": 300, "smart_turn": False}
 
 
-def conversation(tmp_path):
+def conversation(tmp_path, shadow=True):
     fp = FakePipeline(player())
-    cfg = {"vad": VAD, "bargein": {**SETTINGS, "shadow": True, "merge_before_audio": True}}
+    cfg = {"vad": VAD, "bargein": {**SETTINGS, "shadow": shadow, "merge_before_audio": True, "aec": "none"}}
     conv = DuplexConversation(fp, cfg, 0, 0, tmp_path, listener=FakeListener(VAD))
     return conv, fp
 
@@ -196,3 +234,77 @@ def test_its_own_voice_is_not_a_turn_and_talking_over_it_is_logged(tmp_path):
     assert [a["action"] for a in info["actions"]] == ["duck", "stop"] and info["heard"][0]["file"] == "heard_01.wav"
     duplex, rate = sf.read(tmp_path / "turn_01" / "duplex.wav")
     assert rate == 16000 and duplex.shape[1] == 2
+
+
+def test_talking_over_it_ducks_stops_and_becomes_the_next_turn(tmp_path):
+    """Barge-in switched on (shadow = false): volume and body duck, the reply is cut, what you said is answered."""
+    conv, fp = conversation(tmp_path, shadow=False)
+    c = Clock()
+    c.frames(conv, 20, 0.05)
+    c.frames(conv, 12, 0.0)
+    fp.speak.set()
+    wait_for(lambda: conv.robot_state() == "speaking")
+    for k in range(400):
+        conv.player.levels.append((c.t + 0.02 * k, rms_of(-20)))
+    c.frames(conv, 60, rms_of(-35))  # only its own voice
+    assert fp.gesture.ducks == [] and conv.player.gain_target == 1.0
+    c.frames(conv, 12, rms_of(-20))  # you start talking: body duck after 0.3 s, the volume stays (duck_gain 1)
+    assert fp.gesture.ducks == [True] and conv.player.gain_target == 1.0 and not conv.token.is_set()
+    c.frames(conv, 15, rms_of(-20))  # still talking at 0.7 s: stop
+    assert conv.token.is_set() and conv.token.reason == "barge-in"
+    fp.done_speaking.set()
+    wait_for(lambda: not conv.thread.is_alive())
+    c.frames(conv, 12, 0.0)  # you stop: your words become the next turn, and the body moves again
+    wait_for(lambda: len(fp.calls) == 2)
+    assert fp.gesture.ducks == [True, False]
+    fp.speak.set()
+    fp.done_speaking.set()
+
+
+def short_burst_over_the_reply(tmp_path, stt):
+    conv, fp = conversation(tmp_path, shadow=False)
+    fp.stt = stt
+    c = Clock()
+    c.frames(conv, 20, 0.05)
+    c.frames(conv, 12, 0.0)
+    fp.speak.set()
+    wait_for(lambda: conv.robot_state() == "speaking")
+    for k in range(400):
+        conv.player.levels.append((c.t + 0.02 * k, rms_of(-20)))
+    c.frames(conv, 60, rms_of(-35))
+    c.frames(conv, 12, rms_of(-20))  # 0.38 s: "Stop." or "Yeah."
+    assert fp.gesture.ducks == [True] and conv.player.gain_target == 1.0  # body still, voice at full volume
+    c.frames(conv, 5, rms_of(-35))   # the robot alone: the run ended -> check (the volume stays down until it answers)
+    assert any(a["action"] == "check" for a in conv.detector.actions)
+    return conv, fp, c
+
+
+def test_short_stop_word_stops_it(tmp_path):
+    conv, fp, c = short_burst_over_the_reply(tmp_path, FakeSTT("Stop."))
+    wait_for(lambda: conv.check_results or conv.check_pending is None)  # answered (handled at the next frame)
+    c.frames(conv, 1, rms_of(-35))
+    assert conv.token.is_set() and conv.token.reason == "barge-in"
+    assert fp.stt.heard and fp.stt.heard[0] >= 12 * 512  # the run's audio (+ a little around it) was transcribed
+    assert conv.detector.actions[-1] == {**conv.detector.actions[-1], "action": "stop", "by": "words", "text": "Stop."}
+    fp.done_speaking.set()
+
+
+def test_short_backchannel_lets_it_go_on(tmp_path):
+    conv, fp, c = short_burst_over_the_reply(tmp_path, FakeSTT("Yeah."))
+    wait_for(lambda: conv.check_results or conv.check_pending is None)
+    c.frames(conv, 1, rms_of(-35))
+    assert not conv.token.is_set() and conv.player.gain_target == 1.0 and fp.gesture.ducks == [True, False]
+    fp.done_speaking.set()
+
+
+def test_slow_word_check_gives_up(tmp_path):
+    conv, fp, c = short_burst_over_the_reply(tmp_path, FakeSTT("Stop.", delay=0.3))
+    assert conv.check_pending is not None  # still waiting for the words
+    c.frames(conv, 40, rms_of(-35))  # 1.3 s on the session clock: past the 1 s limit
+    assert conv.check_pending is None and fp.gesture.ducks == [True, False]
+    assert conv.detector.actions[-1]["text"] == "(too slow)"
+    wait_for(lambda: conv.check_results)
+    c.frames(conv, 1, rms_of(-35))  # the late "Stop." is ignored
+    assert not conv.token.is_set() and conv.detector.actions[-1]["action"] == "late"
+    fp.done_speaking.set()
+

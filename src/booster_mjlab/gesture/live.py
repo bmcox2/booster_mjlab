@@ -17,6 +17,7 @@ processes on one machine share):
     POST /piece  {turn, index, text, audio, sample_rate, words, play_time, tags}   a voiced piece, queued to play
     POST /end    {turn, played: [...], ended}         the reply finished; when each piece really played
     POST /cancel {turn, t, reason}                    barge-in: the reply was cut off at t; idle from now on
+    POST /duck   {turn, on, gain, t}                  barge-in: maybe interrupted: arms shrink, head holds (on)
     GET  /health                                      {"ok": true, "live": true, ...}
 
 Motion belongs 0.44 s *before* its audio (hands lead the voice). Pieces after the first are voiced
@@ -161,6 +162,16 @@ def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> 
                            "body": {"turn": name, "index": c["index"], "text": c["text"], "sample_rate": rate,
                                     "audio": base64.b64encode(pcm.tobytes()).decode(), "words": words,
                                     "tags": c.get("tags", []), "mood": tts.get("mood")}})
+        bj = turn / "bargein.json"
+        if bj.exists():  # barge-in body ducks, when the session acted on them (not shadow mode)
+            info = json.loads(bj.read_text())
+            if not info.get("shadow", True):
+                start = base + ev.get("endpoint", 0.0)  # bargein.json times count from the end of your turn
+                for a in info.get("actions", []):
+                    if a["action"] in ("duck", "unduck"):
+                        events.append({"at": start + a["t"], "path": "/duck",
+                                       "body": {"turn": name, "on": a["action"] == "duck",
+                                                "gain": info.get("settings", {}).get("body_duck_gain", 0.4)}})
         if "cancel" in ev:
             events.append({"at": base + ev["cancel"], "path": "/cancel",
                            "body": {"turn": name, "reason": tts.get("reason", "replay")}})
@@ -316,6 +327,11 @@ def live(cfg: LiveCfg) -> dict:
                      if info else "nothing planned past now")
                   + f"; event took {1000 * sent:.0f} ms to arrive, planning {1000 * plan_s:.0f} ms")
             return
+        if kind == "duck":  # barge-in body duck (notes/barge_in_plan.md B3)
+            f = stream.duck(int(now_frame()), bool(body.get("on")), float(body.get("gain", 0.4)))
+            turn.setdefault("ducks", []).append({"on": bool(body.get("on")), "t": body.get("t"), "recv": recv,
+                                                 "from": frame_time(f)})
+            return
         if kind == "piece" and turn.get("cancelled"):
             return  # voiced before the cut, never played
         if kind == "piece":
@@ -452,7 +468,7 @@ def live(cfg: LiveCfg) -> dict:
                 self._send(400, {"ok": False, "error": str(e)})
                 return
             kind = self.path.strip("/")
-            if kind in ("begin", "piece", "end", "cancel"):
+            if kind in ("begin", "piece", "end", "cancel", "duck"):
                 jobs.put({"kind": kind, "body": body, "recv": recv})
                 self._send(200, {"ok": True})
             elif kind == "reply":  # the offline service's request: motion is already made live
@@ -489,9 +505,9 @@ def live(cfg: LiveCfg) -> dict:
                         procs[turn] = subprocess.Popen([*cfg.replay_player.split(), w])
 
                     threading.Timer(delay, play).start()
-            elif e["path"] == "/cancel":
+            elif e["path"] in ("/cancel", "/duck"):
                 body["t"] = time.monotonic()
-                if body["turn"] in procs:  # the recorded voice stops where it was cut
+                if e["path"] == "/cancel" and body["turn"] in procs:  # the recorded voice stops where it was cut
                     procs[body["turn"]].terminate()
             else:
                 body["played"] = [None if p is None else start + p for p in e["played_at"]]

@@ -49,7 +49,10 @@ class Chunker:
         while True:
             cut = None
             for m in BOUNDARY.finditer(self.buffer):  # context tags ({wave}) aren't words
-                if context.words_without_tags(self.buffer[:m.end()]) >= self._min():
+                head = self.buffer[:m.end()]
+                if head.count("[") > head.count("]"):
+                    continue  # never cut inside [...] (a marker or a voice direction must stay whole)
+                if context.words_without_tags(head) >= self._min():
                     cut = m.end()
                     break
             if cut is None and context.words_without_tags(self.buffer) > self.max_words:
@@ -78,7 +81,10 @@ class Player:
     when each chunk started, and counts silence while waiting for a chunk that isn't ready.
     """
 
-    def __init__(self, device: int, sample_rate: int, block: int = 480):  # 480 = 20 ms at 24 kHz
+    def __init__(self, device: int | None, sample_rate: int, block: int = 480,  # 480 = 20 ms at 24 kHz
+                 audio_cfg: dict | None = None):
+        """audio_cfg: the [audio] table; speaker_output = "sounddevice" (a sound card, `device`) or "booster_sdk"
+        (the K1's Booster SDK PCM stream player, SdkOutput below)."""
         self.sample_rate = sample_rate
         self.chunks: collections.deque = collections.deque()
         self.done = threading.Event()
@@ -87,7 +93,14 @@ class Player:
         # echo estimate; and, when `recording` is a list, the blocks themselves (duplex.wav). Not reset by begin().
         self.levels: collections.deque = collections.deque(maxlen=500)  # 10 s of 20 ms blocks
         self.recording: list | None = None
+        # Echo cancelling (speech/echo.py): when a deque, every block (time it reaches the speaker, samples) goes here
+        # too, for the reader (duplex.py) to feed the canceller in time order. Never reset.
+        self.reference: collections.deque | None = None
         self.begin()
+        if (audio_cfg or {}).get("speaker_output", "sounddevice") == "booster_sdk":
+            self.stream = SdkOutput(audio_cfg, sample_rate, block, self._callback)
+            self.latency = self.stream.latency
+            return
         self.stream = sd.OutputStream(samplerate=sample_rate, channels=1, dtype="float32",
                                       blocksize=block, device=device, callback=self._callback)
         self.stream.start()
@@ -135,6 +148,8 @@ class Player:
         self.levels.append((at, float(np.sqrt(np.mean(out * out)))))
         if self.recording is not None:
             self.recording.append((at, out.copy()))
+        if self.reference is not None:
+            self.reference.append((at, out.copy()))
 
     def _fill(self, outdata, frames):
         out = outdata[:, 0]
@@ -182,6 +197,59 @@ class Player:
         self.stream.close()
 
 
+class SdkOutput:
+    """The K1's Booster SDK PCM stream player as the Player's speaker ([audio] speaker_output = "booster_sdk").
+    UNTESTED until the robot (notes/barge_in_plan.md B4): Booster's echo-cancelled mic (naec) may only remove the robot's
+    voice when the voice goes through Booster's own player. Written from the SDK 1.6.3 example
+    (PlayerInitOptions + kPcmStream, PushPcmStream).
+
+    The SDK takes pushed bytes instead of calling us, so a thread calls the Player's own fill function every block and
+    pushes the result, staying `ahead_s` ahead of real time so the SDK never runs dry. Everything the Player does (timing,
+    volume, cuts, the echo reference) is unchanged. latency = ahead_s + the SDK's own delay ([audio]
+    sdk_output_latency_ms, a guess until bench/echo_probe.py measures the real speaker -> mic delay)."""
+
+    def __init__(self, cfg: dict, rate: int, block: int, fill) -> None:
+        import booster_robotics_sdk_python as br
+
+        from speech.booster_audio import manager
+
+        self.rate, self.block, self.fill = rate, block, fill
+        self.ahead_s = cfg.get("sdk_output_ahead_ms", 60) / 1000
+        self.latency = self.ahead_s + cfg.get("sdk_output_latency_ms", 100) / 1000
+        self.player = manager(cfg).CreatePlayer()
+        opts = br.PlayerInitOptions()
+        opts.source_type = br.AudioSourceType.kPcmStream
+        opts.source_uri = "pcm_stream"
+        opts.sample_rate_hz, opts.channels, opts.bits_per_sample = rate, 1, 16
+        self.player.Init(opts)
+        self.player.Start()
+        self.running = True
+        self.thread = threading.Thread(target=self._run, daemon=True, name="sdk-speaker")
+        self.thread.start()
+
+    def _run(self) -> None:
+        buf = np.zeros((self.block, 1), np.float32)
+        t_next = time.monotonic()
+        while self.running:
+            self.fill(buf, self.block, None, None)
+            pcm = (np.clip(buf[:, 0], -1.0, 1.0) * 32767).astype("<i2")
+            self.player.PushPcmStream(pcm.tobytes())
+            t_next += self.block / self.rate
+            wait = t_next - self.ahead_s - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            elif wait < -0.5:  # fell far behind (a stall): start again from now instead of rushing
+                t_next = time.monotonic()
+
+    def stop(self) -> None:
+        self.running = False
+        self.thread.join(timeout=1)
+        self.player.Stop()
+
+    def close(self) -> None:
+        self.player.Destroy()
+
+
 def trim_silence(audio: np.ndarray, sample_rate: int, threshold: float = 0.01,
                  keep_before: float = 0.02, keep_after: float = 0.04) -> tuple[np.ndarray, float]:
     """Kokoro pads every piece with ~0.25 s of silence before and ~0.45 s after the voice, so two
@@ -221,6 +289,9 @@ def simulate_playback(ready: list[float], durations: list[float]) -> tuple[list[
         starts.append(start)
         end = start + d
     return starts, gaps
+
+
+FALLBACK_SPOKEN = "Sorry, what was that?"  # said when the reply had nothing speakable in it
 
 
 def heard_text(chunks: list[dict], cut_s: float, sample_rate: int) -> str:
@@ -270,8 +341,9 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
     reply["tagged_text"] keeps the tags.
 
     cancel (speech.cancel.CancelToken, barge-in): when set, the speaker fades out at once, the gesture service
-    gets "cancel", the LLM stream is closed and pieces not yet voiced are dropped. reply["text"] is then only
-    what was heard, ending in "..." ("" if nothing played; the full text is in reply["full_text"]), and
+    gets "cancel", the LLM stream is closed and pieces not yet voiced are dropped. reply["text"] is then the reply
+    up to the end of the sentence that was cut (llm.whole_sentences; "" if nothing played; what the LLM wrote is in
+    reply["full_text"]), and
     tts_info has "interrupted_at_s" (seconds into the reply audio, None if nothing played) and "heard_text".
     """
     def cancelled() -> bool:
@@ -381,6 +453,9 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
         print()
     if not cancelled():
         send(chunker.flush())
+        if sent == 0 and context.MARKER.search(reply["text"]):  # it wrote only a note like "[unclear]"
+            reply["text"] = FALLBACK_SPOKEN
+            send([FALLBACK_SPOKEN])
     chunk_queue.put(None)
     timer.mark("llm_first_token", llm_start + reply["first_token_seconds"])
     timer.mark("llm_first_sentence", llm_start + reply["first_sentence_seconds"])
@@ -444,9 +519,12 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
         heard = heard_text(chunks, cut_s, sample_rate) if cut_s else ""
         interrupted = {"reason": cancel.reason, "interrupted_at_s": None if cut_s is None else round(cut_s, 3),
                        "heard_text": heard}
-        # The history keeps what the person heard, so the LLM knows where it was cut off (the system
-        # prompt explains the "..."); nothing heard = an empty reply, which the history leaves out.
-        reply.update(full_text=reply["text"], text=heard + "..." if heard else "", interrupted=interrupted)
+        # The history keeps whole sentences (up to the end of the one that was cut), and the person's next message
+        # says where they cut in (llm.interrupted_note). Never a broken sentence or "...": the model copies those
+        # into later replies (2026-12-08). Nothing heard = an empty reply, which the history leaves out.
+        from speech.llm import whole_sentences
+        reply.update(full_text=reply["text"], text=whole_sentences(reply["text"], heard) if heard else "",
+                     interrupted=interrupted)
         timer.mark("cancel", cancel.at)
         if player is not None and player.ended_at is not None:
             timer.mark("playback_stop", player.ended_at + player.latency)  # the voice is silent at the speaker

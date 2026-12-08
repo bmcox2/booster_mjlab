@@ -230,6 +230,21 @@ class Modulation:
     def __init__(self) -> None:
         self.keys: list[tuple[float, float, float]] = [(0.0, 0.0, 0.0)]  # (frame, gain - 1, head pitch)
         self.events: list[tuple[str, float, float, float]] = []  # (kind, center frame, amplitude, length frames)
+        # Body duck (barge-in, notes/barge_in_plan.md B3): 0 = off, 1 = arms at duck_gain of their size and the head
+        # held at head_hold. Piecewise linear like the mood, smoothed (smoothstep) where it is used.
+        self.duck_keys: list[tuple[float, float]] = [(0.0, 0.0)]
+        self.duck_gain = 0.4
+        self.head_hold: np.ndarray | None = None
+
+    def duck_level(self, f) -> np.ndarray:
+        k = np.array(self.duck_keys)
+        w = np.interp(np.asarray(f, float), k[:, 0], k[:, 1])
+        return w * w * (3 - 2 * w)
+
+    def set_duck(self, start: float, ramp: float, target: float) -> None:
+        """From frame ``start``, move the duck from where it is to ``target`` (0 or 1) over ``ramp`` frames."""
+        w0 = float(np.interp(start, *np.array(self.duck_keys).T))
+        self.duck_keys = [k for k in self.duck_keys if k[0] < start] + [(start, w0), (start + max(ramp, 1.0), target)]
 
     def level(self, f: float) -> tuple[float, float]:
         k = np.array(self.keys)

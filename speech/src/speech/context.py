@@ -7,7 +7,9 @@ The LLM may mark words with tags in curly braces, right before the word they bel
 
 Tags are never spoken. Each voiced piece is cleaned here before TTS (``extract``), and its tags,
 timed to their words with the TTS word times (``timed``), go to the gesture service with the piece.
-Square brackets are left alone on purpose: Orpheus reads ``[cheerful]`` as a voice direction.
+Square brackets are left alone on purpose: Orpheus reads ``[cheerful]`` as a voice direction. Except the speech
+loop's own notes to the LLM, ``[unclear]`` and ``[interrupted: ...]`` (MARKER): the model sometimes writes one as
+its whole reply (2026-12-08: "[unclear]" was spoken as "unclear"). They are removed like tags.
 
 Known tags (anything else is dropped and logged): ``mood:<name>`` (whole reply, first thing in it),
 ``emph`` (the next word is the key word), ``wave`` (quick), ``wave:long``, ``point:you``, ``point:me``, ``big``,
@@ -19,6 +21,7 @@ from __future__ import annotations
 import re
 
 TAG = re.compile(r"\{\s*([A-Za-z_]+(?::[A-Za-z_]+)?)\s*\}")
+MARKER = re.compile(r"\[\s*(?:unclear|interrupted\b[^\]]*)\]", re.I)  # the loop's notes to the LLM: never spoken
 OPEN_TAIL = re.compile(r"\{[^{}]{0,20}$")  # a tag still being written at the end of the stream
 NAMES = {"emph", "wave", "wave:long", "point:you", "point:me", "big", "arms_up", "nod", "shake"}
 MOODS = {"happy", "sad", "excited", "calm", "neutral"}
@@ -33,6 +36,7 @@ def extract(text: str) -> tuple[str, list[dict]]:
     ``clean.split()`` of the word the tag belongs to (the next word; a tag inside a word belongs to that
     word). A tag after the last word gets ``word`` = number of words (the caller carries it over to the
     next piece). Unknown tags get ``"dropped": "unknown"``. Stray braces are removed."""
+    text = MARKER.sub(" ", text)
     tags, out, pos = [], [], 0
     for m in TAG.finditer(text):
         out.append(text[pos:m.start()])
@@ -134,5 +138,5 @@ class TagCarry:
 
 
 def words_without_tags(text: str) -> int:
-    """Word count the chunker should use: tags aren't words."""
-    return len(TAG.sub(" ", text).split())
+    """Word count the chunker should use: tags and markers aren't words."""
+    return len(TAG.sub(" ", MARKER.sub(" ", text)).split())

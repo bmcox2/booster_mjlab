@@ -22,6 +22,7 @@ decisions). bench/bargein_bench.py replays them with other settings.
 
 from __future__ import annotations
 
+import collections
 import threading
 import time
 from pathlib import Path
@@ -31,6 +32,7 @@ import numpy as np
 from speech.audio import save_wav
 from speech.bargein import BargeInDetector, DuplexRecorder, playback_level, save_turn
 from speech.cancel import CancelToken
+from speech.echo import EchoSimulator, ReferenceStream, drain, make_canceller
 from speech.timing import TurnTimer
 from speech.tts import KOKORO_SAMPLE_RATE
 from speech.vad import SAMPLE_RATE, Listener
@@ -44,9 +46,16 @@ class DuplexConversation:
         self.merge = bool(self.bcfg.get("merge_before_audio", True))
         self.echo_tail_s = cfg["vad"]["echo_tail_ms"] / 1000
         self.min_speech_s = cfg["vad"]["min_speech_ms"] / 1000
-        self.listener = listener or Listener(cfg["vad"], in_dev)  # (tests pass a fake one)
+        self.listener = listener or Listener(cfg["vad"], in_dev, cfg["audio"])  # (tests pass a fake)
         self.detector = BargeInDetector(self.bcfg)
         self.player = pipeline.player(out_dev)
+        # Echo (speech/echo.py): the Player's output, timed, feeds the canceller (and the simulator, if on).
+        self.player.reference = collections.deque(maxlen=500)
+        self.ref = ReferenceStream()
+        self.aec = make_canceller(self.bcfg.get("aec", "webrtc"), self.bcfg.get("aec_settings"))
+        sim = self.bcfg.get("simulate", {})
+        self.sim = EchoSimulator(sim) if sim.get("enabled") else None
+        self.lead_s = self.bcfg.get("reference_lead_ms", 50) / 1000
         self.turn_number = 0
         self.thread: threading.Thread | None = None
         self.result: dict | None = None
@@ -59,6 +68,14 @@ class DuplexConversation:
         self.record_until: float | None = None  # after the voice stops: keep recording the echo tail
         self.ignore_until = 0.0  # echo tail: the mic doesn't count for a new turn until then
         self.heard: list[dict] = []  # utterances during the reply (ignored in shadow mode)
+        self.body_ducked = False  # the gesture service was told to hold still (barge-in body duck)
+        # Word check (bargein.py "check"): the last few seconds of the cancelled mic, a transcription running in the
+        # background, and its answer, picked up by the main loop.
+        self.recent: collections.deque = collections.deque(maxlen=200)  # (time at frame end, frame), ~6 s
+        self.check_results: collections.deque = collections.deque()
+        self.check_pending: float | None = None  # when the pending check started (None: nothing pending)
+        self.check_timeout_s = self.bcfg.get("word_check_timeout_ms", 1000) / 1000
+        self.stop_words = tuple(self.bcfg.get("stop_words", ())) or None
 
     # ------------------------------------------------------------------------------------------- state
 
@@ -72,6 +89,9 @@ class DuplexConversation:
 
     def run(self) -> None:
         mode = "shadow (detects and logs only)" if self.shadow else "on"
+        sim = self.bcfg.get("simulate", {})
+        print(f"Echo cancelling: {self.aec.name}" + (f"; SIMULATED echo {sim.get('echo_db', 0):+.0f} dB, "
+                                                       f"{sim.get('delay_ms', 60):.0f} ms" if self.sim else ""))
         print(f"Hands-free, mic always on; barge-in {mode}"
               + ("; Enter while it talks = interrupt it" if self.bcfg.get("key", True) else "")
               + ". Ctrl+C to quit.\n")
@@ -96,10 +116,19 @@ class DuplexConversation:
         if state != self.state:
             self.transition(self.state, state, t)
             self.state = state
-        if self.recorder is not None:
-            self.recorder.add_mic(frame, t)
+        # Echo: the robot's voice that has played by now goes to the canceller (and the simulator) first.
+        drain(self.player, self.ref, t + self.lead_s, [s for s in (self.aec, self.sim) if s is not None])
+        raw = frame
+        if self.sim is not None:  # rehearsal: the mic as a robot would hear it (its own voice, its noise)
+            frame = self.sim.add(frame, self.ref.index(t - len(frame) / SAMPLE_RATE))
+        clean = self.aec.process(frame)
+        if self.recorder is not None:  # the raw mic: the bench re-applies the simulator and the canceller itself
+            self.recorder.add_mic(raw, t, clean if (self.aec.name != "none" or self.sim is not None) else None)
             if self.record_until is not None and t >= self.record_until:
                 self.finish_recording()
+        frame = clean  # everything below hears the cancelled mic
+        self.recent.append((t, frame))
+        self.collect_checks(t, state)
         ep = self.listener.endpointer
         prob = self.listener.detector.prob(frame)
         gated = prob
@@ -130,14 +159,71 @@ class DuplexConversation:
 
     def act(self, action: str, t: float) -> None:
         print(f"\n[barge-in{' (shadow)' if self.shadow else ''}] {action}")
+        if action == "check":  # the words decide (in the background; the volume stays down meanwhile)
+            self.start_check(t)
+            return
         if self.shadow:
             return
+        gesture = getattr(self.pipeline, "gesture", None)
         if action == "duck":
-            self.player.set_gain(self.bcfg.get("duck_gain", 0.3))
+            gain = self.bcfg.get("duck_gain", 1.0)  # 1 = no volume dip (2026-12-08: a dip then back up sounded unnatural)
+            if gain < 1.0:
+                self.player.set_gain(gain)
+            if gesture is not None:  # the body goes still too: the robot visibly listens
+                gesture.duck(True, self.bcfg.get("body_duck_gain", 0.4))
+                self.body_ducked = True
         elif action == "unduck":
-            self.player.set_gain(1.0)
+            if self.bcfg.get("duck_gain", 1.0) < 1.0:
+                self.player.set_gain(1.0)
+            if gesture is not None and self.body_ducked:
+                gesture.duck(False)
+                self.body_ducked = False
         elif action == "stop" and self.token is not None:
-            self.token.set("barge-in")
+            self.token.set("barge-in")  # the body stays still while you talk; released when your turn ends
+
+    # ------------------------------------------------------------------------------------------- word check
+
+    def start_check(self, t: float) -> None:
+        a = self.detector.actions[-1]
+        lo, hi = a["run_start"] - 0.2, a["run_end"] + 0.1  # a little before and after the run
+        audio = [f for ft, f in self.recent if lo <= ft and ft - len(f) / SAMPLE_RATE <= hi]
+        stt = getattr(self.pipeline, "stt", None)
+        if not audio or stt is None:
+            self.check_results.append((t, "", "unduck"))
+            return
+        clip = np.concatenate(audio)
+        self.check_pending = t
+        token = self.token
+
+        def work():
+            from speech.bargein import STOP_WORDS, say_stop
+            try:
+                text = stt.transcribe(clip)["text"]
+            except Exception as e:  # no network: keep talking
+                text = f"(speech-to-text failed: {type(e).__name__})"
+                self.check_results.append((t, text, "unduck", token))
+                return
+            self.check_results.append((t, text, say_stop(text, self.stop_words or STOP_WORDS), token))
+
+        threading.Thread(target=work, daemon=True, name="word-check").start()
+
+    def collect_checks(self, t: float, state: str) -> None:
+        """Act on finished word checks; give up on one that takes too long (the volume comes back)."""
+        while self.check_results:
+            started, text, decision, *rest = self.check_results.popleft()
+            if (rest and rest[0] is not self.token) or (rest and self.check_pending != started):
+                self.detector.resolve(t, text, "late")  # an earlier reply's, or gave up on it already: ignore
+                continue
+            self.check_pending = None
+            self.detector.resolve(t, text, decision if state == "speaking" else "late")
+            print(f'[barge-in{" (shadow)" if self.shadow else ""}] heard "{text}" -> {decision} '
+                  f"({t - started:.2f} s)")
+            if state == "speaking":
+                self.act(decision, t)
+        if self.check_pending is not None and t - self.check_pending > self.check_timeout_s:
+            self.check_pending = None
+            self.detector.resolve(t, "(too slow)", "unduck")
+            self.act("unduck", t)
 
     # ------------------------------------------------------------------------------------------- turns
 
@@ -168,6 +254,10 @@ class DuplexConversation:
 
     def start_turn(self, audio: np.ndarray, u) -> None:
         self.finish_recording()
+        gesture = getattr(self.pipeline, "gesture", None)
+        if self.body_ducked and gesture is not None:  # you finished talking: the robot moves again as it answers
+            gesture.duck(False)
+            self.body_ducked = False
         self.turn_number += 1
         self.turn = self.session / f"turn_{self.turn_number:02d}"
         self.token = CancelToken()

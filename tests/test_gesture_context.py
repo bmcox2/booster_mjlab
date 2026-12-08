@@ -174,3 +174,15 @@ def test_mood_shifts_head_and_fades_after_the_reply(stream):
     g = now + 250 + round(5.5 * FPS)
     assert np.allclose(jp[g:g + 20], raw[g:g + 20])  # back to neutral
     _consistent(s)
+
+
+def test_modulation_duck_ramps_smoothly_and_releases():
+    m = Modulation()
+    m.set_duck(100, 10, 1.0)
+    w = m.duck_level(np.arange(0, 200))
+    assert w[99] == 0 and w[110] == 1 and w[150] == 1 and np.all(np.diff(w) >= 0)
+    assert np.diff(w)[[100, 108]].max() < 0.2  # eases in (smoothstep), no step
+    m.set_duck(150, 20, 0.0)
+    w = m.duck_level(np.arange(0, 200))
+    assert w[149] == 1 and w[170] == 0 and w[199] == 0
+

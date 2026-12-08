@@ -14,7 +14,8 @@
 #                                                         read memory-mapped; `uv run gesture clip-pack` makes it
 #                                                         next to clips_v0.npz; skipped if unchanged)
 #   tools/ground_clip.py                                  the planner's foot lock uses its leg model
-#   speech/                                               the speech loop (no runs/, no .env unless --keys)
+#   speech/                                               the speech loop + bench/ (echo_probe.py, bargein_bench.py)
+#                                                         (no runs/, no .env unless --keys)
 #   tools/robot_conversation.sh                           starts everything on the robot
 #   replay/{ctx_commands,ctx_script}                      two recorded sessions to replay without a mic (3 MB)
 #   tools/robot_audio.sh                                  finds the USB mic / speaker for the speech loop
@@ -47,7 +48,7 @@ pack() {  # code + policy as a tar stream, laid out as on the robot
   cp -r src/booster_mjlab/gesture src/booster_mjlab/deploy "$stage/src/booster_mjlab/"
   cp -r src/booster_mjlab/robots/booster_k1 "$stage/src/booster_mjlab/robots/"
   cp "$POLICY" "$stage/policy/y1r48dhc.onnx"
-  cp -r speech/src speech/models speech/pyproject.toml speech/uv.lock speech/config.toml speech/config.robot.toml \
+  cp -r speech/src speech/bench speech/models speech/pyproject.toml speech/uv.lock speech/config.toml speech/config.robot.toml \
     "$stage/speech/"
   cp tools/robot_conversation.sh tools/robot_audio.sh tools/ground_clip.py "$stage/tools/"
   # Two short scripted sessions to replay on the robot without a mic (robot_conversation.sh --replay <name>).

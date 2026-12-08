@@ -163,3 +163,46 @@ def test_replay_events_cancel_an_interrupted_turn(tmp_path):
     base = ev[0]["at"] - 1.0
     assert round(ev[2]["at"] - base, 2) == 2.3 and ev[2]["body"]["reason"] == "key"
     assert ev[3]["played_at"][1] is None
+
+
+def test_body_duck_shrinks_the_arms_holds_the_head_and_comes_back(stream):
+    """Barge-in body duck (notes/barge_in_plan.md B3)."""
+    s = stream
+    while s.n < 1300:
+        s.extend_idle()
+    now = 1100
+    s.speak(voice(3.0, 0.2), [], now + 40, now)  # lively speaking motion from ~1120
+    before = s.snapshot(10 ** 9)
+    start = s.duck(now + 50, True, gain=0.4)
+    after = s.snapshot(10 ** 9)
+    np.testing.assert_array_equal(before["joint_pos"][:start], after["joint_pos"][:start])
+    ar, hd = s.arm_idx, s.head_idx
+    held = slice(start + 10, start + 60)  # fully ducked (ramp 0.15 s = 7.5 frames)
+    spread = lambda jp: np.abs(jp[held][:, ar] - s.rest[ar]).mean()
+    assert abs(spread(after["joint_pos"]) / spread(before["joint_pos"]) - 0.4) < 0.05
+    assert np.ptp(after["joint_pos"][held][:, hd], axis=0).max() < 1e-6  # the head is still
+    end = s.duck(start + 60, False)
+    back = s.snapshot(10 ** 9)
+    late = slice(end + 20, end + 60)  # ramp off 0.3 s = 15 frames
+    np.testing.assert_allclose(back["joint_pos"][late], before["joint_pos"][late], atol=1e-9)
+    speed = np.abs(np.diff(back["joint_pos"][start - 5:end + 30], axis=0)) * FPS
+    assert speed.max() < 10.0  # no jerk going in or out
+    s.mod.head_hold = None
+
+
+def test_replay_events_send_ducks_of_a_session_that_acted(tmp_path):
+    turn = tmp_path / "2026-01-01_00-00-00" / "turn_01"
+    turn.mkdir(parents=True)
+    rate = 24000
+    wavfile.write(turn / "reply.wav", rate, np.zeros(3 * rate, np.int16))
+    chunks = [{"index": 0, "text": "Once upon a time,", "start_sample": 0, "audio_seconds": 1.0, "ready_s": 1.7, "played_s": 1.72}]
+    (turn / "tts.json").write_text(json.dumps({"chunks": chunks, "words": []}))
+    (turn / "timing.json").write_text(json.dumps({"events": {"endpoint": 0.4, "llm_first_chunk": 1.0, "playback_end": 2.72}}))
+    actions = [{"t": 1.5, "action": "duck"}, {"t": 1.7, "action": "unduck"}]
+    (turn / "bargein.json").write_text(json.dumps({"shadow": False, "actions": actions, "settings": {"body_duck_gain": 0.5}}))
+    ev = replay_events(turn.parent, gap_s=1.5)
+    ducks = [e for e in ev if e["path"] == "/duck"]
+    base = ev[0]["at"] - 1.0
+    assert [(round(e["at"] - base, 2), e["body"]["on"], e["body"]["gain"]) for e in ducks] == [(1.9, True, 0.5), (2.1, False, 0.5)]
+    (turn / "bargein.json").write_text(json.dumps({"shadow": True, "actions": actions}))
+    assert not [e for e in replay_events(turn.parent, gap_s=1.5) if e["path"] == "/duck"]  # shadow: nothing happened

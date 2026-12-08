@@ -66,6 +66,13 @@ class GestureClient:
             body["audio"] = base64.b64encode(pcm.tobytes()).decode()
         self.events.put((kind, body))
 
+    def duck(self, on: bool, gain: float = 0.4) -> None:
+        """Barge-in body duck (notes/barge_in_plan.md B3): on = the robot may be being interrupted, so its arm gestures
+        shrink to `gain` of their size and its head holds still; off = back to normal."""
+        import time
+
+        self.live_event("duck", {"on": bool(on), "gain": float(gain), "t": time.monotonic()})
+
     def _send_events(self) -> None:
         while True:
             kind, body = self.events.get()

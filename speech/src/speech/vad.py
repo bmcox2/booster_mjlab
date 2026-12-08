@@ -34,7 +34,6 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-import sounddevice as sd
 import soundfile as sf
 
 from speech.audio import find_device, save_wav
@@ -228,7 +227,11 @@ class Listener:
     """The microphone, always on, cut into utterances. pause()/resume() around the robot's own
     speech, so it doesn't hear itself through the laptop speakers (no echo cancellation yet)."""
 
-    def __init__(self, cfg: dict, device: int):
+    def __init__(self, cfg: dict, device: int | None, audio_cfg: dict | None = None):
+        """audio_cfg: the [audio] table; its mic_source picks the sound card (default) or the Booster SDK stream
+        (speech/mic.py)."""
+        from speech.mic import open_mic
+
         self.cfg = cfg
         self.detector = SpeechDetector()
         self.endpointer = Endpointer(cfg, TurnDetector() if cfg.get("smart_turn") else None)
@@ -236,14 +239,12 @@ class Listener:
         self.listening = True
         self.ignore_until = 0.0
 
-        def callback(indata, n_frames, time_info, status):
-            # Runs on the audio thread every 32 ms: only copy the frame + its arrival time.
+        def callback(frame, t):
+            # Runs on the audio thread every 32 ms: only hand the frame + its arrival time over.
             if self.listening:
-                self.frames.put((indata[:, 0].copy(), time.monotonic()))
+                self.frames.put((frame, t))
 
-        self.stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32",
-                                     blocksize=FRAME, device=device, callback=callback)
-        self.stream.start()
+        self.stream = open_mic(audio_cfg or {}, device, callback)
 
     def pause(self) -> None:
         self.listening = False
@@ -271,7 +272,6 @@ class Listener:
                 return utterance
 
     def close(self) -> None:
-        self.stream.stop()
         self.stream.close()
 
 
@@ -296,7 +296,7 @@ def bar(prob: float, speaking: bool) -> str:
 
 def live(cfg: dict) -> None:
     device = find_device(load_config()["audio"]["input_device"], "input")
-    listener = Listener(cfg, device)
+    listener = Listener(cfg, device, load_config()["audio"])
     out = RUNS_DIR / "_vad" / datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     print(f"Listening ({describe_rule(cfg)}). Talk, pause, talk. Ctrl+C to stop.\n")
     n = 0

@@ -26,5 +26,30 @@ echo_tail_ms = 300           # after the robot speaks, ignore the mic this long;
 # provider = "groq"          # uncomment if replies are slow on the robot's network (faster, less smart)
 
 [bargein]
-shadow = false               # mic off while the robot talks (the tested half-duplex loop) until barge-in B4's echo
-                             # probe (notes/barge_in_plan.md); Enter still interrupts
+enabled = false              # mic off while the robot talks (the tested half-duplex loop) until barge-in B4's echo
+shadow = false               # probe (notes/barge_in_plan.md); Enter still interrupts. Both must stay false until then:
+                             # either one true switches the always-on mic on (speech/src/speech/duplex.py)
+# --- Barge-in on the K1 (B4), switched by these settings only; nothing in the code changes. Step by step:
+# 1. Probe (stand ~1 m in front of it; step 4 asks you to read a sentence):
+#      SPEECH_PROFILE=robot uv run python bench/echo_probe.py                                    (sound card mic)
+#      ... --source booster_sdk --stream naec        and   ... --stream naec --speaker booster_sdk
+#      ... --source booster_sdk --stream raw --channel 0   (and 1, 2)
+#    Each run: how loud the robot's own voice is at that mic, how much the canceller removes, and the requirement
+#    "you >= 5 dB louder than the robot's voice" PASS/FAIL; it also saves the K1's room response + noise for the
+#    laptop simulator.
+# 2. Pick the mic + speaker with the best "you over the robot's voice" after processing:
+#      naec (Booster's canceller) wins ->  [audio] mic_source = "booster_sdk", sdk_stream = "naec";  aec = "none"
+#                                          (+ speaker_output = "booster_sdk" if naec only worked with --speaker)
+#      otherwise                       ->  keep the sound card (or the best raw channel) with aec = "webrtc"
+#      nothing passes                  ->  lower VOLUME and probe again; or a clip-on USB mic; or stay half-duplex
+# 3. Shadow first: shadow = true (mic stays on, logs only), one conversation with the motors on, then the bench on
+#    its recordings. 4. Then enabled = true, shadow = false.
+# aec = "webrtc"
+
+# [audio]
+# mic_source = "booster_sdk"   # the Booster SDK capture stream instead of the k1_mic sound card
+# sdk_stream = "naec"          # "naec" = Booster's echo-cancelled mic; "raw" = 3 channels (pick one with sdk_channel)
+# sdk_channel = 0
+# sdk_net_if = "127.0.0.1"     # the SDK's network interface (Booster's example passes an interface name like eno1)
+# speaker_output = "booster_sdk"  # the robot's voice through Booster's PCM player instead of the k1_speaker sound card
+# sdk_output_latency_ms = 100  # Booster player delay guess: set it to the probe's "speaker -> mic delay" minus ~60
