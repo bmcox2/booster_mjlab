@@ -1,7 +1,9 @@
 # Onboard Conversation: Plan
 
-Written 2026-11-13, made step-by-step the same day. Target: **a full spoken conversation on the real K1, Thursday
-2026-11-19**, with the robot's own mics and speaker and live gestures. Roadmap step 6 (`roadmap.md`), pulled forward.
+Written 2026-11-13, made step-by-step the same day. Target: **a full spoken conversation on the real K1**, with the
+robot's own mics and speaker and live gestures. Roadmap step 6 (`roadmap.md`), pulled forward. **Status 2026-12-08:**
+the laptop-side build is done and rehearsed (2026-11-17); the robot steps (3 and 5, dated Thursday 2026-11-19 below)
+never happened. The robot part lives on in `robot_session_plan.md`, for the next robot access.
 
 **Decision (Boston, 2026-11-13): everything runs on the robot.** The laptop is only for SSH, testing and rehearsal.
 No laptop-to-robot frame streaming, no laptop speaker. Hiccups get fixed on the robot. This is also the simplest clock

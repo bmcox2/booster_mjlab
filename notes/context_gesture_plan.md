@@ -1,5 +1,8 @@
 # Context Gestures: Plan
 
+**Note 2026-12-08:** "Thursday" below means the robot session planned for 2026-11-19, which never happened; read
+"before / after Thursday" as "before / after the first live conversation on the robot".
+
 Written 2026-11-13. Replaces the sketch in `gesture_plan.md` step 8 ("Context layer") and details step 2 of
 `onboard_plan.md` (Mon 11-16 – Wed 11-18). Sim and laptop first; the robot only receives what passed sim.
 

@@ -1274,31 +1274,91 @@ for S in heldout-val:v0 val:v1; do uv run eval-tracking --task $T --wandb-run-pa
 - **History 10 is worse at 6k and still worse at 10k** (hands +20% on held-out speakers, +17% on val at 10k), even with 4k extra iterations, so no fair 10k no-history run is needed. It learns more slowly and the safety harness quarantined 2.5× more clips at 6k, so part of the gap may be clips it never practised
 - **Experiment closed: keep `y1r48dhc`, no frame stacking in `deploy/` / `booster_deploy`.** Unlike the mjlab study (arXiv 2607.19903), history doesn't help here, maybe because our task observes the reference and joint state directly. If drift or pushes on the robot need it later, try a short history (2–3 frames) rather than 10
 
+## 2026-12-08: barge-in B1–B3 (talk over the robot to stop it): built, tuned and live-tested on the laptop
+
+Speech step 5, plan `notes/barge_in_plan.md` (details, numbers and design there). B1 and B2 were built on 2026-11-24,
+B3 today. Laptop only. **No robot session has happened since 2026-11-12:** the one planned for 2026-11-19 never took
+place, and there will be no robot access for a while; plans updated to "next robot time" (roadmap, `onboard_plan.md`,
+`robot_session_plan.md`).
+
+### Setup
+- Commits: `6d300b1` (B1: cancel a reply, Enter key), `50e96e5` (B2: always-on mic, shadow detector, recordings),
+  `5a4f328` (laptop-speaker analysis), `84fc4bf` (B3, pushed)
+- Run: `uv run gesture live` (repo) + `cd speech && uv run python -m speech.loop --hands-free`; test script
+  `notes/barge_in_test_script.md` (28 lines: A quiet, B talk over it, C backchannels, D pauses)
+- Bench (`speech/`): `uv run python bench/bargein_bench.py runs/<session> --labels vad --words [--sim-echo-db 10]`,
+  `uv run python bench/bargein_sweep.py runs/<session>`, `uv run python bench/echo_probe.py` (robot acoustics probe)
+
+### Runs (sessions in `speech/runs/`)
+| Session | What | Result |
+|---|---|---|
+| (2026-11-24, headset) | B1: Enter interrupts | passed: voice stops at once, history right, sim arms to idle |
+| `2026-11-24_01-40-07` | B2, laptop speakers, shadow, 11 turns | your voice only ~5 dB over the robot's echo; 2/4 caught, 0 false stops |
+| `_echo_probe/2026-12-08_12-30-35_sounddevice` | probe rehearsal, laptop | speaker → mic 47.6 ms (B2: 32–71); room noisy (−20 dBFS) |
+| `2026-12-08_12-52-42` | B3 tuning: headset, script, shadow, 30 turns | tuning data (below) |
+| `2026-12-08_17-08-19` | switched on, script, 39 turns | A, B, D good; C rough (LLM, below); volume dip disliked |
+| `2026-12-08_17-29-58` | switched on, free-form, 25 turns | barge-in fine; "[unclear]" spoken as a reply |
+
+### Results
+- **Echo:** PipeWire's echo canceller did ~nothing on this laptop (3–5 dB over a control; config removed again).
+  **WebRTC AEC3 in-process** (`livekit`, fed the exact Player output): 17–27 dB of the robot's voice removed on the B2
+  turns; a voice ~5 dB over the echo ends ~21–28 dB over it, losing ~1 dB. 1.2% of one laptop core; aarch64 wheel.
+- **Echo limit** (headset session + simulated echo): the canceller erases a voice quieter than the echo. Long
+  interruptions caught: you 11.5 dB over the echo 7/7, 6.5 dB 6/7, 1.5 dB 5/7, 3.5 dB *under* 1/7 → **on the K1 a
+  person at 1 m must be ≥ ~5 dB over the robot's voice at the mic**
+- **Settings** (sweep, 24 × 5 echo levels): `threshold` 0.5, duck 200 ms, stop 500 ms, gap 100 ms + **word check**
+  for short bursts. Headset session: **9/9 interruptions** (incl. "Stop.", quiet "Wait…"), 0 false stops on quiet
+  replies, 1/5 backchannels ("Oh, nice"); stop ~0.5 s after you start
+- **Live (switched on):** Parts A, B, D went well (all 11 cuts real; both pauses merged). Part C's "stops for no
+  reason" were the **LLM copying the history**: interrupted replies were stored as heard words + "...", and after 7 of
+  them it wrote stories ending "One night, she..." Replayed on that history with the real model: old format 4/4 end in
+  "...", heard words alone 4/4 end mid-sentence, **whole sentences + the cut noted on your next message 0/4** (42–56
+  words, with endings)
+- **Free-form:** long cut-in answered cleanly, "Wait, hold up" + follow-up merged; the model replied the bare marker
+  `[unclear]` once (spoken as "unclear")
+
+### Problems & fixes
+- History format → `llm.whole_sentences` + `[interrupted: they heard only up to "..."]` on the next message; prompt line
+- Volume dip (quieter, then louder on a backchannel) felt unnatural → `duck_gain = 1.0` (full volume until it stops)
+- `[unclear]` / `[interrupted]` spoken → stripped before the voice like `{tags}` (`context.MARKER`; other brackets kept for
+  Orpheus), chunker never cuts inside `[...]`, a marker-only reply says "Sorry, what was that?"
+- "Listen." over the robot didn't stop it → added to `STOP_WORDS`
+- Bench: re-aligns each turn's speaker channel before cancelling (per-turn timing error caused false stops at turn starts)
+
+### Takeaways
+- **The laptop's built-in mic is a poor stand-in for the robot** (voice ~5 dB over echo, fan noise close behind); a
+  headset + the echo simulator tests everything except the K1's real acoustics, which B4's probe measures
+- **The LLM copies patterns from its own history**: never store a broken or marked-up reply as its message
+- Robot reactions should feel like a person's: no mechanical aids like volume dips by default
+- B4 (on the K1) is a settings-only recipe: probe each mic option (sound card, Booster `naec`, `raw` channels), pick,
+  shadow, switch on. The robot stays half-duplex until then (`config.robot.toml`)
+
 ## Next
-Current step: **first live conversation on the K1: follow `notes/robot_session_plan.md`** at the next robot time (target Thursday 2026-11-19). Everything laptop-side is built and rehearsed on the simulated robot (2026-11-17). Context gestures run on the provisional picks; your review (grading sheet, named-gesture picks, comparison videos) is optional before the session.
+Current step: **laptop + sim work while there's no robot access** (the 2026-11-19 robot session never happened; none planned yet). Barge-in is built through B3 (2026-12-08). Options now: the listening plan (L0 → L2), E2 round 2 analysis once rated, the motion-vocabulary items below. At the next robot time: `notes/robot_session_plan.md`, then barge-in B4.
 
 **1. Robot**
-- **Next robot access = the session plan**, stages 1-8: probe, install, speech only, canned clip, dry run, gantry replay, gantry conversation, floor 5 + 10 min. Before leaving: Cartesia credit
-- After the session: fix what it found; `/log-session`; then barge-in, listening nods
+- **Next robot access = the session plan** (`robot_session_plan.md`), stages 1-8: probe, install (re-run `tools/robot_install.sh`: the speech loop changed since 11-17), speech only, canned clip, dry run, gantry replay, gantry conversation, floor 5 + 10 min. Before leaving: Cartesia credit
+- Then **barge-in B4** (`barge_in_plan.md`): `bench/echo_probe.py` for each mic option (sound card, Booster `naec`, `naec` + Booster speaker, `raw` channels; PASS = you ≥ +5 dB over the robot's voice at 1 m), pick by settings in `config.robot.toml`, shadow conversation with the motors on, then switch on. Copy `runs/_echo_probe/` back and rehearse its `ir.wav` / `noise.wav` on the laptop
 - Follow-ups from 2026-11-12: Step 6 arm sign check (gantry, `--dry-run`); film `ayana_0_9_9_t52-69` (the energetic clip) with a run log → `scripts/check_run.py` (ankle chatter, tracking, real vs reference size); mic at 1 m, motors on, own-speaker echo; `--audio` → card 0 by name (`plughw:CARD=Device,DEV=0`); SDK arms + head while Booster holds the legs; compute module (`free -h`)
 - Ask the lead (details in `deploy_audit.md`): mic cable (dropped out under motion); how the firmware applies ankle `kp`/`kd`, firmware version, real joint limits, Ctrl-C exit mode; milestone 1 change + the speech/LLM extension (then update `proposal.md`); battery, Booster's Doubao assistant
 - **IllinoisNet certificate renewal (JoinNow) before 2026-12-18** for the robot (`~/SecureW2_JoinNow.run`, run over `ssh -X` as `booster`, not root); credentials in `secrets/k1_access.md`
 
-**2. After Thursday**
+**2. Laptop + sim (now)**
 - **Motion vocabulary: `motion_tokens_plan.md`**. Done 2026-11-14: V1, V2 (library v1 + labels), V3, V4 (gate, 92%), V5 (K=512 candidate), V6, V7 (laptop), E1 through `MotionStream`, words probe; **stage 2 closed 2026-11-15** (no rhythm beyond pose, words small). Next:
   - [you] Watch `logs/gesture/vocab/k512/grid_{0..4}.mp4` (each row one motion word: same kind of motion? count yes / no over the 30 rows) and `logs/gesture/vocab/neighbours/library_v0_seed0.mp4`
   - V8: presets rated worse than v0 on fit (E2); `activity_bias` dropped. Left: persona lists (now the main v1 test), foot-lock guard for slow stances (V4 second pass), reuse (38% over 39 min) only if ratings flag repeats
-  - V4 check: 10-minute mixed-speaker replay in sim with pushes + 40 ms delay on v1 + gate (needs `live` to take the units file / gate: after Thursday)
+  - V4 check: 10-minute mixed-speaker replay in sim with pushes + 40 ms delay on v1 + gate (needs `live` to take the units file / gate)
   - **E2 round 1 done 2026-11-16: gate 1 not passed, v0 stays; plan revised** (`motion_tokens_plan.md` top). Pre-round-2 measurements done 2026-11-17 (log that day, later): trunk-jump gate rule, persona Solomon + Miranda + Hailing, jitter is in the recordings, low-pass test version
   - [you] **E2 round 2: rate over Thanksgiving** https://claude.ai/artifact/B5qhZUheSjttyP25XRgYxi. Cut 2026-11-24 to **6 clips, one per speaker (c01, c03, c05, c07, c09, c11)** × real · v0 · v0 + smoother joins · the same + 6 Hz low-pass · v1 persona, about 20 min (the 12-clip page is kept as `logs/gesture/rating/e2r2/index_12clips.html`; all 60 videos stay published). Relatives rate one after another on the laptop, signed in as you, with "Next person" between them (each person = one named set in your ratings doc)
   - [me] **Analyze round 2** when you say so: (1) `ArtifactData` list collection `ratings` on that URL with `out_dir` → one doc per account, copy it to `logs/gesture/rating/e2r2/ratings_<date>.json`; (2) `uv run python tools/rating_summary.py logs/gesture/rating/e2r2/ratings_<date>.json logs/gesture/rating/e2r2/key.json`; (3) `uv run vocab rating-metrics --round logs/gesture/rating/e2r2 --ratings logs/gesture/rating/e2r2/ratings_<date>.json` (overwrites `metrics.json` there, adding the ratings). Both tools handle empty / half-done sets and 5 versions (tested 2026-11-24 on a synthetic file); only rated clips count. If another account also rated, run each doc separately or merge their `sessions`
   - [you] V9 veto pass: watch `logs/gesture/named/v1/{point_me,point_you,big,arms_up}.mp4` (numbered as `candidates.json`) and list the numbers to drop. Then [me]: variants into `named_gestures.json` for **v0** (their source clips must go into the robot's clip pack), styles by cluster
   - If round 2 prefers `v0_lp`: low-pass the robot's clip pack (`tools/clip_pack_lowpass.py`) and set `w_transition=2` + continuations in the live `GenCfg`; rebuild `_clusters_k512` with the new gate after the grid review
   - V7: foot-lock models without meshes (~20 MB instead of ~400) after checking grounding needs no mesh; the bench on the K1
-  - After Thursday: fold `uv run vocab` into `uv run gesture`; `live` loads the units file + mmap clip pack
-- **Listening (`listening_plan.md`), after barge-in B3:** [me] L0 on the BEAT2 conversation takes (listening vs talking stats, onset window, 20 onset videos for you) → L1 → L2. [robot] L4 probe at the next session: DOA vs where you stand at 5 positions, motors on. [me] check Seamless Interaction's body format + license before L5
+  - Fold `uv run vocab` into `uv run gesture`; `live` loads the units file + mmap clip pack
+- **Listening (`listening_plan.md`), can start now (barge-in B3 done):** [me] L0 on the BEAT2 conversation takes (listening vs talking stats, onset window, 20 onset videos for you) → L1 → L2. [robot] L4 probe at the next session: DOA vs where you stand at 5 positions, motors on. [me] check Seamless Interaction's body format + license before L5
 - From `industry.md`: log K1 motor temperatures in the 10-minute runs (Disney's Olaf overheated); ask the lead whether head pitch / yaw could bypass the tracker; look for B-Human's RoboCup 2026 K1 code / team report; later: Gemini Robotics-ER for grounded `point_at` (step 7), SONIC's planner-over-tracker for mobility
-- Gesture: barge-in B2–B4 (`barge_in_plan.md`), `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)
+- Barge-in: [you] watch the **body duck** in the MuJoCo window at the next test (arms go still while it might be interrupted): keep it, or off like the volume dip (`body_duck_gain = 1.0`). Optional: calm the model's "call 911" repeats when told something is "life or death" (prompt)
+- Gesture: `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)
 
 **3. Tracker (criteria 1–7)**
 - Data: watch the 3 Solomon val clips that fail in every run (`solomon_0_13_13_t29-40_shift` 10.2 s, `solomon_0_16_16_t19-23_shift` 3.1 s, `solomon_0_12_12_t58-77_shift` ~13.5 s) and `lawrence_0_12_12_t26-38` in `visualize-motions`; drop or fix them in val. Bad clips found later go into `[qc] exclude_clips` in `tools/datasets/beat2_full.toml`, then rerun `beat2_batch.py` (cached up to QC, ~50 min with uploads)
@@ -1311,12 +1371,10 @@ Current step: **first live conversation on the K1: follow `notes/robot_session_p
 - Milestone checks with `1de2pner`: no regression on the 3 waves + Scott 34–44 s (within 20% of each specialist, 50/50); 5 held-out clips in `play` dubbed with audio
 - Final run (after hands-on K1 + ankle model): A+B data **`beat2-full-torso-train-ab:v0`** (`--registry-name`; replaces the hand-combined `logs/motions/beat2-full-torso-train-ab.npz` on the club PC), longer, pick the checkpoint by heldout-val, score `test` / `heldout-test` / `heldout-conv` once
 
-**4. Speech loop on the laptop** (no robot; `speech_plan.md`, numbers in `speech_bench.md`). Steps 1–4 done (2026-11-08 → 2026-11-11): hands-free, streaming, response 1.8 s median. **Paused.** When it resumes:
-- Step 5 barge-in (talk over the robot to stop it; PipeWire echo cancel on laptop speakers; needs the K1 mic check for the robot)
+**4. Speech loop on the laptop** (no robot; `speech_plan.md`, numbers in `speech_bench.md`). Steps 1–4 done (2026-11-08 → 2026-11-11): hands-free, streaming, response 1.8 s median. Step 5 (barge-in) done through B3 on the laptop (2026-12-08; B4 is on the robot). Left:
 - Voice: less robotic (Groq Orpheus is fast but 100 req/day free; ElevenLabs / Cartesia free tiers; GPU Kokoro when the dGPU is back). < 1 s needs first audio ≤ ~0.15 s
-- Watch: empty replies (retry logs `retried_empty` in reply.json; seen with qwen, LLM is gpt-oss-120b since 2026-11-12), short replies waiting 0.8 s under the strict end-of-turn rule
+- Watch: empty replies (retry logs `retried_empty` in reply.json; seen with qwen; the LLM is Claude Haiku 5.5 since 2026-11-13), short replies waiting 0.8 s under the strict end-of-turn rule
 - Orpheus free tier (10/min, 100/day) runs out in fast chats; when it matters: Groq Dev tier or Cartesia, and keep one voice per reply (no mid-reply switch to Kokoro)
-- Give the bot a name in the system prompt (gpt-oss calls itself "ChatGPT")
 - Personality / system prompt; step 6 tool calls; Pipecat spike (optional)
 
 **5. Cleanup**

@@ -1,5 +1,9 @@
 # Motion Vocabulary + Learned Selector ("motion tokens"): Plan
 
+**Note 2026-12-08:** "Thursday" below means the robot session planned for 2026-11-19, which never happened; read
+"after Thursday" as "now" (laptop and sim work) or, for robot deployment, "after the first live conversation on
+the robot".
+
 Written 2026-11-14. Roadmap step 8 (`roadmap.md`), the version Boston chose (option C, after the discussion that
 day): **a learned model that picks the next motion like an LLM picks the next word, but only from real
 library motion**, so the tracker never sees a pose it hasn't practised. Started 2026-11-14; robot deployment of

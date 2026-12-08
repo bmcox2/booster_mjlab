@@ -1,8 +1,12 @@
 # Roadmap: A Conversational, Gesturing K1
 
-**2026-11-13:** step 1 done (4 floor runs 2026-11-12, no falls). **Step 6 (live conversation on the robot) is pulled
-forward to Thursday 2026-11-19, all onboard** (speech loop, generator and tracker on the K1, its own mics and
-speaker): `onboard_plan.md`. Steps 4 and 5 wait until after it.
+**2026-12-08:** the robot sessions planned for 11-19 never happened, and there will be no robot access for a while.
+Step 6 (live conversation on the robot, all onboard: `onboard_plan.md`, `robot_session_plan.md`) is ready and waits
+for the next robot time; until then the work is laptop + sim. Step 4's history experiment is closed (no history);
+step 5's barge-in is built through B3 on the laptop (`barge_in_plan.md`; B4 is on the robot).
+
+**2026-11-13:** step 1 done (4 floor runs 2026-11-12, no falls). Step 6 was pulled forward to Thursday 2026-11-19
+(that session didn't happen, see above).
 
 Updated 2026-11-10, after a review against 2025–2026 work (`log.md` 2026-11-10, reading list in
 `papers.md`): steps re-ordered so the gesture generator comes before more speech work. Previous
@@ -95,7 +99,7 @@ Real "done" only after hardware deployment.
 | 3 | **Retrieval generator v0 in sim** (done 2026-11-11, incl. streaming; context gestures next); plan: `gesture_plan.md` | TTS WAV → 50 Hz K1 reference (matched BEAT2 clips, crossfades, idle, fixed legs); a `speech.loop` reply plays as a dubbed `sim2sim` video, synced within ~100 ms on stressed words; 2-minute continuous run, no fall |
 | 4 | **Final tracker run** (after 1–3) | Exit criteria rows 1–9 met in sim: history if it wins, idle + stitched clips in training, fixed lower-body option |
 | 5 | **Speech loop streaming** (`speech_plan.md` step 4; steps 1–3 done) | First audio < 1 s median on the test set |
-| 6 | **Live conversation on the robot** ← *main work now, target 2026-11-19, all onboard* (`onboard_plan.md`) | 5-minute conversation, no fall, no manual restarts |
+| 6 | **Live conversation on the robot** (all onboard; `onboard_plan.md`, runbook `robot_session_plan.md`): built and rehearsed on the simulated robot, **waits for robot access** (the 2026-11-19 target passed without a session) | 5-minute conversation, no fall, no manual restarts |
 | 7 | **LLM tool calls:** look_at, wave, point (barge-in once the K1 audio allows it) | The LLM triggers a wave or point at the right word |
 | 7b | **Listening + turn transitions** (`listening_plan.md`, 2026-11-24): listening idle from BEAT2 conversation silences, real listen → respond onsets in the thinking gap, nods, head turned to the speaker (DOA); later, listener motion chosen from the other person's speech (dyadic data) | Each piece preferred in a blind A/B; head within ~15° of the speaker |
 | 8 | **Motion vocabulary + learned selector** (`motion_tokens_plan.md`, chosen 2026-11-14: all 19 training speakers, motion words, a model picks the next one from real clips); a generator of new motion (option D) next semester; then **mobility + presenting** | Stage 1 replaces library v0; the selector beats stage 1 in a blind viewer comparison; walks and gestures |

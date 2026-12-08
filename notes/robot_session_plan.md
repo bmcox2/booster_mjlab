@@ -1,6 +1,8 @@
 # Robot session plan: first live conversation on the K1
 
-Written 2026-11-17 for the next robot session (target Thursday 2026-11-19). Goal: **a 5-minute spoken conversation
+Written 2026-11-17 for the next robot session (then targeted for Thursday 2026-11-19; **that session never happened**:
+this is still the plan for whenever the robot is next available. Re-run `tools/robot_install.sh` first: the speech
+loop has changed since, e.g. barge-in; the robot stays half-duplex until `barge_in_plan.md` B4). Goal: **a 5-minute spoken conversation
 on the floor, the K1's own mic and speaker, gestures in sync, no fall, no manual restarts.**
 
 What is already known from 2026-11-12 (4 floor runs, no falls): SSH, `sync_to_robot.sh`, `deploy.py`, the X / A
