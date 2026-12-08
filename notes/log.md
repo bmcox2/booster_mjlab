@@ -1217,6 +1217,63 @@ Research and planning only; no code, runs or robot time. (Barge-in B1 code from 
 - Industry splits slow language models from fast motion control (Figure: 7–9 Hz / 200 Hz / 1 kHz), as our LLM → 50 Hz reference → tracker does; our explicit joint-reference contract is the inspectable version of their latent interfaces.
 - Listener behavior on humanoids is less studied than speaker gestures: a possible paper angle (check the literature first, from SynerGest, arXiv 2610.24031).
 
+## 2026-12-08: observation-history tracker (History10) loses to `y1r48dhc` at 6k and 10k iterations: experiment closed
+
+Training runs from 2026-11-24 on the club GPU (over SSH from off campus); the 10k eval ran today. Roadmap exit criterion 8.
+
+### Setup
+- Club PC before starting: GPU idle (835 MiB display only), 138 GB free (93%); the two big leftovers in the cleanup list (`logs/motions/beat2-full-torso-train-ab.npz`, `artifacts/beat2-full-torso-train-b:v1`) were already gone. Repo `~/bmcox2/booster_mjlab` fast-forwarded 56 commits (`c454ee7` → `f2da302`), no local changes. Jobs in tmux sessions named `bmcox2-*` (shared account), closed afterwards
+- Same settings as `y1r48dhc` except the task:
+  ```
+  source ~/bmcox2/.wandb_env; E=bmcox2-university-of-illinois-urbana-champaign
+  uv run train Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation-History10 \
+    --registry-name $E/motion_upload/beat2-full-torso-train-ab:v0 \
+    --env.scene.num-envs 4096 --agent.max-iterations 6000 --agent.seed 42 \
+    --agent.run-name history10-nse-train-ab 2>&1 | tee logs/train_history10.txt
+  ```
+- Resume (+4000), `tee logs/train_history10_resume.txt`: same command with `--agent.max-iterations 4000 --agent.run-name history10-nse-train-ab-resume --agent.resume True --wandb-run-path $E/mjlab/goldj8jt --wandb-checkpoint-name model_5999.pt`
+
+### Runs
+| Run | Iterations | Time | Note |
+|---|---|---|---|
+| **`goldj8jt`** | 0 → 5999 | 1 h 18 min (0.77–0.87 s/it, ~12 GB VRAM, 43–45 °C) | Input 1220 didn't slow it vs 122 |
+| **`1wejgf1h`** | 5999 → 9998 | ~1 h | Resumed correctly: reward 62.9 by it 6100 (first iteration 4.6 while episodes reset). Checkpoints to `model_9998.pt` + `policy.onnx` |
+
+### Results
+**Training curves vs `y1r48dhc`** (W&B; body error / quarantined clips):
+| it | `y1r48dhc` | `goldj8jt` → `1wejgf1h` |
+|---|---|---|
+| 2000 | 1.83 cm / 32 | 2.12 cm / 79 |
+| 4000 | 1.56 cm / 39 | 1.84 cm / 98 |
+| 5999 | **1.49 cm** / 43 | 1.68 cm / 107 |
+| 9998 | — | 1.57 cm / 67 (quarantine restarts at 0 on resume) |
+
+**Evals** (club GPU, `tools/eval_summary.py`; files `logs/eval/{goldj8jt_model_5999,1wejgf1h_model_9998}_*.json` and `logs/eval_1wejgf1h.txt` on the club PC):
+```
+T=Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation-History10
+for S in heldout-val:v0 val:v1; do uv run eval-tracking --task $T --wandb-run-path $E/mjlab/1wejgf1h \
+  --checkpoint-name model_9998.pt --registry-name $E/motion_upload/beat2-full-torso-$S; done
+```
+| | `y1r48dhc` (no history, 6k) | `goldj8jt` (history, 6k) | `1wejgf1h` (history, 10k) |
+|---|---|---|---|
+| heldout-val:v0 clips all-pass | 193/194 | **194/194** | 193/194 |
+| heldout-val:v0 hands | **3.82 cm** | 4.21 cm | 4.60 cm |
+| heldout-val:v0 hands, Tier B | **4.55 cm** | 6.33 cm | 5.65 cm |
+| val:v1 clips all-pass | **468/472** | 464/472 | 466/472 |
+| val:v1 hands | **4.57 cm** | 5.75 cm | 5.36 cm |
+| val:v1 hands, Tier B | **5.40 cm** | 7.08 cm | 6.40 cm |
+
+- Rollouts that finished: 99.3% on val for all three. Speakers better than `y1r48dhc` on val: `goldj8jt` 2 of 17, `1wejgf1h` 1 of 17. On heldout-val `goldj8jt` won only Stewart (3.38 vs 4.51), `1wejgf1h` none
+- The extra 4k iterations helped on val (5.75 → 5.36) and hurt on held-out speakers (4.21 → 4.60)
+- W&B: both runs tagged `history10`, `superseded`, with a one-line result note
+
+### Problems & fixes
+- A watch loop using `pgrep -f "<train cmd>"` inside `ssh '...'` matched its own remote shell, so "is training alive?" never went false. Check for marker lines in the log (`echo TRAIN_EXIT >> log` after the command) or use `pgrep -f "[b]in/train ..."`
+
+### Takeaways
+- **History 10 is worse at 6k and still worse at 10k** (hands +20% on held-out speakers, +17% on val at 10k), even with 4k extra iterations, so no fair 10k no-history run is needed. It learns more slowly and the safety harness quarantined 2.5× more clips at 6k, so part of the gap may be clips it never practised
+- **Experiment closed: keep `y1r48dhc`, no frame stacking in `deploy/` / `booster_deploy`.** Unlike the mjlab study (arXiv 2607.19903), history doesn't help here, maybe because our task observes the reference and joint state directly. If drift or pushes on the robot need it later, try a short history (2–3 frames) rather than 10
+
 ## Next
 Current step: **first live conversation on the K1: follow `notes/robot_session_plan.md`** at the next robot time (target Thursday 2026-11-19). Everything laptop-side is built and rehearsed on the simulated robot (2026-11-17). Context gestures run on the provisional picks; your review (grading sheet, named-gesture picks, comparison videos) is optional before the session.
 
@@ -1242,15 +1299,6 @@ Current step: **first live conversation on the K1: follow `notes/robot_session_p
 - **Listening (`listening_plan.md`), after barge-in B3:** [me] L0 on the BEAT2 conversation takes (listening vs talking stats, onset window, 20 onset videos for you) → L1 → L2. [robot] L4 probe at the next session: DOA vs where you stand at 5 positions, motors on. [me] check Seamless Interaction's body format + license before L5
 - From `industry.md`: log K1 motor temperatures in the 10-minute runs (Disney's Olaf overheated); ask the lead whether head pitch / yaw could bypass the tracker; look for B-Human's RoboCup 2026 K1 code / team report; later: Gemini Robotics-ER for grounded `point_at` (step 7), SONIC's planner-over-tracker for mobility
 - Gesture: barge-in B2–B4 (`barge_in_plan.md`), `gesture_plan.md` step 5 (blind viewer test vs random + real mocap); EMAGE comparison optional (step 0, deferred)
-- History experiment, club GPU (`git pull` first; same settings as `y1r48dhc` except the task, so the comparison is fair):
-  ```
-  source ~/bmcox2/.wandb_env; E=bmcox2-university-of-illinois-urbana-champaign
-  uv run train Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation-History10 \
-    --registry-name $E/motion_upload/beat2-full-torso-train-ab:v0 \
-    --env.scene.num-envs 4096 --agent.max-iterations 6000 --agent.seed 42 \
-    --agent.run-name history10-nse-train-ab 2>&1 | tee logs/train_history10.txt
-  ```
-  Then `eval-tracking --task Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation-History10 ...` on `heldout-val:v0` + `val:v1`, `tools/eval_summary.py` vs `y1r48dhc` (193/194, 3.82 cm; val 468/472, 4.57 cm), and `sim2sim` from standing on the 15 held-out clips. Adopt if clearly better; watch iteration time (input 1220 vs 122)
 
 **3. Tracker (criteria 1–7)**
 - Data: watch the 3 Solomon val clips that fail in every run (`solomon_0_13_13_t29-40_shift` 10.2 s, `solomon_0_16_16_t19-23_shift` 3.1 s, `solomon_0_12_12_t58-77_shift` ~13.5 s) and `lawrence_0_12_12_t26-38` in `visualize-motions`; drop or fix them in val. Bad clips found later go into `[qc] exclude_clips` in `tools/datasets/beat2_full.toml`, then rerun `beat2_batch.py` (cached up to QC, ~50 min with uploads)
@@ -1272,7 +1320,7 @@ Current step: **first live conversation on the K1: follow `notes/robot_session_p
 - Personality / system prompt; step 6 tool calls; Pipecat spike (optional)
 
 **5. Cleanup**
-- Club PC (disk 97% full, shared): `rm logs/motions/beat2-full-torso-train-ab.npz` (7.7 GB, superseded by `train-ab:v0`); `rm -rf artifacts/beat2-full-torso-train-b:v1` (1.5 GB); `wandb artifact cache cleanup 1GB`
+- Club PC (disk 89% full on 2026-12-08, 192 GB free, shared; the two big leftovers are gone): `wandb artifact cache cleanup 1GB` (`~/.cache/wandb` 16 GB); old `logs/rsl_rl` checkpoints of superseded runs incl. `goldj8jt` / `1wejgf1h` (`logs/` 48 GB)
 - Laptop: `wandb artifact cache cleanup 1GB` (`~/.cache/wandb` ~21 GB). Keep `~/robotics/data/beat2_full_torso` (per-clip cache) until the next rebuild; `~/robotics/data/beat2_full/` can go
 - W&B: tag `1de2pner` `keep`, `wbitlbqw` `superseded`; tag the dead runs (`2h7ih3ij`, `kxzph3yx`, `vbsmv80n`, `rm0fhes8`, `jf0opr8t`, `aorrbkep`, `y3k07rwu`, `4vldt40m`) `superseded`; move dataset `current` aliases to the versions in use
 - Unexplained: run `y3k07rwu` died at it 244 (log cut at `Exception in thread Thread-1`). Train output is `tee`d to `logs/train_*.txt` now

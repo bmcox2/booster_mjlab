@@ -14,7 +14,7 @@ History goes in `notes/log.md`; the to-do list is "Next" at the bottom of `notes
 
 Stack (the LLM never controls joints): mics → STT → LLM (+ tool calls) → TTS → gesture generator → **50 Hz K1 reference stream** (the stable contract; legs on a fixed standing reference) → **RL tracker**. GMR stays offline (library / training data). Locomotion via Booster's SDK at first.
 
-Roadmap (`notes/roadmap.md`): 1 canned clips on hardware **done** 2026-11-12 · 2 EMAGE smoke test (deferred) · 3 retrieval generator v0 **done in sim** incl. streaming (`notes/gesture_plan.md`; step 5 viewer test left) · 4 final tracker run (exit criteria, `history_length` 10 experiment, 10-min operation) · 5 speech (`notes/speech_plan.md`, steps 1–4 done, next barge-in) · **6 live on the robot: now** · 7 LLM tool calls · 8 neural generator if retrieval is repetitive, then mobility.
+Roadmap (`notes/roadmap.md`): 1 canned clips on hardware **done** 2026-11-12 · 2 EMAGE smoke test (deferred) · 3 retrieval generator v0 **done in sim** incl. streaming (`notes/gesture_plan.md`; step 5 viewer test left) · 4 final tracker run (exit criteria, 10-min operation; observation history tested and dropped 2026-12-08) · 5 speech (`notes/speech_plan.md`, steps 1–4 done, next barge-in) · **6 live on the robot: now** · 7 LLM tool calls · 8 neural generator if retrieval is repetitive, then mobility.
 
 ## What to use now
 | Thing | Current | Notes |
@@ -91,3 +91,4 @@ Tasks: `Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation` (deployable), `Mjlab
 - 2026-11-17: robot session ready: probe, memory-mapped clips, audio plug devices, replay mode, reader blip fix, `notes/robot_session_plan.md`; rehearsals on the simulated robot clean.
 - 2026-11-15/16: stage 2 closed (words add little beyond pose); E2 rating page round 1 (3 raters × 12 held-out clips): v0 beats the v1 presets on speech fit, v0 stays, plan revised.
 - 2026-11-17: before round 2: v1's side-to-side glitch traced to trunk jumps in Sophie's `_1_` takes (new gate rule), hand jitter is in the recordings (6 Hz low-pass test), persona list, round-2 clips + page, V9 mining.
+- 2026-12-08: observation-history experiment closed: history 10 (`goldj8jt` 6k, `1wejgf1h` 10k) tracks hands worse than `y1r48dhc`; no history in the final run.

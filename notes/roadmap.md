@@ -83,7 +83,7 @@ Real "done" only after hardware deployment.
 | 5 | Clean transitions: start, idle hold, clip-to-clip blending, return to idle | Not started; **probably the biggest tracker item left**. In training a finished clip teleports the robot to a new start, so it has never practiced idle → gesture → idle. Likely needs stitched clips with idle stretches |
 | 6 | Smooth output, no jitter | Not measured. Add an action-rate / jerk metric to `eval-tracking` |
 | 7 | Checkpoint frozen, config reproducible, eval numbers logged | Deployment candidate `y1r48dhc` (No-State-Estimation); final run pending (after rows 8–9 and the hardware questions) |
-| 8 | Observation history (added 2026-11-10) | Experiment: actor `history_length` 10 vs `y1r48dhc` on `heldout-val`. A mjlab-based study (arXiv 2607.19903) found no history raised base errors 38–50%. Adopt if it wins; then `deploy/` must stack frames |
+| 8 | Observation history (added 2026-11-10) | Experiment: actor `history_length` 10 vs `y1r48dhc`. A mjlab-based study (arXiv 2607.19903) found no history raised base errors 38–50%. **Closed 2026-12-08: history 10 lost at 6k (`goldj8jt`) and 10k (`1wejgf1h`)**: heldout-val hands 4.21 / 4.60 vs 3.82 cm, val 5.75 / 5.36 vs 4.57. No history in the final run; `deploy/` keeps one frame |
 | 9 | Continuous operation (added 2026-11-10) | **Met in sim 2026-11-11** (`gesture conversation`, `y1r48dhc`): 10.1-min conversation, no fall (plain + 3 with pushes and 40 ms delay), drift 8 cm plain / 17 cm with pushes, heading within 8°. Position creeps ~0.5–1 cm/min (no position sensing): consider a foot-slip penalty in the final run; measure on the robot |
 
 ## Steps (re-ordered 2026-11-10)
