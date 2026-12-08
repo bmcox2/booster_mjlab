@@ -1320,7 +1320,7 @@ Current step: **first live conversation on the K1: follow `notes/robot_session_p
 - Personality / system prompt; step 6 tool calls; Pipecat spike (optional)
 
 **5. Cleanup**
-- Club PC (disk 89% full on 2026-12-08, 192 GB free, shared; the two big leftovers are gone): `wandb artifact cache cleanup 1GB` (`~/.cache/wandb` 16 GB); old `logs/rsl_rl` checkpoints of superseded runs incl. `goldj8jt` / `1wejgf1h` (`logs/` 48 GB)
+- Club PC: **cleaned 2026-12-08** (disk 192 → 266 GB free; project 39 → 15 GB). Kept: code + `.venv`, artifacts `train-ab:v0`, `heldout-val:v0`, `val:v1` and the wave / Scott clips, run folders + `wandb/` dirs of `y1r48dhc` and `1de2pner` only, `logs/eval/`, `logs/*.txt`. Deleted (all on W&B): every other `logs/rsl_rl` run and cached checkpoint, `wandb/run-*`, artifacts `train-a:v1`, `val:v0`, `beat2-10s-*`; `~/.cache/wandb` cut to 325 MB (`wandb artifact cache cleanup 1GB`). Old runs come back with `--wandb-run-path`, datasets with `--registry-name`
 - Laptop: `wandb artifact cache cleanup 1GB` (`~/.cache/wandb` ~21 GB). Keep `~/robotics/data/beat2_full_torso` (per-clip cache) until the next rebuild; `~/robotics/data/beat2_full/` can go
 - W&B: tag `1de2pner` `keep`, `wbitlbqw` `superseded`; tag the dead runs (`2h7ih3ij`, `kxzph3yx`, `vbsmv80n`, `rm0fhes8`, `jf0opr8t`, `aorrbkep`, `y3k07rwu`, `4vldt40m`) `superseded`; move dataset `current` aliases to the versions in use
 - Unexplained: run `y3k07rwu` died at it 244 (log cut at `Exception in thread Thread-1`). Train output is `tee`d to `logs/train_*.txt` now
