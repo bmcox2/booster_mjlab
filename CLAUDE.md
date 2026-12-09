@@ -35,7 +35,7 @@ Roadmap (`notes/roadmap.md`): 1 canned clips on hardware **done** 2026-11-12 · 
 K1 hardware facts: Orin NX (8 or 16 GB: check `free -h`), Ubuntu 22.04, hostname `robot`. Head camera `BoosterMipi` (passive stereo, 544×488, 105°; not a RealSense despite the model's link name; ROS 2 topics unknown). Speaker = C-Media USB, ALSA card 0 (`aplay -D plughw:0,0`; very loud: `amixer -c 0 set PCM 60%` first). Mic = iFlytek XFM-DP USB, card 1 (dropped off USB under motion; check `cat /proc/asound/cards`). Booster SDK Python 1.6.3 has an audio API (`AudioCaptureStream`, `AudioPlayer`, DOA): `notes/archive/onboard_plan.md`. Ctrl-C in `deploy.py` hands over to Walking.
 
 ## Repo
-- Fork of IntelligentRoboticsLab/booster_mjlab: `origin` = bmcox2/booster_mjlab (**public**), `upstream` = IntelligentRoboticsLab. Work on `gesture-tracking`; `main` matches upstream. Never open PRs to upstream.
+- Built on IntelligentRoboticsLab/booster_mjlab; **standalone repo since 2026-12-08** (left the fork network so commits count on Boston's GitHub profile). `origin` = bmcox2/booster_mjlab (**public**; its `README.md` is the project's showcase page, media in `docs/media/`, upstream's README in `docs/booster_mjlab.md`), `upstream` = IntelligentRoboticsLab (plain git remote, fetch only). **Default branch = `gesture-tracking`**: work and commit there; `main` matches upstream. Never open PRs to upstream.
 - Never commit `logs/`, `wandb/`, `data/`, `artifacts/`, `secrets/`, checkpoints or datasets. `secrets/k1_access.md` holds the robot password (gitignored).
 - mjlab is pinned in `pyproject.toml`: never edit it; subclass or override in `src/booster_mjlab/`.
 - Update `notes/log.md` every session and push (`/log-session`). `/analyze-run` reads WandB charts (`.claude/commands/`).
