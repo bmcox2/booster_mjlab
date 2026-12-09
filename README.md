@@ -1,120 +1,143 @@
-<img src="./assets/banner.webp" alt="Project banner">
+# Talos: a humanoid robot that talks with its hands
 
-# booster_mjlab
+**Co-speech gesture generation and RL motion tracking on the Booster K1.** You talk to the robot; it answers out
+loud and gestures along with its own voice the way people do, with beats on the stressed words, a wave hello, a
+shrug, a point. Every gesture comes from real human motion, retargeted to the robot and played by a reinforcement-learning
+controller that keeps a 0.95 m, 22-joint humanoid balanced on its feet.
 
-booster_mjlab is an [mjlab](https://github.com/mujocolab/mjlab) integration for the Booster K1.
-It provides the K1 robot model, velocity and motion-tracking tasks, and an [Adversarial Motion Priors](https://arxiv.org/abs/2104.02180) (AMP) training pipeline that learns natural-looking gaits from motion capture data.
+<table>
+  <tr>
+    <td align="center" width="56%">
+      <img src="docs/media/k1_intro.webp" alt="The real Booster K1 gesturing while it introduces itself" width="340"><br>
+      <b>On the real K1</b> (2026-11-12): gestures generated from its own speech,
+      <i>"Hi everyone, I'm K1. I'm learning to talk with my hands…"</i>.
+      <a href="docs/media/k1_intro.mp4">Watch with sound</a>.
+    </td>
+    <td align="center" width="44%">
+      <img src="docs/media/sim_live.webp" alt="The K1 in simulation gesturing live during a spoken conversation" width="260"><br>
+      <b>In simulation, live</b>: a spoken conversation, motion streamed at 50 Hz while the reply is still being generated.
+    </td>
+  </tr>
+</table>
 
-Real-robot and simulation demos are on the [project page](https://intelligentroboticslab.github.io/booster_mjlab/),
-which also runs the velocity policy live in the browser (MuJoCo WebAssembly + the exported network).
+## Highlights
 
-## Getting Started
+- **One RL policy tracks thousands of human gestures.** Trained on **10,776 clips (28.8 h)** of motion capture from
+  the BEAT2 co-speech dataset, retargeted to the K1. On speakers it never saw in training it plays **193 of 194
+  clips without falling**, with hands **3.8 cm** from the target on average.
+- **It runs on the real robot.** The deployable policy uses only the K1's onboard sensors (no motion capture, no
+  state estimator). First hardware session: **4 floor runs, no falls**.
+- **Gestures generated from speech, live.** A retrieval generator picks real motion from a **7.8 h, 20,500-unit**
+  gesture library to match the rhythm of the robot's voice, stitches it smoothly, and streams it to the controller
+  **before the audio plays**. Context tags from the LLM add waves, points, emphasis and mood.
+- **A real conversation loop.** Speech-to-text → LLM → streamed text-to-speech, with the first audio **~1.2–1.5 s**
+  after you stop talking. You can interrupt it mid-sentence (echo cancelling + a word check: **9/9 interruptions
+  caught, 0 false stops** in a headset test).
+- **Tested like it matters.** A 10-minute simulated conversation with no falls; sim-to-sim checks in plain MuJoCo
+  with pushes and sensor delay; a blind rating study of gesture versions with human raters.
 
-booster_mjlab requires an NVIDIA GPU for training. macOS is supported for evaluation only.
+## How it works
 
-**Install from source:**
-
-```bash
-# Install uv if you haven't already
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-git clone https://github.com/IntelligentRoboticsLab/booster-mjlab.git && cd booster-mjlab
-uv run list_envs
+```mermaid
+flowchart LR
+    mic([Microphone]) --> stt[Speech to text<br/>Groq Whisper]
+    stt --> llm[LLM<br/>Claude Haiku<br/>+ gesture tags]
+    llm --> tts[Text to speech<br/>Cartesia, streamed]
+    tts --> spk([Speaker])
+    tts -- audio + timing --> gen[Gesture generator<br/>retrieval + Viterbi<br/>+ stitching]
+    lib[(Gesture library<br/>7.8 h of BEAT2 motion<br/>retargeted to K1)] --> gen
+    gen -- 50 Hz joint reference --> pol[RL tracking policy<br/>PPO, ONNX]
+    pol -- 22 joint targets --> k1([Booster K1])
 ```
 
-The last command syncs the environment and prints every registered task.
+The language model never controls joints. It writes the words (and optional tags like `{wave}` or `{point:you}`);
+everything in the 50 Hz reference stream is built from motion a human actually performed.
 
-## Training Examples
+**1. Data: human motion → robot motion.** BEAT2 speakers' full-body motion capture is retargeted to the K1 with
+[GMR](https://github.com/YanjieZe/GMR) and a custom IK config (the stock one leaned the robot backwards), then
+grounded, foot-flattened and filtered by automated quality gates. 28.8 h survive, split by speaker so evaluation
+uses people the policy has never seen. `tools/beat2_batch.py`
 
-### 1. Velocity Tracking
+**2. Tracking: a DeepMimic-style controller for thousands of clips.** PPO in
+[mjlab](https://github.com/mujocolab/mjlab) (MuJoCo Warp, 4,096 parallel robots on one GPU) trains a policy that
+follows any reference clip while keeping balance. A one-clip policy doesn't generalize (1/50 on a different wave),
+so the policy samples from the whole library, with a safety harness that caps and quarantines clips the robot
+physically can't follow. The deployable version observes only what the K1 can measure (122 inputs → 22 joint
+targets at 50 Hz) and was checked against `booster_deploy` input by input before it touched hardware.
+`src/booster_mjlab/tasks/tracking/`
 
-Train a Booster K1 to follow velocity commands on flat terrain. The reward has been tuned to work together with AMP reference motions.
-The default [motion dataset](https://huggingface.co/datasets/whirlwind-ams/lafan_locomotion_k1) contains a few locomotion clips retargeted from [LAFAN1](https://github.com/ubisoft/ubisoft-laforge-animation-dataset).
+**3. Gesture generation: matching motion to a voice.** Speech audio is turned into 50 fps features (loudness,
+accents, pauses); the library is cut into gesture units; a Viterbi search picks units whose rhythm fits the reply and
+that join smoothly, then the result is stitched with foot locking. It runs incrementally, so motion for each piece of
+the reply is ready before that piece is heard. `src/booster_mjlab/gesture/`
 
-```bash
-uv run train Mjlab-Velocity-Flat-Amp-DA-Muon-Booster-K1 --env.scene.num-envs 4096
-```
+**4. Speech.** A streaming loop with voice activity and end-of-turn detection, cloud STT / LLM / TTS with fallbacks,
+and barge-in (an in-process WebRTC echo canceller so the robot doesn't hear itself as you). `speech/`
 
-Evaluate a policy while training (fetches latest checkpoint from Weights & Biases):
+**5. On the robot.** Everything runs onboard the K1's Jetson Orin NX: the speech loop and the gesture generator
+write frames to shared memory, and the controller in the club's `booster_deploy` reads them at 50 Hz. Rehearsed
+end to end on a simulated robot.
 
-```bash
-uv run play Mjlab-Velocity-Flat-Amp-DA-Muon-Booster-K1 --wandb-run-path your-org/mjlab/run-id
-```
+## Status
 
-To train on your own motions, pass a Hugging Face dataset (`namespace/repo`) or a local motion file or directory
-with `--agent.dataset-root`.
+| | |
+|---|---|
+| ✅ Gesture tracking on the real K1 | 4 floor runs, no falls (Nov 2026) |
+| ✅ Speech-driven gestures, live, in simulation | 10-minute conversations without a fall |
+| ✅ Spoken conversation with interruption | laptop; robot setup ready |
+| ⏳ Full conversation on the robot | built and rehearsed; waits for robot time (spring 2027) |
+| 🔜 **Talos the presenter** | gives a talk from a PowerPoint deck about how it was made: drives the slides, looks around the audience, points at the screen, takes questions, walks a few steps |
+| 🔭 Long term | a companion that remembers people and calls skills (walk to, look at, point, wave) |
 
-The `-DA-` tasks train with left/right symmetry data augmentation. Drop `DA` from the task ID to train without it.
+Roadmap: [`notes/roadmap.md`](notes/roadmap.md) · next goal: [`notes/plans/presenter_plan.md`](notes/plans/presenter_plan.md)
+· full lab notebook: [`notes/`](notes/README.md).
 
-The `-Muon-` tasks use the [Muon optimizer](https://kellerjordan.github.io/posts/muon/) (Jordan et al., 2024) for the
-actor and critic weight matrices. Drop `Muon` from the task ID for the Adam variant with otherwise identical settings.
+## Try it
 
-### 2. Motion Imitation
-
-Train a Booster K1 to track motion capture clips on flat terrain. Motions are managed as WandB artifacts;
-see [Preparing Motions for Tracking](docs/motion_preparation.md) for converting and uploading GMR (`.pkl`)
-or BeyondMimic (`.csv`) clips.
-
-Once a motion is uploaded, train and evaluate with:
-
-```bash
-uv run train Mjlab-Tracking-Flat-Booster-K1 --registry-name your-org/motion_upload/motion-tracking:v0 --env.scene.num-envs 4096
-uv run play Mjlab-Tracking-Flat-Booster-K1 --wandb-run-path your-org/mjlab/run-id
-```
-
-For a motion prepared with `csv_to_npz`, pass `--registry-name your-org/motions/motion_name` instead.
-
-### 3. Browse Motion Data
-
-Inspect, play back and edit motion clips in the browser before training on them:
-
-```bash
-uv run visualize-motions --help
-```
-
-Clips from the [lafan_locomotion_k1](https://huggingface.co/datasets/whirlwind-ams/lafan_locomotion_k1)
-dataset, retargeted onto the parallel-ankle K1:
-
-<picture>
-    <source
-    srcset="./assets/motion_grid_dark.webp"
-    media="(prefers-color-scheme: dark)">
-    <source
-    srcset="./assets/motion_grid_light.webp"
-    media="(prefers-color-scheme: light)">
-    <img
-    src="./assets/motion_grid_light.webp"
-    alt="Retargeted lafan_locomotion_k1 clips playing on the K1"
-    width="720">
-</picture>
-
-## Tasks
-
-Velocity tasks come in `Flat` and `Rough` terrain variants, optionally with `-Amp-` (motion prior) and
-`-DA-` (symmetry data augmentation). Tasks suffixed `-Parallel` use the parallel-linkage ankle model of the K1.
-Tracking tasks run on flat terrain. List them all with:
+Needs Linux and an NVIDIA GPU for training ([uv](https://docs.astral.sh/uv/) handles the Python environment).
 
 ```bash
-uv run list_envs
+git clone https://github.com/bmcox2/booster_mjlab.git && cd booster_mjlab
+uv run list_envs                                       # sync the environment, list tasks
+
+# Train the gesture tracker on a motion dataset from a W&B registry
+uv run train Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation \
+    --registry-name <entity>/motion_upload/<dataset> --env.scene.num-envs 4096
+
+# Score a trained policy clip by clip, or replay it in plain MuJoCo from standing, like the real robot
+uv run eval-tracking --wandb-run-path <entity>/mjlab/<run-id>
+uv run sim2sim --wandb-run-path <entity>/mjlab/<run-id> --motion-file <clips.npz> --clip <name>
+
+# The robot gesturing live in a MuJoCo window while you talk to it (needs the gesture library, see notes)
+uv run gesture live
+cd speech && uv run python -m speech.loop --hands-free
 ```
 
-## Deployment
+Building the dataset and gesture library from BEAT2: [`docs/motion_preparation.md`](docs/motion_preparation.md),
+`tools/datasets/beat2_full.toml`. Speech setup (API keys, devices): [`speech/README.md`](speech/README.md).
 
-Example code for deploying trained policies on the real Booster K1 is coming soon.
+## Repository map
 
-## Hungry for more?
+| Path | What |
+|---|---|
+| `src/booster_mjlab/tasks/tracking/` | Tracking task, multi-clip sampling + safety harness, K1 configs |
+| `src/booster_mjlab/gesture/` | Gesture generator: audio features, library, retrieval, streaming, live service |
+| `src/booster_mjlab/deploy/` | Robot-side policy runner (numpy + onnxruntime), checked against the simulator |
+| `speech/` | Conversation loop (own uv project) |
+| `tools/` | Data pipeline (BEAT2 → K1), evaluation summaries, robot install / launch scripts |
+| `notes/` | Plans, run log, guides, research ([index](notes/README.md)) |
 
-booster_mjlab is a whIRLwind project. Our mission is to push the boundaries of robotics and AI in robot football. We are always looking for interested students or collaboration partners to join us. Learn more at [whirlwind.team](https://whirlwind.team).
+## Background and credits
 
-<picture>
-    <source
-    srcset="./assets/whirlwind_logo_light.png"
-    media="(prefers-color-scheme: dark)"
-    height="125"
-    />
-    <img
-    src="./assets/whirlwind_logo_dark.png"
-    alt="whIRLwind logo"
-    height="125"
-    />
-</picture>
+Built by **Boston Cox** (UIUC Computer Science) with SIGRobotics at the University
+of Illinois Urbana-Champaign.
+
+- Builds on [**booster_mjlab**](https://github.com/IntelligentRoboticsLab/booster_mjlab) by the Intelligent Robotics
+  Lab (K1 model, velocity and AMP tasks; its original README is [`docs/booster_mjlab.md`](docs/booster_mjlab.md)),
+  [**mjlab**](https://github.com/mujocolab/mjlab) and [rsl_rl](https://github.com/leggedrobotics/rsl_rl).
+- Motion data: [**BEAT2**](https://pantomatrix.github.io/EMAGE/) (EMAGE, Liu et al., CVPR 2024). Retargeting:
+  [**GMR**](https://github.com/YanjieZe/GMR).
+- Ideas from *DeepMimic* (Peng et al., 2018, [arXiv 1804.02717](https://arxiv.org/abs/1804.02717)) and *Semantic
+  Co-Speech Gesture Synthesis and Real-Time Control for Humanoid Robots* ([arXiv 2512.17183](https://arxiv.org/abs/2512.17183)),
+  which built a similar pipeline on the Unitree G1.
+- Robot: [Booster Robotics](https://www.boosterobotics.com/) K1.
