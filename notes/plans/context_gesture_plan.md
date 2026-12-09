@@ -399,7 +399,7 @@ Check passed (happy >= 1.2x, sad <= 0.85x, sad hands lower). Silent videos: `log
 ## Sources (checked 2026-11-13 unless noted)
 
 - Anchor paper: Zhang, *Semantic Co-Speech Gesture Synthesis and Real-Time Control for Humanoid Robots*, [arXiv 2512.17183](https://arxiv.org/abs/2512.17183)
-- Zhang, Ao et al., *Semantic Gesticulator*, SIGGRAPH 2024, [arXiv 2405.09814](https://arxiv.org/abs/2405.09814) (Table 3 numbers from a summary of its appendix: verify in the PDF before citing)
+- Zhang, Zeyi et al., *Semantic Gesticulator*, SIGGRAPH 2024, [arXiv 2405.09814](https://arxiv.org/abs/2405.09814) (Table 3 numbers from a summary of its appendix: verify in the PDF before citing)
 - Torshizi, Hensel, Shapiro, Marsella, *Large Language Models for Virtual Human Gesture Selection*, AAMAS 2025, [arXiv 2503.14408](https://arxiv.org/abs/2503.14408)
 - Chen, Bian, *Real-Time Synchronized Interaction Framework for Emotion-Aware Humanoid Robots* (ReSIn-HR), [arXiv 2601.17287](https://arxiv.org/abs/2601.17287)
 - Xu, Broekens, Hindriks, Neerincx, *Mood Expression through Parameterized Functional Behavior of Robots*, RO-MAN 2013 (abstracts and search snippets only; [PDF](https://ii.tudelft.nl/~joostb/files/Xu%20et%20al%202013a.pdf) host refused connections)

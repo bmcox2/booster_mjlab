@@ -10,8 +10,7 @@ controller that keeps a 0.95 m, 22-joint humanoid balanced on its feet.
     <td align="center" width="56%">
       <img src="docs/media/k1_intro.webp" alt="The real Booster K1 gesturing while it introduces itself" width="340"><br>
       <b>On the real K1</b> (2026-11-12): gestures generated from its own speech,
-      <i>"Hi everyone, I'm K1. I'm learning to talk with my hands…"</i>.
-      <a href="docs/media/k1_intro.mp4">Watch with sound</a>.
+      <i>"Hi everyone, I'm K1. I'm learning to talk with my hands…"</i>
     </td>
     <td align="center" width="44%">
       <img src="docs/media/sim_live.webp" alt="The K1 in simulation gesturing live during a spoken conversation" width="260"><br>
@@ -129,15 +128,61 @@ Building the dataset and gesture library from BEAT2: [`docs/motion_preparation.m
 
 ## Background and credits
 
-Built by **Boston Cox** (UIUC Computer Science) with SIGRobotics at the University
-of Illinois Urbana-Champaign.
+Built by **Boston Cox** (UIUC Computer Science) with SIGRobotics at the University of Illinois Urbana-Champaign.
 
-- Builds on [**booster_mjlab**](https://github.com/IntelligentRoboticsLab/booster_mjlab) by the Intelligent Robotics
-  Lab (K1 model, velocity and AMP tasks; its original README is [`docs/booster_mjlab.md`](docs/booster_mjlab.md)),
-  [**mjlab**](https://github.com/mujocolab/mjlab) and [rsl_rl](https://github.com/leggedrobotics/rsl_rl).
-- Motion data: [**BEAT2**](https://pantomatrix.github.io/EMAGE/) (EMAGE, Liu et al., CVPR 2024). Retargeting:
-  [**GMR**](https://github.com/YanjieZe/GMR).
-- Ideas from *DeepMimic* (Peng et al., 2018, [arXiv 1804.02717](https://arxiv.org/abs/1804.02717)) and *Semantic
-  Co-Speech Gesture Synthesis and Real-Time Control for Humanoid Robots* ([arXiv 2512.17183](https://arxiv.org/abs/2512.17183)),
-  which built a similar pipeline on the Unitree G1.
-- Robot: [Booster Robotics](https://www.boosterobotics.com/) K1.
+### Code, data and hardware
+- [**booster_mjlab**](https://github.com/IntelligentRoboticsLab/booster_mjlab) by the Intelligent Robotics Lab: the
+  K1 model, velocity and AMP tasks this repo started from (its original README: [`docs/booster_mjlab.md`](docs/booster_mjlab.md)).
+- [**mjlab**](https://github.com/mujocolab/mjlab) (GPU simulation + RL tasks) and [**rsl_rl**](https://github.com/leggedrobotics/rsl_rl) (PPO).
+- [**GMR**](https://github.com/YanjieZe/GMR): human → robot motion retargeting.
+- [**BEAT2**](https://pantomatrix.github.io/EMAGE/): the co-speech motion capture, audio and transcripts behind both
+  the tracker's training data and the gesture library.
+- Speech: [Silero VAD](https://github.com/snakers4/silero-vad), [Smart Turn](https://github.com/pipecat-ai/smart-turn)
+  (end of turn), the WebRTC echo canceller (through [LiveKit](https://github.com/livekit/python-sdks)).
+- Robot: the [Booster Robotics](https://www.boosterobotics.com/) K1.
+
+### Papers whose ideas went into it
+
+**The overall design**
+- Zhang, *Semantic Co-Speech Gesture Synthesis and Real-Time Control for Humanoid Robots*, 2025
+  ([arXiv 2512.17183](https://arxiv.org/abs/2512.17183)). The blueprint: speech → gestures → retargeting → an RL
+  tracking policy → a real humanoid (on the Unitree G1).
+
+**Motion tracking**
+- Peng et al., *DeepMimic*, SIGGRAPH 2018 ([arXiv 1804.02717](https://arxiv.org/abs/1804.02717)). RL that imitates a
+  reference clip: the imitation reward, starting episodes at random points in the clip, ending them on a fall.
+- Liao et al., *BeyondMimic*, 2025 ([arXiv 2508.08241](https://arxiv.org/abs/2508.08241)). The motion-tracking
+  formulation and sim-to-real recipe behind mjlab's tracking task, which this tracker extends to thousands of clips.
+- Peng et al., *AMP: Adversarial Motion Priors*, SIGGRAPH 2021 ([arXiv 2104.02180](https://arxiv.org/abs/2104.02180)).
+  The learned style reward in the walking (velocity) baseline.
+- Amadio et al., *What Matters in Humanoid General Motion Tracking?*, 2026
+  ([arXiv 2607.19903](https://arxiv.org/abs/2607.19903)). Prompted the observation-history experiment (tested at 6k
+  and 10k iterations; it didn't help here, so the deployed policy has none).
+
+**Motion data**
+- Araujo et al., *Retargeting Matters: General Motion Retargeting for Humanoid Motion Tracking*, 2025
+  ([arXiv 2510.02252](https://arxiv.org/abs/2510.02252)). GMR, the retargeter.
+- Liu et al., *EMAGE*, CVPR 2024 ([arXiv 2401.00374](https://arxiv.org/abs/2401.00374)). The BEAT2 dataset.
+- Liu et al., *BEAT*, ECCV 2022 ([arXiv 2203.05297](https://arxiv.org/abs/2203.05297)). Gesture-type annotations,
+  trigger words and per-take emotion, used to pick named gestures and moods from real speakers.
+
+**Gesture generation**
+- Kovar, Gleicher and Pighin, *Motion Graphs*, SIGGRAPH 2002, and Clavet, *Motion Matching*, GDC 2016. Building new
+  motion by stitching pieces of real motion: the basis of the retrieval generator.
+- McNeill, *Hand and Mind*, 1992. Gesture phases (preparation, stroke, retraction), used to cut the library into
+  gesture units.
+- Ling et al., *GenTrack*, 2026 ([arXiv 2608.01410](https://arxiv.org/abs/2608.01410)). Why generated motion is risky
+  for a tracker trained on motion capture; the reason the generator replays only real motion.
+
+**Context gestures (what the robot says, not just how it sounds)**
+- Zhang et al., *Semantic Gesticulator*, SIGGRAPH 2024 ([arXiv 2405.09814](https://arxiv.org/abs/2405.09814)). Gesture
+  tags written inline at the trigger word, snapped to the nearest beat and placed slightly ahead of the word.
+- Torshizi et al., *Large Language Models for Virtual Human Gesture Selection*, AAMAS 2025
+  ([arXiv 2503.14408](https://arxiv.org/abs/2503.14408)). A closed list of gestures with examples in the prompt
+  instead of a bare instruction.
+- Chen et al., *Real-Time Synchronized Interaction Framework for Emotion-Aware Humanoid Robots*, 2026
+  ([arXiv 2601.17287](https://arxiv.org/abs/2601.17287)). Mood shown through motion *style* (size, speed).
+
+**Conversation**
+- Ekstedt and Skantze, *Voice Activity Projection*, Interspeech 2022 ([arXiv 2205.09812](https://arxiv.org/abs/2205.09812)).
+  Benchmarked as a learned way to tell a real interruption from "mm-hm" during barge-in.
