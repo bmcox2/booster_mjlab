@@ -1,5 +1,12 @@
 # Roadmap: A Conversational, Gesturing K1
 
+**2026-12-08 (later): next big goal chosen.** The stationary conversation (first big goal) works end to end in sim.
+Next: **vision, walking, personality**, aimed first at a **presenter** (spring 2027 showcase: Talos gives a 5–10 min
+talk from a PowerPoint deck about how it was made, drives its slides, looks around the audience, points at the
+screen, takes questions, walks a few steps) and long-term at a **companion**. Plan: `presenter_plan.md` (tracks P
+presentation, C character, V vision, W walking; steps 9–12 below). Research: `research/vision_walking_personality_2026-12.md`.
+Steps 6 and 7 still come first on the robot; step 7's tool calls become the presenter's slide / point / look tools.
+
 **2026-12-08:** the robot sessions planned for 11-19 never happened, and there will be no robot access for a while.
 Step 6 (live conversation on the robot, all onboard: `onboard_plan.md`, `robot_session_plan.md`) is ready and waits
 for the next robot time; until then the work is laptop + sim. Step 4's history experiment is closed (no history);
@@ -19,12 +26,15 @@ retargeted BEAT2 with audio). Plan without hands.
 
 ## Vision
 
-- **First big goal (unchanged):** a stationary K1 that holds a spoken conversation on the real
-  robot, gesturing in sync with its own speech.
-- **Long term:** an LLM-driven, Jarvis-style companion. The LLM handles the conversation *and*
-  calls robot skills beyond gestures (walk to, look at, point, wave).
-- Still on the board: tutoring, presenting on a stage, walking while talking. Mobility comes
-  after the stationary conversation works.
+- **First big goal:** a stationary K1 that holds a spoken conversation on the real
+  robot, gesturing in sync with its own speech. **Done in sim** (2026-12); the robot run waits for robot access.
+- **Second big goal (chosen 2026-12-08): the presenter.** Talos presents from a PowerPoint deck (first talk: how it
+  was made): drives the slides, says the speaker notes in its own words, spreads its gaze over the audience, points
+  at the screen, takes questions when a hand goes up, walks a few steps. Needs vision, walking and a character
+  (`presenter_plan.md`).
+- **Long term:** a movie-style companion. The LLM handles the conversation *and* calls robot skills beyond gestures
+  (walk to, look at, point, wave); it remembers people, notices them, walks up to them.
+- Set aside: the one-on-one tutor (researched 2026-12-08, the first pick before presenter), a learning-gain study.
 
 ## Architecture (planned)
 
@@ -102,7 +112,11 @@ Real "done" only after hardware deployment.
 | 6 | **Live conversation on the robot** (all onboard; `onboard_plan.md`, runbook `robot_session_plan.md`): built and rehearsed on the simulated robot, **waits for robot access** (the 2026-11-19 target passed without a session) | 5-minute conversation, no fall, no manual restarts |
 | 7 | **LLM tool calls:** look_at, wave, point (barge-in once the K1 audio allows it) | The LLM triggers a wave or point at the right word |
 | 7b | **Listening + turn transitions** (`listening_plan.md`, 2026-11-24): listening idle from BEAT2 conversation silences, real listen → respond onsets in the thinking gap, nods, head turned to the speaker (DOA); later, listener motion chosen from the other person's speech (dyadic data) | Each piece preferred in a blind A/B; head within ~15° of the speaker |
-| 8 | **Motion vocabulary + learned selector** (`motion_tokens_plan.md`, chosen 2026-11-14: all 19 training speakers, motion words, a model picks the next one from real clips); a generator of new motion (option D) next semester; then **mobility + presenting** | Stage 1 replaces library v0; the selector beats stage 1 in a blind viewer comparison; walks and gestures |
+| 8 | **Motion vocabulary + learned selector** (`motion_tokens_plan.md`, chosen 2026-11-14: all 19 training speakers, motion words, a model picks the next one from real clips); a generator of new motion (option D) later | Stage 1 replaces library v0; the selector beats stage 1 in a blind viewer comparison |
+| 9 | **Presentation mode + character** (`presenter_plan.md` tracks P, C; laptop, from winter break 2026-27): deck pipeline (`.pptx` → text, notes, slide PNGs), slide viewer, talk controller with slide tools, Q&A, self-knowledge file; character card incl. body persona + voice, presenter style preset, persona probe suite, memory v1 | In sim, a full talk from the deck with no one touching it, then Q&A, within ±20% of the planned time; probe suite stable |
+| 10 | **Vision** (track V): frame source (webcam now, K1 `BoosterMipi` stereo camera later), YOLO-pose people, gaze controller → head offsets (audience mode), screen position, hand raise → Q&A, questioner from DOA + face | Webcam + MuJoCo: gaze spread over 2–3 people, turns to the screen on cue, Q&A on a raised hand; `sim2sim` tracking unchanged with gaze offsets |
+| 11 | **Walking** (track W): Booster Walking-mode handover for the showcase; own walk + gesture policy (∇Mimic spike first, else mjlab PPO from `2wagxxko`) on the club PC | `sim2sim`: walks at ≤ 0.3 m/s from velocity commands while tracking heldout-val gestures, no falls, upper-body error ≤ ~1.5× `y1r48dhc` |
+| 12 | **Presenter on the robot** (spring 2027) after step 6 and the probe list (camera topics, RAM, SDK walking shortcuts, DOA, head limits) | The "How I was made" talk on the real K1, then the companion track (`presenter_plan.md`, last section) |
 
 Deferred: more Tier B / data cleanup beyond known bad clips, a speech framework switch (Pipecat /
 LiveKit), barge-in before the K1 mic check.

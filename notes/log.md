@@ -1333,8 +1333,62 @@ place, and there will be no robot access for a while; plans updated to "next rob
 - B4 (on the K1) is a settings-only recipe: probe each mic option (sound card, Booster `naec`, `raw` channels), pick,
   shadow, switch on. The robot stays half-duplex until then (`config.robot.toml`)
 
+## 2026-12-08: next big goal: vision, walking, personality → presenter first, companion long-term (research + plan)
+
+End of semester, planning only; no code, runs or robot time. The first big goal (a spoken, gesturing conversation) runs
+end to end in sim; no robot access until spring 2027.
+
+### Setup
+- Ideas laid out first (what each needs, how hard, what works without the robot): sight (where the person is → body cues
+  → look on request → depth → who it is → mapping), walking (turn in place → short walks → gesture while walking →
+  navigate a room), commands (tool calls, a motion sequencer, more motions, a broader tracker), personality (character,
+  body persona, memory, mood), and four uses compared (presenter, tutor, teaching a class, companion)
+- Chosen: **vision, walking, personality**; uses: tutor first, companion long-term → corrected the same day to
+  **presenter first** (the first talk: how Talos was made, from a PowerPoint deck), companion long-term; no study for now
+- Research: five web researchers (K1 platform, perception on the Orin NX, vision-language models + speech-to-speech,
+  walking while gesturing, personality / tutors / companion robots) + one report:
+  `notes/research/vision_walking_personality_2026-12.md` (raw notes `notes/research/raw_2026-12/`), plus a lookup of
+  SAI Lab's ∇Mimic (addendum in the same report)
+
+### Results
+- **The K1's head camera is not a RealSense**: our 11-12 probe says `Camera: BoosterMipi`, matching the D-Robotics
+  passive stereo module on 2026 units (544×488, 105°×94°, ~5 px/degree; RoboCup team spec sheets). Fine for faces at
+  1–3 m, can't read print. The `head_realsense_rgb_link` in the MuJoCo model is a stale name. ROS 2 topic names unknown
+- **Orin NX 8 or 16 GB**: sources conflict (`free -h` at the next session). At 8 GB no on-robot VLM; YOLO-pose with
+  TensorRT is fine (RoboCup teams run YOLO on the K1's GPU)
+- **Booster's K1 walk policy drives 20 joints incl. both arms** (`booster_deploy` `tasks/locomotion/robots/k1`), so
+  gesturing on top of it means sharing joints. Unconfirmed shortcuts: SDK per-joint `weight` blending (the manual
+  contradicts itself) and an undocumented `UpperBodyCustomControl` (seen only in a third-party Rust port). Documented:
+  Walking mode + `Move(vx, vy, vyaw)` + `RotateHead` (yaw ±0.785 rad)
+- No public walk-while-gesturing policy for the K1 or in mjlab; recipes to borrow: HugWBC (random arm targets, eased in),
+  ULC (center-of-mass reward), Mobile-TeleVision (legs see upcoming arm motion), AMP on legs only. The K1 has no waist,
+  so the legs absorb all arm motion. **∇Mimic** (SAI Lab, UC Davis, Apache-2.0): differentiable-sim tracking in minutes
+  (authors' claim), G1 only; ∇PO has a joystick + tracking task
+- Vision: gaze = deadband + quick head moves + smooth following, stamped with the head angles at capture; glance away at
+  turn start. Who's talking = DOA matched to a face (Light-ASD for groups later). Skip emotion classifiers (confusion
+  AUC 0.65 in classrooms). Keep the cascaded speech loop: speech-to-speech models give no word timing for gesture tags
+- Personality: personas drift in emotional chat, hold in task-like talk (a talk is task-like); memory as plain per-person
+  files via Claude's memory tool beats frameworks at this size; bigger, faster gestures read extraverted (and jerky reads
+  nervous). Companion robots died from cloud dependence + novelty fading without memory or follow-ups; ElliQ lasted by
+  starting conversations. **Illinois BIPA**: no face or voice ID without a signed release first → key memory on a spoken name
+
+### Takeaways
+- **Plan: `notes/presenter_plan.md`**, tracks P (presentation mode: `.pptx` → text / notes / slide PNGs, a slide viewer
+  the robot drives, a talk controller with slide tools, Q&A, a self-knowledge file), C (character card incl. body persona
+  + voice, presenter preset, probe suite, memory v1), V (webcam now: people, gaze in audience mode, screen position,
+  hand raise → Q&A), W (Walking-mode handover for the showcase; ∇Mimic spike, then a walk + gesture policy on the club
+  PC). Roadmap steps 9–12
+- The robot debt comes first in spring: the whole conversation has never run on the K1 (`robot_session_plan.md`), then
+  the probe list in the report (camera topics, RAM, SDK shortcuts, DOA, head limits)
+
 ## Next
-Current step: **laptop + sim work while there's no robot access** (the 2026-11-19 robot session never happened; none planned yet). Barge-in is built through B3 (2026-12-08). Options now: the listening plan (L0 → L2), E2 round 2 analysis once rated, the motion-vocabulary items below. At the next robot time: `notes/robot_session_plan.md`, then barge-in B4.
+Current step: **next big goal = the presenter** (`notes/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike, walk + gesture policy) running on the club PC from the start; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
+
+**0. Presenter (`presenter_plan.md`)**
+- [me] C1 character card (incl. body persona + Cartesia voice / speed; start from `system_prompt` in `speech/config.toml`), C2 presenter style preset over `[context]`, C3 persona probe suite in `speech/bench/`, C4 memory v1 (per-person files via Claude's memory tool, spoken name)
+- [me] P1 deck pipeline (`python-pptx` + LibreOffice headless → `deck.json` + PNGs), P2 slide viewer (browser + HTTP / WebSocket), P3 talk controller (notes as outline, slide tools, time budget), P4 Q&A mode, P5 self-knowledge file from `CLAUDE.md` / log / roadmap; [you] P6 the deck (I draft an outline + notes from the log)
+- [me] V1 frame source (webcam, 544×488 test frames), V2 YOLO-pose + ByteTrack, V3 gaze controller → head offsets (audience mode), V4 screen position, V5 hand raise + questioner, V6 `sim2sim` with held gaze offsets
+- [me] W2 ∇Mimic spike on the club PC (reproduce G1 LAFAN1 → K1 model in NablaEngine → BEAT2 tracking vs `y1r48dhc` through our `eval-tracking` / `sim2sim` → joystick + upper-body tracking); gate: matches `y1r48dhc` → training engine for W3, else mjlab PPO from `2wagxxko`. W1 Walking-mode handover rehearsed on `scripts/fake_robot.py`
 
 **1. Robot**
 - **Next robot access = the session plan** (`robot_session_plan.md`), stages 1-8: probe, install (re-run `tools/robot_install.sh`: the speech loop changed since 11-17), speech only, canned clip, dry run, gantry replay, gantry conversation, floor 5 + 10 min. Before leaving: Cartesia credit
