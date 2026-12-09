@@ -100,3 +100,4 @@ Tasks: `Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation` (deployable), `Mjlab
 - 2026-12-08: barge-in B1–B3 on the laptop: talk over the robot to stop it (in-process WebRTC echo canceller, word check; 9/9 interruptions, 0 false stops on the headset test), robot-ready as settings (Booster SDK mic + speaker, echo probe).
 - 2026-12-08: observation-history experiment closed: history 10 (`goldj8jt` 6k, `1wejgf1h` 10k) tracks hands worse than `y1r48dhc`; no history in the final run.
 - 2026-12-08: next big goal chosen: vision, walking, personality → **presenter first** (talk from a PowerPoint deck about how Talos was made), companion long-term; research report + `notes/plans/presenter_plan.md`.
+- 2026-12-08: notes reorganized (`notes/README.md` index); repo left the fork network, default branch `gesture-tracking`, showcase `README.md` with real-K1 + sim clips and paper credits.

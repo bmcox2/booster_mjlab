@@ -166,6 +166,35 @@ end to end in sim; no robot access until spring 2027.
 - The robot debt comes first in spring: the whole conversation has never run on the K1 (`plans/robot_session_plan.md`), then
   the probe list in the report (camera topics, RAM, SDK shortcuts, DOA, head limits)
 
+## 2026-12-08: bookkeeping: notes reorganized; GitHub repo standalone with a showcase README
+
+No code, runs or robot time.
+
+### Setup
+- **Notes:** 26 loose files → `notes/` top level = `README.md` (new index: every folder and file, plan statuses,
+  housekeeping rules), `log.md`, `roadmap.md`; folders `plans/` (8 plans with open work), `guides/` (how-tos + test
+  scripts), `reference/` (proposal, papers, industry, deploy audit, speech bench), `research/`, `reports/`, `archive/`.
+  November entries → `archive/log_2026-11.md` (`log.md` 1,455 → 240 lines); `onboard_plan.md` → `archive/` (its robot
+  steps live on in `plans/robot_session_plan.md`). `git mv` keeps history; a script rewrote ~75 files of references
+  (code docstrings, tools, speech, tests, CLAUDE.md, `.claude/commands/`); a link check found no broken note paths.
+  `speech_plan.md` / `gesture_plan.md` got a 2026-12-08 status line at the top. `/log-session` now archives the previous
+  month at a month change
+- **GitHub:** commits weren't counted on the profile because the repo was a **fork** and all work was on
+  `gesture-tracking`, not the default branch (GitHub counts neither). Boston left the fork network (Settings → Danger
+  Zone, permanent); then `gh repo edit --default-branch gesture-tracking`, own description, homepage cleared (was
+  upstream's project page), topics (humanoid-robot, reinforcement-learning, motion-tracking, co-speech-gesture, mujoco,
+  robotics, booster-k1, sim2real, speech, llm)
+- **README:** new showcase page for visitors: real-K1 intro clip (11-12 session, cropped to the robot) next to a live
+  sim conversation clip (animated WebP in `docs/media/`, 2.5 + 1.3 MB; a GIF was 16 MB), highlights with numbers,
+  pipeline diagram (mermaid), how each part works, honest status table, quick start, repo map. Upstream's README kept
+  as `docs/booster_mjlab.md`. Credits list the code / data used and every paper whose ideas went in, grouped by part
+  (tracking, data, generation, context gestures, conversation), arXiv IDs checked against arxiv.org. The video with
+  sound was dropped (Boston)
+
+### Problems & fixes
+- `context_gesture_plan.md` had Semantic Gesticulator's first author as "Zhang, Ao": it's Zeyi Zhang (fixed)
+- `archive/onboard_plan.md` pointed at a session card that was never written: now points at `plans/robot_session_plan.md`
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike, walk + gesture policy) running on the club PC from the start; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
@@ -217,6 +246,8 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
 - Personality / system prompt; step 6 tool calls; Pipecat spike (optional)
 
 **5. Cleanup**
+- GitHub: [you] check `bmcox2@illinois.edu` is listed + verified under Settings → Emails, then see whether the old commits appear on the profile graph within ~24 h (GitHub doesn't promise past fork commits; if not, ask Support to recalculate). Pin the repo on the profile. Keep the README's Status table and Highlights current at each milestone
+- `~/projects/booster_deploy`: 3 lines still name old note paths (`notes/onboard_plan.md` in `tasks/gesture_tracking/shared_reference.py` and `gesture_live.py` → `notes/archive/onboard_plan.md`; `docs/k1_gesture_deploy.md` → `notes/plans/robot_session_plan.md`)
 - Club PC: **cleaned 2026-12-08** (disk 192 → 266 GB free; project 39 → 15 GB). Kept: code + `.venv`, artifacts `train-ab:v0`, `heldout-val:v0`, `val:v1` and the wave / Scott clips, run folders + `wandb/` dirs of `y1r48dhc` and `1de2pner` only, `logs/eval/`, `logs/*.txt`. Deleted (all on W&B): every other `logs/rsl_rl` run and cached checkpoint, `wandb/run-*`, artifacts `train-a:v1`, `val:v0`, `beat2-10s-*`; `~/.cache/wandb` cut to 325 MB (`wandb artifact cache cleanup 1GB`). Old runs come back with `--wandb-run-path`, datasets with `--registry-name`
 - Laptop: `wandb artifact cache cleanup 1GB` (`~/.cache/wandb` ~21 GB). Keep `~/robotics/data/beat2_full_torso` (per-clip cache) until the next rebuild; `~/robotics/data/beat2_full/` can go
 - W&B: tag `1de2pner` `keep`, `wbitlbqw` `superseded`; tag the dead runs (`2h7ih3ij`, `kxzph3yx`, `vbsmv80n`, `rm0fhes8`, `jf0opr8t`, `aorrbkep`, `y3k07rwu`, `4vldt40m`) `superseded`; move dataset `current` aliases to the versions in use
