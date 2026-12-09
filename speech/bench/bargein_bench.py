@@ -1,4 +1,4 @@
-"""Barge-in bench (notes/barge_in_plan.md B2/B3): replay the recorded turns through the detector with any settings.
+"""Barge-in bench (notes/plans/barge_in_plan.md B2/B3): replay the recorded turns through the detector with any settings.
 
 Every turn recorded with the mic always on has duplex.wav (column 0 the mic, column 1 the robot's voice as sent to the
 speaker) and bargein.json. This script runs speech.bargein.BargeInDetector over them again, so settings can be tried

@@ -1,4 +1,4 @@
-"""Stopping a reply part-way (barge-in, notes/barge_in_plan.md).
+"""Stopping a reply part-way (barge-in, notes/plans/barge_in_plan.md).
 
 One CancelToken per turn. Whoever decides to interrupt (the Enter key now, the barge-in detector later) calls
 token.set(reason). Everything that must stop has either registered a callback with on_set (the Player fades out,

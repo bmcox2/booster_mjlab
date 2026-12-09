@@ -30,7 +30,7 @@ hit them, not just at the end.
 - [ ] Message the lead: milestone 1 becomes "track real conversational motion"; give the
   reason (the waves proved the pipeline; isolated gestures don't look like what box 1 will
   produce). Ask again about club GPU access, since step 1 depends on it.
-- [ ] Update `proposal.md` (goal, approach, metrics, timeline) once the lead agrees.
+- [ ] Update `reference/proposal.md` (goal, approach, metrics, timeline) once the lead agrees.
 
 ## A. Get BEAT2
 
@@ -87,7 +87,7 @@ already accepts.
 
 - [x] Train the single-clip tracker on the 20–30 s window, the same task as the waves.
 - [x] Budget more iterations than the waves' 2,500, since there's ~8× more motion to learn.
-  Use `wandb-guide.md` / `/analyze-run` to decide when to stop, not a fixed count.
+  Use `guides/wandb-guide.md` / `/analyze-run` to decide when to stop, not a fixed count.
 - [x] Watch for parts of the clip that keep failing (DeepMimic-style early termination
   plus adaptive start sampling will keep sending training back to the hard parts).
 - [x] Check the GPU temperature. If the window needs hours, it's a club GPU job.

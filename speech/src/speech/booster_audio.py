@@ -1,7 +1,7 @@
 """The Booster SDK's audio manager, shared by the mic (speech/mic.py) and the speaker (streaming.SdkOutput).
 
 One AudioManager per process: the SDK's channel is initialised once ([audio] sdk_net_if). UNTESTED until the robot
-(notes/barge_in_plan.md B4); written from booster_robotics_sdk_python 1.6.3's python_example/sdk_pybind_audio_example.py.
+(notes/plans/barge_in_plan.md B4); written from booster_robotics_sdk_python 1.6.3's python_example/sdk_pybind_audio_example.py.
 """
 
 from __future__ import annotations

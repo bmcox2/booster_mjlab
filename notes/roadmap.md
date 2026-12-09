@@ -3,21 +3,21 @@
 **2026-12-08 (later): next big goal chosen.** The stationary conversation (first big goal) works end to end in sim.
 Next: **vision, walking, personality**, aimed first at a **presenter** (spring 2027 showcase: Talos gives a 5–10 min
 talk from a PowerPoint deck about how it was made, drives its slides, looks around the audience, points at the
-screen, takes questions, walks a few steps) and long-term at a **companion**. Plan: `presenter_plan.md` (tracks P
+screen, takes questions, walks a few steps) and long-term at a **companion**. Plan: `plans/presenter_plan.md` (tracks P
 presentation, C character, V vision, W walking; steps 9–12 below). Research: `research/vision_walking_personality_2026-12.md`.
 Steps 6 and 7 still come first on the robot; step 7's tool calls become the presenter's slide / point / look tools.
 
 **2026-12-08:** the robot sessions planned for 11-19 never happened, and there will be no robot access for a while.
-Step 6 (live conversation on the robot, all onboard: `onboard_plan.md`, `robot_session_plan.md`) is ready and waits
+Step 6 (live conversation on the robot, all onboard: `archive/onboard_plan.md`, `plans/robot_session_plan.md`) is ready and waits
 for the next robot time; until then the work is laptop + sim. Step 4's history experiment is closed (no history);
-step 5's barge-in is built through B3 on the laptop (`barge_in_plan.md`; B4 is on the robot).
+step 5's barge-in is built through B3 on the laptop (`plans/barge_in_plan.md`; B4 is on the robot).
 
 **2026-11-13:** step 1 done (4 floor runs 2026-11-12, no falls). Step 6 was pulled forward to Thursday 2026-11-19
 (that session didn't happen, see above).
 
-Updated 2026-11-10, after a review against 2025–2026 work (`log.md` 2026-11-10, reading list in
-`papers.md`): steps re-ordered so the gesture generator comes before more speech work. Previous
-version 2026-10-20 (in git). `proposal.md` is the approved plan; the speech/LLM layer below is its
+Updated 2026-11-10, after a review against 2025–2026 work (`archive/log_2026-11.md` 2026-11-10, reading list in
+`reference/papers.md`): steps re-ordered so the gesture generator comes before more speech work. Previous
+version 2026-10-20 (in git). `reference/proposal.md` is the approved plan; the speech/LLM layer below is its
 planned extension (tell the lead before changing it).
 
 Priority: a **working system first** (experience, resume); a paper is a bonus. The likely paper
@@ -31,7 +31,7 @@ retargeted BEAT2 with audio). Plan without hands.
 - **Second big goal (chosen 2026-12-08): the presenter.** Talos presents from a PowerPoint deck (first talk: how it
   was made): drives the slides, says the speaker notes in its own words, spreads its gaze over the audience, points
   at the screen, takes questions when a hand goes up, walks a few steps. Needs vision, walking and a character
-  (`presenter_plan.md`).
+  (`plans/presenter_plan.md`).
 - **Long term:** a movie-style companion. The LLM handles the conversation *and* calls robot skills beyond gestures
   (walk to, look at, point, wave); it remembers people, notices them, walks up to them.
 - Set aside: the one-on-one tutor (researched 2026-12-08, the first pick before presenter), a learning-gain study.
@@ -105,18 +105,18 @@ Real "done" only after hardware deployment.
 | # | Step | Done when |
 |---|---|---|
 | 1 | **Hardware, canned clips** (**done 2026-11-12**: 4 floor runs, no falls, handover to Walking) | Dry run passes `check_dry_run.py`; one clip on the gantry, then the floor, `/low_state` + `/joint_ctrl` recorded. Also answer: SDK arms + head while Booster's controller holds the legs? K1 mics with motors running; laptop ↔ robot round trip; compute module |
-| 2 | **Generated-motion smoke test** (~1 day; **deferred 2026-11-11** to `gesture_plan.md` step 5, as an extra comparison) | EMAGE offline on ~5 TTS replies → GMR → `ground_clip` → `eval-tracking` + `sim2sim`; failure causes listed |
-| 3 | **Retrieval generator v0 in sim** (done 2026-11-11, incl. streaming; context gestures next); plan: `gesture_plan.md` | TTS WAV → 50 Hz K1 reference (matched BEAT2 clips, crossfades, idle, fixed legs); a `speech.loop` reply plays as a dubbed `sim2sim` video, synced within ~100 ms on stressed words; 2-minute continuous run, no fall |
+| 2 | **Generated-motion smoke test** (~1 day; **deferred 2026-11-11** to `plans/gesture_plan.md` step 5, as an extra comparison) | EMAGE offline on ~5 TTS replies → GMR → `ground_clip` → `eval-tracking` + `sim2sim`; failure causes listed |
+| 3 | **Retrieval generator v0 in sim** (done 2026-11-11, incl. streaming; context gestures next); plan: `plans/gesture_plan.md` | TTS WAV → 50 Hz K1 reference (matched BEAT2 clips, crossfades, idle, fixed legs); a `speech.loop` reply plays as a dubbed `sim2sim` video, synced within ~100 ms on stressed words; 2-minute continuous run, no fall |
 | 4 | **Final tracker run** (after 1–3) | Exit criteria rows 1–9 met in sim: history if it wins, idle + stitched clips in training, fixed lower-body option |
-| 5 | **Speech loop streaming** (`speech_plan.md` step 4; steps 1–3 done) | First audio < 1 s median on the test set |
-| 6 | **Live conversation on the robot** (all onboard; `onboard_plan.md`, runbook `robot_session_plan.md`): built and rehearsed on the simulated robot, **waits for robot access** (the 2026-11-19 target passed without a session) | 5-minute conversation, no fall, no manual restarts |
+| 5 | **Speech loop streaming** (`plans/speech_plan.md` step 4; steps 1–3 done) | First audio < 1 s median on the test set |
+| 6 | **Live conversation on the robot** (all onboard; `archive/onboard_plan.md`, runbook `plans/robot_session_plan.md`): built and rehearsed on the simulated robot, **waits for robot access** (the 2026-11-19 target passed without a session) | 5-minute conversation, no fall, no manual restarts |
 | 7 | **LLM tool calls:** look_at, wave, point (barge-in once the K1 audio allows it) | The LLM triggers a wave or point at the right word |
-| 7b | **Listening + turn transitions** (`listening_plan.md`, 2026-11-24): listening idle from BEAT2 conversation silences, real listen → respond onsets in the thinking gap, nods, head turned to the speaker (DOA); later, listener motion chosen from the other person's speech (dyadic data) | Each piece preferred in a blind A/B; head within ~15° of the speaker |
-| 8 | **Motion vocabulary + learned selector** (`motion_tokens_plan.md`, chosen 2026-11-14: all 19 training speakers, motion words, a model picks the next one from real clips); a generator of new motion (option D) later | Stage 1 replaces library v0; the selector beats stage 1 in a blind viewer comparison |
-| 9 | **Presentation mode + character** (`presenter_plan.md` tracks P, C; laptop, from winter break 2026-27): deck pipeline (`.pptx` → text, notes, slide PNGs), slide viewer, talk controller with slide tools, Q&A, self-knowledge file; character card incl. body persona + voice, presenter style preset, persona probe suite, memory v1 | In sim, a full talk from the deck with no one touching it, then Q&A, within ±20% of the planned time; probe suite stable |
+| 7b | **Listening + turn transitions** (`plans/listening_plan.md`, 2026-11-24): listening idle from BEAT2 conversation silences, real listen → respond onsets in the thinking gap, nods, head turned to the speaker (DOA); later, listener motion chosen from the other person's speech (dyadic data) | Each piece preferred in a blind A/B; head within ~15° of the speaker |
+| 8 | **Motion vocabulary + learned selector** (`plans/motion_tokens_plan.md`, chosen 2026-11-14: all 19 training speakers, motion words, a model picks the next one from real clips); a generator of new motion (option D) later | Stage 1 replaces library v0; the selector beats stage 1 in a blind viewer comparison |
+| 9 | **Presentation mode + character** (`plans/presenter_plan.md` tracks P, C; laptop, from winter break 2026-27): deck pipeline (`.pptx` → text, notes, slide PNGs), slide viewer, talk controller with slide tools, Q&A, self-knowledge file; character card incl. body persona + voice, presenter style preset, persona probe suite, memory v1 | In sim, a full talk from the deck with no one touching it, then Q&A, within ±20% of the planned time; probe suite stable |
 | 10 | **Vision** (track V): frame source (webcam now, K1 `BoosterMipi` stereo camera later), YOLO-pose people, gaze controller → head offsets (audience mode), screen position, hand raise → Q&A, questioner from DOA + face | Webcam + MuJoCo: gaze spread over 2–3 people, turns to the screen on cue, Q&A on a raised hand; `sim2sim` tracking unchanged with gaze offsets |
 | 11 | **Walking** (track W): Booster Walking-mode handover for the showcase; own walk + gesture policy (∇Mimic spike first, else mjlab PPO from `2wagxxko`) on the club PC | `sim2sim`: walks at ≤ 0.3 m/s from velocity commands while tracking heldout-val gestures, no falls, upper-body error ≤ ~1.5× `y1r48dhc` |
-| 12 | **Presenter on the robot** (spring 2027) after step 6 and the probe list (camera topics, RAM, SDK walking shortcuts, DOA, head limits) | The "How I was made" talk on the real K1, then the companion track (`presenter_plan.md`, last section) |
+| 12 | **Presenter on the robot** (spring 2027) after step 6 and the probe list (camera topics, RAM, SDK walking shortcuts, DOA, head limits) | The "How I was made" talk on the real K1, then the companion track (`plans/presenter_plan.md`, last section) |
 
 Deferred: more Tier B / data cleanup beyond known bad clips, a speech framework switch (Pipecat /
 LiveKit), barge-in before the K1 mic check.
@@ -155,8 +155,8 @@ LiveKit), barge-in before the K1 mic check.
 - Confirm on the club's unit: 6-mic array + torso speaker, ~80 min battery, whether Booster's
   Doubao LLM integration is installed. Hands are being built by the hardware group (none yet).
 - Tell the lead: milestone 1 changed to "tracks real conversational motion" (done in sim), and
-  the speech/LLM layer is the planned extension. Then update `proposal.md`.
-- Reading list: `papers.md` ("Next reading").
+  the speech/LLM layer is the planned extension. Then update `reference/proposal.md`.
+- Reading list: `reference/papers.md` ("Next reading").
 
 ## K1 constraints
 

@@ -2,7 +2,7 @@
 
 Written 2026-11-17 for the next robot session (then targeted for Thursday 2026-11-19; **that session never happened**:
 this is still the plan for whenever the robot is next available. Re-run `tools/robot_install.sh` first: the speech
-loop has changed since, e.g. barge-in; the robot stays half-duplex until `barge_in_plan.md` B4). Goal: **a 5-minute spoken conversation
+loop has changed since, e.g. barge-in; the robot stays half-duplex until `plans/barge_in_plan.md` B4). Goal: **a 5-minute spoken conversation
 on the floor, the K1's own mic and speaker, gestures in sync, no fall, no manual restarts.**
 
 What is already known from 2026-11-12 (4 floor runs, no falls): SSH, `sync_to_robot.sh`, `deploy.py`, the X / A
@@ -170,7 +170,7 @@ Repeat with `--replay ctx_script` (8 conversational replies, ~2 min) if the firs
 ```
 TRACKER_ARGS="--exit-mode damping" ~/gesture_conv/tools/robot_conversation.sh
 ```
-`tracker` window: **X**, **A**. Then talk for 2 minutes; the standard lines are in `notes/live_test_script.md`.
+`tracker` window: **X**, **A**. Then talk for 2 minutes; the standard lines are in `notes/guides/live_test_script.md`.
 
 Then the failure test, still on the gantry: go to the `planner` window (Ctrl-b n) and press Ctrl-C.
 **Expected:** the robot holds, eases to the home pose within ~3 s and stands; the speech loop keeps talking

@@ -1,6 +1,6 @@
 # Barge-in test script
 
-A ~15-minute headset session for testing barge-in (`notes/barge_in_plan.md`, B3). 28 lines in four parts.
+A ~15-minute headset session for testing barge-in (`notes/plans/barge_in_plan.md`, B3). 28 lines in four parts.
 
 ## Before you start
 

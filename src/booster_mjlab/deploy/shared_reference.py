@@ -1,5 +1,5 @@
 """The live reference between two processes on one machine: the gesture planner writes 50 Hz frames,
-the robot's control loop reads the frame for "now" (notes/onboard_plan.md, step 1).
+the robot's control loop reads the frame for "now" (notes/archive/onboard_plan.md, step 1).
 
 Why a file in /dev/shm: /dev/shm is RAM, not disk. Both processes map the same file into memory with
 ``numpy.memmap``, so the reader sees the writer's numbers without any copying or messages. It works

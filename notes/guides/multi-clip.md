@@ -130,7 +130,7 @@ The harness (`limit_clip_shares`, `MultiMotionCommandCfg`):
 - Off: `max_clip_share_ratio = inf` and `quarantine_after_steps = 0`. Quarantine state is not in checkpoints: a resumed run re-detects.
 
 ## Eval
-`eval-tracking` on a combined file gives one row per clip (see `eval-guide.md`). It sets the episode
+`eval-tracking` on a combined file gives one row per clip (see `guides/eval-guide.md`). It sets the episode
 length from the longest clip (+1 s), so long clips are never cut short.
 
 (Correction to the 2026-10-16 log: eval loads the *play* config, which already sets the episode length

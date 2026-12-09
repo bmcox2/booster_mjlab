@@ -80,13 +80,13 @@ Done when: in the MuJoCo window with the webcam, Talos spreads its gaze across 2
 Done when (break): one policy in `sim2sim` walks from velocity commands at ≤ 0.3 m/s while tracking BEAT2 gestures, with no falls across heldout-val gesture clips, and upper-body error within ~1.5× `y1r48dhc` standing.
 
 ## First robot sessions (spring)
-1. `robot_session_plan.md`: the whole conversation on the K1 for the first time (re-run `robot_install.sh`), then barge-in B4.
+1. `plans/robot_session_plan.md`: the whole conversation on the K1 for the first time (re-run `robot_install.sh`), then barge-in B4.
 2. The probe list from the research report: camera topics, resolution and latency, a reading test; `free -h` / `tegrastats` / JetPack; SDK `dir()` for `UpperBodyCustomControl`; a `weight` blending test on the gantry; Walking-mode handover time; real head limits; DOA accuracy with and without its own voice; motor temperatures over 10 minutes; frame upload time.
 3. Camera into the frame source; TensorRT engine built on the Orin; gaze on the gantry, then the floor.
 4. Presentation rehearsals on the robot → the showcase.
 
 ## Companion track (after the showcase, ongoing)
-Several people at once (3D tracks, event-driven Light-ASD), memory follow-ups, proactive greetings (easy to dismiss), offline fallbacks (local TTS, persona and memory on the robot), opt-in face enrollment only after a written consent flow (BIPA), visual mapping + open-vocabulary objects, walking up to people (stop ~1–1.2 m away, turn gaze → head → body), and an engagement test over 3–4 weeks. Existing plans fold in: `listening_plan.md` (L1–L4; L4 = gaze to the speaker), the motion vocabulary.
+Several people at once (3D tracks, event-driven Light-ASD), memory follow-ups, proactive greetings (easy to dismiss), offline fallbacks (local TTS, persona and memory on the robot), opt-in face enrollment only after a written consent flow (BIPA), visual mapping + open-vocabulary objects, walking up to people (stop ~1–1.2 m away, turn gaze → head → body), and an engagement test over 3–4 weeks. Existing plans fold in: `plans/listening_plan.md` (L1–L4; L4 = gaze to the speaker), the motion vocabulary.
 
 ## Suggested order over break
 1. Track C1–C3 (a few days, quick win).

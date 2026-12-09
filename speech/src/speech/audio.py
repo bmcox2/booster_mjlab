@@ -5,7 +5,7 @@ Run it (from the speech/ folder):
     uv run python -m speech.audio --play FILE.wav # just play a saved file
     uv run python -m speech.audio --devices       # list the audio devices Python can see
 
-Key ideas (see the walkthrough in chat / notes/speech_plan.md):
+Key ideas (see the walkthrough in chat / notes/plans/speech_plan.md):
 - Sound is stored as a list of numbers ("samples"): the microphone's reading taken many times a
   second. sample_rate = readings per second. 16,000 Hz is what Whisper (speech-to-text) expects.
 - Mono = one channel (one list of numbers). Stereo = two (left, right).

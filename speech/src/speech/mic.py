@@ -1,4 +1,4 @@
-"""Where the microphone's sound comes from: [audio] mic_source (notes/barge_in_plan.md B3/B4).
+"""Where the microphone's sound comes from: [audio] mic_source (notes/plans/barge_in_plan.md B3/B4).
 
     "sounddevice"   a sound card through PortAudio ([audio] input_device): the laptop, and the K1's USB mic board
                     through the ALSA plug device k1_mic. What everything used so far.

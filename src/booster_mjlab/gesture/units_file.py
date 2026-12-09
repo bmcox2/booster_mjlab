@@ -34,7 +34,7 @@ from booster_mjlab.gesture.context import NAMED_FILE, load_named
 GESTURE_DATA = Path.home() / "robotics/data/gesture"
 LIB_V0 = GESTURE_DATA / "library_v0.npz"
 POLICY = Path("logs/sim2sim/y1r48dhc/policy.onnx")
-SESSION = Path("speech/runs/2026-11-14_14-39-28")  # 21 turns with context tags (log.md 2026-11-14)
+SESSION = Path("speech/runs/2026-11-14_14-39-28")  # 21 turns with context tags (notes/archive/log_2026-11.md 2026-11-14)
 FORMAT = 1
 OBJECT_FIELDS = ("source", "named_tag")  # object arrays in Units; stored as strings
 NAMED_FRAMES = ("joint_pos", "motion", "twist", "trunk_over_feet")  # the arrays add_named reads per clip

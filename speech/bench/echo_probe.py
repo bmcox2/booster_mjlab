@@ -1,10 +1,10 @@
-"""Echo probe (notes/barge_in_plan.md B4): how much of its own voice does this mic hear, and can we remove it?
+"""Echo probe (notes/plans/barge_in_plan.md B4): how much of its own voice does this mic hear, and can we remove it?
 
 Plays, through the speech loop's own speaker path (same device, same Player), while recording the configured mic:
     1. nothing           -> background noise level (and noise.wav: fans, motors, for the simulator)
     2. a frequency sweep -> speaker -> mic delay, and the room response (ir.wav, for the simulator)
     3. a spoken reply    -> how loud the robot's voice is at the mic, and how much WebRTC's canceller removes
-    4. you, from ~1 m    -> THE K1 REQUIREMENT (notes/barge_in_plan.md): are you >= ~5 dB louder at the mic than the
+    4. you, from ~1 m    -> THE K1 REQUIREMENT (notes/plans/barge_in_plan.md): are you >= ~5 dB louder at the mic than the
                             robot's own voice? And talking over it (your recording mixed into the robot-voice one, run
                             through the canceller): how much of your voice survives, does the speech detector hear you?
                             (--no-talk skips it)

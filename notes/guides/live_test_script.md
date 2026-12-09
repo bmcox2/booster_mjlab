@@ -26,7 +26,7 @@ Speak normally, then stop and wait for the reply before the next line. *Italics*
 
 Write them in `notes/log.md` under the date, with the session folder name.
 
-## Context gestures (`notes/context_gesture_plan.md`, step C4)
+## Context gestures (`notes/plans/context_gesture_plan.md`, step C4)
 
 With `[context] enabled = true` in `speech/config.toml`, the standard lines already call for most tags (1 wave,
 5 emphasis on the punch line, 6 happy mood, 10 wave). Add these after line 10 (about 1 more minute):

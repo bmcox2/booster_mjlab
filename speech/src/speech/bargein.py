@@ -1,4 +1,4 @@
-"""Barge-in detection: is the person talking over the robot? (notes/barge_in_plan.md, B2)
+"""Barge-in detection: is the person talking over the robot? (notes/plans/barge_in_plan.md, B2)
 
 While the robot speaks, the mic hears two voices: the person's and the robot's own (echo from the speaker).
 Silero VAD says "speech" for both, so the detector also asks "is the mic louder than the robot's own voice

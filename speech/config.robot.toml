@@ -1,5 +1,5 @@
 # Laid on top of config.toml when SPEECH_PROFILE=robot (tools/robot_conversation.sh sets it): only what
-# differs on the K1. notes/onboard_plan.md. Device names: check on the robot with
+# differs on the K1. notes/archive/onboard_plan.md. Device names: check on the robot with
 #   SPEECH_PROFILE=robot uv run python -m speech.audio --devices
 
 [audio]
@@ -18,7 +18,7 @@ fallback = ""                # no local Whisper on the robot (no torch); Groq on
 [tts]
 fallback = "orpheus"         # no Kokoro on the robot: a second cloud voice instead (main: Cartesia, config.toml)
 
-# Knobs for the robot session (notes/robot_session_plan.md); restart the speech window after a change.
+# Knobs for the robot session (notes/plans/robot_session_plan.md); restart the speech window after a change.
 [vad]
 echo_tail_ms = 300           # after the robot speaks, ignore the mic this long; raise (500-800) if it answers itself
 
@@ -27,7 +27,7 @@ echo_tail_ms = 300           # after the robot speaks, ignore the mic this long;
 
 [bargein]
 enabled = false              # mic off while the robot talks (the tested half-duplex loop) until barge-in B4's echo
-shadow = false               # probe (notes/barge_in_plan.md); Enter still interrupts. Both must stay false until then:
+shadow = false               # probe (notes/plans/barge_in_plan.md); Enter still interrupts. Both must stay false until then:
                              # either one true switches the always-on mic on (speech/src/speech/duplex.py)
 # --- Barge-in on the K1 (B4), switched by these settings only; nothing in the code changes. Step by step:
 # 1. Probe (stand ~1 m in front of it; step 4 asks you to read a sentence):

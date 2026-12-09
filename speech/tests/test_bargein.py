@@ -1,4 +1,4 @@
-"""Barge-in, B1 (notes/barge_in_plan.md): cancelling a reply part-way.
+"""Barge-in, B1 (notes/plans/barge_in_plan.md): cancelling a reply part-way.
 
     cd speech && uv run --with pytest pytest tests -q
 """

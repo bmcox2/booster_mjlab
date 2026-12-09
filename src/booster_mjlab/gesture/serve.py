@@ -1,4 +1,4 @@
-"""The gesture service: speech-loop replies in, K1 motion out (notes/gesture_plan.md step 6).
+"""The gesture service: speech-loop replies in, K1 motion out (notes/plans/gesture_plan.md step 6).
 
 ``uv run gesture serve`` keeps the library index loaded (2.8 s once) and listens on localhost. The speech
 loop (``speech/src/speech/gesture.py``) posts each finished turn; the service generates that reply's

@@ -1,5 +1,5 @@
 {
- "about": "Named gestures for context tags (notes/context_gesture_plan.md). Written by `uv run gesture mine` (provisional: best-scoring per tag) and `uv run gesture named-pick` (chosen by eye). Frames are 50 fps in the library clip (or the external GMR clip, pkl); stroke counts from a.",
+ "about": "Named gestures for context tags (notes/plans/context_gesture_plan.md). Written by `uv run gesture mine` (provisional: best-scoring per tag) and `uv run gesture named-pick` (chosen by eye). Frames are 50 fps in the library clip (or the external GMR clip, pkl); stroke counts from a.",
  "picked_by_hand": [],
  "gestures": {
   "point:me": [

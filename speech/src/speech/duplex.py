@@ -1,4 +1,4 @@
-"""Hands-free conversation with the mic always on (full duplex; notes/barge_in_plan.md B2).
+"""Hands-free conversation with the mic always on (full duplex; notes/plans/barge_in_plan.md B2).
 
 The old hands-free loop (loop.hands_free) is half duplex: it stops listening while the robot answers. Here the
 main thread never stops reading the mic; each turn (speech-to-text, LLM, voice) runs on a worker thread. Every

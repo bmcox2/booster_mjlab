@@ -1,5 +1,5 @@
 """Named gestures: find them in the library, review them, pick the variants the robot uses
-(notes/context_gesture_plan.md step C3).
+(notes/plans/context_gesture_plan.md step C3).
 
     uv run gesture mine                      # candidates per tag + review videos + provisional picks
     uv run gesture named-pick --tag point:me --ids 3 7 12    # your picks from the review video
@@ -351,7 +351,7 @@ def mine(cfg: MineCfg) -> Path:
             if t not in picked and c:
                 gestures[t] = [_variant(x) for x in _diverse(c, cfg.pick)]
         NAMED_FILE.write_text(json.dumps({
-            "about": "Named gestures for context tags (notes/context_gesture_plan.md). Written by `uv run gesture mine` "
+            "about": "Named gestures for context tags (notes/plans/context_gesture_plan.md). Written by `uv run gesture mine` "
                      "(provisional: best-scoring per tag) and `uv run gesture named-pick` (chosen by eye). Frames are 50 fps "
                      "in the library clip (or the external GMR clip, pkl); stroke counts from a.",
             "picked_by_hand": picked, "gestures": gestures}, indent=1))

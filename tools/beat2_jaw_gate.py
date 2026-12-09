@@ -1,6 +1,6 @@
 """Jaw sync gate (``gesture/sync.py``) on every take of the motion-vocabulary sets, with a per-speaker table.
 
-Motion-vocabulary plan, step V1.2 (notes/motion_tokens_plan.md). A take whose jaw (from the motion capture) is more
+Motion-vocabulary plan, step V1.2 (notes/plans/motion_tokens_plan.md). A take whose jaw (from the motion capture) is more
 than 0.2 s off its audio has gestures off by as much; such takes stay out of the library. Library v0 passed 298/310.
 
 Results are cached per take in ``~/robotics/data/gesture/jaw_sync.json`` (keyed by take, invalidated when the wav's

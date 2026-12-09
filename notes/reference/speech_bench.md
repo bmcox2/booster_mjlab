@@ -1,6 +1,6 @@
 # Speech loop measurements
 
-Numbers behind the choices in `speech_plan.md`. Laptop: i9-13900H, **CPU only** (the dGPU is
+Numbers behind the choices in `plans/speech_plan.md`. Laptop: i9-13900H, **CPU only** (the dGPU is
 hidden by the BIOS since before 2026-11-08), campus Wi-Fi. Scripts in `speech/bench/`, raw results in
 `speech/runs/_bench/` (gitignored). Test set so far: the 10 push-to-talk recordings from the first
 session (4–19 s, 103 s total) and their replies. Step 2 replaces this with a fixed test set.
@@ -300,7 +300,7 @@ after speech end (push-to-talk timing; hands-free adds ~0.32 s endpoint); one me
 (after "Hey there.") in another reply. Output latency 0.04 s.
 
 Expected live hands-free response: ~0.32 + 0.3 + 0.25 + 0.8–1.1 ≈ **1.7–2.0 s** (was 3.71 s median).
-Under 1 s still needs a faster first piece: GPU Kokoro or cloud TTS (`speech_plan.md` budget).
+Under 1 s still needs a faster first piece: GPU Kokoro or cloud TTS (`plans/speech_plan.md` budget).
 
 ## 2026-11-11: Step 4 live test 1 (hands-free + streaming, 14 turns) and fixes
 

@@ -1,4 +1,4 @@
-"""``uv run vocab <command>``: motion-vocabulary tools (notes/motion_tokens_plan.md).
+"""``uv run vocab <command>``: motion-vocabulary tools (notes/plans/motion_tokens_plan.md).
 
 Kept apart from ``uv run gesture`` until the robot day (2026-11-19) so nothing the robot runs changes; folded into
 ``gesture`` afterwards.

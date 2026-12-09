@@ -1,4 +1,4 @@
-"""Streaming gesture motion (gesture_plan.md step 7): ``gesture/stream.py`` and the replay events.
+"""Streaming gesture motion (notes/plans/gesture_plan.md step 7): ``gesture/stream.py`` and the replay events.
 
 The timeline tests need the gesture library and GMR's K1 model (skipped without them)."""
 
@@ -125,7 +125,7 @@ def test_replay_events_keep_the_recorded_timing(tmp_path):
 
 
 def test_interrupt_replaces_the_rest_of_the_reply_with_idle(stream):
-    """Barge-in (notes/barge_in_plan.md B1): the motion planned for the cut-off reply gives way to idle."""
+    """Barge-in (notes/plans/barge_in_plan.md B1): the motion planned for the cut-off reply gives way to idle."""
     s = stream
     while s.n < 900:
         s.extend_idle()
@@ -166,7 +166,7 @@ def test_replay_events_cancel_an_interrupted_turn(tmp_path):
 
 
 def test_body_duck_shrinks_the_arms_holds_the_head_and_comes_back(stream):
-    """Barge-in body duck (notes/barge_in_plan.md B3)."""
+    """Barge-in body duck (notes/plans/barge_in_plan.md B3)."""
     s = stream
     while s.n < 1300:
         s.extend_idle()

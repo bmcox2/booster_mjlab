@@ -1,4 +1,4 @@
-"""Barge-in B2 (notes/barge_in_plan.md): the detector, the duplex recording, and the always-on-mic conversation.
+"""Barge-in B2 (notes/plans/barge_in_plan.md): the detector, the duplex recording, and the always-on-mic conversation.
 
     cd speech && uv run --with pytest pytest tests -q
 """

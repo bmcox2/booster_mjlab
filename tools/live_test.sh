@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Standard live test (notes/live_test_script.md): gesture service + speech loop + video, one command.
+# Standard live test (notes/guides/live_test_script.md): gesture service + speech loop + video, one command.
 #
 #   tools/live_test.sh            # the K1 gestures live in a MuJoCo window while you talk (step 7);
 #                                 # press Ctrl-C when done; then a video of exactly what it did live
@@ -46,7 +46,7 @@ if [[ "${DRY_RUN:-0}" == "1" ]]; then   # testing this script without a micropho
   BEFORE=""
 else
   echo
-  echo "Talk now (script: notes/live_test_script.md). Press Ctrl-C when you're done."
+  echo "Talk now (script: notes/guides/live_test_script.md). Press Ctrl-C when you're done."
   echo
   # Ctrl-C reaches this script too; with a handler (not "ignore") the speech loop still gets it and
   # stops, while the script carries on to make the video.

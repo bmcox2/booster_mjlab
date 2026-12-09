@@ -1,6 +1,6 @@
 # Barge-in: talking over the robot stops it
 
-Step 5 of `speech_plan.md`, written 2026-11-24. **Status: B1 done 2026-11-24** (tests pass; sim replay of an
+Step 5 of `plans/speech_plan.md`, written 2026-11-24. **Status: B1 done 2026-11-24** (tests pass; sim replay of an
 interrupted reply clean: idle 0.23 s after the cut, no falls; live headset test passed). **B2 done 2026-11-24**. **B3 built 2026-12-08** (canceller, simulator, body duck, word check,
 tuned settings, robot seams; 35 speech tests); left: switching it on in a live headset test (B3 check), then B4 on
 the K1. Replaces that step's short task list with a build plan for the
@@ -49,7 +49,7 @@ Two parts that change the current code:
 Why duck first, then stop: VAD needs ~300 ms to be sure someone is speaking, and a backchannel is ~300–500 ms long.
 Ducking at ~0.3 s feels responsive; stopping only at ~0.7 s keeps "mm-hm" from killing the reply.
 
-**From Reachy Mini's conversation app (added 2026-11-24, `industry.md`).** Pollen's open-source app does the same
+**From Reachy Mini's conversation app (added 2026-11-24, `reference/industry.md`).** Pollen's open-source app does the same
 duck → confirm → stop, with two differences we adopt:
 1. **Duck earlier, undo faster.** They duck (to 25 %) on the first VAD *candidate*, not after 300 ms, and restore
    the volume after 64 ms of silence if it wasn't speech. A false duck costs a short dip; a false stop costs a
@@ -59,7 +59,7 @@ duck → confirm → stop, with two differences we adopt:
    moves go still until the decision. Ours: on a duck, the arm gestures shrink toward the calm pose and the head
    holds, through the existing `Modulation` (`gesture/context.py`, the same arm-gain knob moods use); unduck
    restores them; stop hands over to `/cancel` as before. The person sees the robot react to them within
-   ~0.2 s, before the voice stops: the first piece of the listening work (`listening_plan.md`).
+   ~0.2 s, before the voice stops: the first piece of the listening work (`plans/listening_plan.md`).
 
 ## Settings
 
@@ -200,7 +200,7 @@ probe (`bench/echo_probe.py`, rehearsed on the laptop: delay 47.6 ms, matches B2
 `config.robot.toml`; bench re-scored B2 with the canceller: **all 3 stops were you talking (0 false stops)**, but
 0.7–1.4 s late. Headset session + tuning + word check: see below. Left: the live test with it switched on.
 
-**B3 headset session 2026-12-08** (`speech/runs/2026-12-08_12-52-42`, 30 turns, `notes/barge_in_test_script.md`; the
+**B3 headset session 2026-12-08** (`speech/runs/2026-12-08_12-52-42`, 30 turns, `notes/guides/barge_in_test_script.md`; the
 simulator was off live, the bench added echo afterwards: `bench/bargein_sweep.py`, 24 settings × 5 echo levels):
 - Quiet replies: **0 false ducks and 0 false stops in every setting at every echo level**, up to an echo louder than you.
 - Merge worked (line 27: the reply to "Can you tell me…" was dropped and the whole sentence answered).
@@ -305,7 +305,7 @@ Status 2026-12-08: steps 1, 2, 3, 4, 6 **done**; step 5 = the next live test; st
 
 [you] Headset session (no echo; the simulator adds it), then a laptop-speaker session with the canceller.
 
-**Check (from `speech_plan.md` step 5, adjusted for the duck):** 0 self-interruptions over 10 replies; ≥ 9/10 real
+**Check (from `plans/speech_plan.md` step 5, adjusted for the duck):** 0 self-interruptions over 10 replies; ≥ 9/10 real
 interruptions stopped; ≤ 1/5 backchannels stopped the reply; volume drops ≤ 0.4 s and the voice stops ≤ 0.8 s after
 you start talking (median, from `bargein.json`); ≤ 1 false duck per reply; in the sim, the arms visibly settle on a
 duck and come back on a backchannel without a jerk; history matches what was heard. The same on the bench with the
@@ -313,7 +313,7 @@ simulated "K1-like" echo (+10 dB over your voice).
 
 ### B4. On the K1 (1–2 robot sessions)
 
-Prerequisite: the onboard conversation works (`robot_session_plan.md` stages 3 and 7 passed). The K1 is harder than the
+Prerequisite: the onboard conversation works (`plans/robot_session_plan.md` stages 3 and 7 passed). The K1 is harder than the
 laptop: speaker and mic board share a body, the speaker is loud (PCM 60%), and the motors and fans add noise. Everything
 below is a settings change (`speech/config.robot.toml` lists them in order); no code should need to change.
 
@@ -340,7 +340,7 @@ you survives when you talk over it. Copy `runs/_echo_probe/` back to the laptop.
 | nothing passes | lower `VOLUME` and probe again; a clip-on USB mic; or stay half-duplex (`shadow = false`, `enabled = false`: Enter still interrupts) |
 
 **3. Rehearse on the laptop with the K1's acoustics:** `[bargein.simulate] ir` / `noise` = the chosen run's `ir.wav` /
-`noise.wav`, headset, `notes/barge_in_test_script.md`, then `bench/bargein_sweep.py` (and `bargein_bench.py --words`).
+`noise.wav`, headset, `notes/guides/barge_in_test_script.md`, then `bench/bargein_sweep.py` (and `bargein_bench.py --words`).
 Re-tune if needed before the next robot session.
 
 **4. On the robot:** one conversation in **shadow mode** with the motors on (`shadow = true`), bench on its recordings,

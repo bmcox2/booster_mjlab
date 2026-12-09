@@ -3,8 +3,8 @@
 **Note 2026-12-08:** "Thursday" below means the robot session planned for 2026-11-19, which never happened; read
 "before / after Thursday" as "before / after the first live conversation on the robot".
 
-Written 2026-11-13. Replaces the sketch in `gesture_plan.md` step 8 ("Context layer") and details step 2 of
-`onboard_plan.md` (Mon 11-16 – Wed 11-18). Sim and laptop first; the robot only receives what passed sim.
+Written 2026-11-13. Replaces the sketch in `plans/gesture_plan.md` step 8 ("Context layer") and details step 2 of
+`archive/onboard_plan.md` (Mon 11-16 – Wed 11-18). Sim and laptop first; the robot only receives what passed sim.
 
 **Goal:** today the K1's gestures follow only the *sound* of its voice (beats from loudness and accents). Add three
 kinds of context that come from *what* it says:
@@ -31,9 +31,9 @@ Thursday only layers 1–2 are required; layer 3 is after Thursday unless 1–2 
 2. Pick the named-gesture variants from `logs/gesture/named/*.mp4` (C3.2; `point:you` may need a phone video).
 3. Watch `logs/gesture/context_compare/{1_beats_only,2_sparse,3_dense}.mp4` and pick a rate (C2.4, C4.3).
 4. Silent mood videos `logs/gesture/context_moods/{neutral,happy,sad}.mp4`: can you (and 3–5 others) tell them apart? (M3)
-5. A live test with the mic (`notes/live_test_script.md`, context section).
+5. A live test with the mic (`notes/guides/live_test_script.md`, context section).
 
-**Update 2026-11-14 (after Boston's first live test, `log.md`):** `{wave}` is now a quick ~2 s wave and `{wave:long}`
+**Update 2026-11-14 (after Boston's first live test, `archive/log_2026-11.md`):** `{wave}` is now a quick ~2 s wave and `{wave:long}`
 the full one; new `{arms_up}` (asked-for "hands up"); tags on the first 5 words of a reply start at pre-start with
 a measured voice delay; misheard turns (Whisper confidence < -0.65) make the robot ask to repeat; shorter replies.
 
@@ -205,7 +205,7 @@ Natural speech in our library: 5.9 semantic gestures per minute, ~one per 25 wor
 
 Who: **[me]** = Claude builds it, **[you]** = needs you (judging, filming), **[robot]** = needs robot time.
 Each step has a check; don't start the next step of the same part until the check passes. **Part A is the
-Mon–Wed track B of `onboard_plan.md`**; if the runtime (track A) needs the time, cut from the end of part A.
+Mon–Wed track B of `archive/onboard_plan.md`**; if the runtime (track A) needs the time, cut from the end of part A.
 
 ### Part A: before Thursday (layers 1–2)
 
@@ -296,7 +296,7 @@ shouldn't be the fastest motion in the library). After the cap: point:me 83, poi
 
 1. **[me]** Rules from "Rate rules" above, in one place (`gesture/context.py`), with drop reasons in the log;
    `[context] enabled` switch in `speech/config.toml` (off = no tags in the prompt, generator ignores any).
-2. **[me]** Scripted test conversation `notes/live_test_script.md` section "context": greeting, a joke, a "you
+2. **[me]** Scripted test conversation `notes/guides/live_test_script.md` section "context": greeting, a joke, a "you
    should" line, a "huge" line, a yes/no question, goodbye.
 3. **[you]** Live test in the sim window (`tools/live_test.sh`) with the script; then watch 3 dubbed versions of the
    same session: **no context / sparse (rules as above) / dense (rules ×2)**. Pick the rate.
@@ -306,7 +306,7 @@ shouldn't be the fastest motion in the library). After the cap: point:me 83, poi
 
 **Built 2026-11-13:** rules in `context.RateLimiter` (per reply, per piece, cooldowns; `rate_scale`); switches:
 `[context] enabled` (speech side: no tags in the prompt) and `gesture live --context.no-enabled` (generator ignores
-tags). Script section added to `live_test_script.md`. Comparison videos, same audio and seed, 40 ms delay, no pushes:
+tags). Script section added to `guides/live_test_script.md`. Comparison videos, same audio and seed, 40 ms delay, no pushes:
 `logs/gesture/context_compare/{1_beats_only,2_sparse,3_dense}.mp4` (sparse: 9 tags kept of 9; dense, rules x2:
 17 of 24).
 
@@ -349,7 +349,7 @@ Check passed (happy >= 1.2x, sad <= 0.85x, sad hands lower). Silent videos: `log
      (Xu: spatial extent and head height mattered most), then the retrieval bias.
 3. **[you]** Optional: Orpheus voice directions for mood, listen to 5 pairs, keep or drop.
 
-#### M4. Viewer test (with `gesture_plan.md` step 5)
+#### M4. Viewer test (with `plans/gesture_plan.md` step 5)
 
 1. **[me]** Blind pairs on the same replies: beats only vs + context (all layers), context sparse vs dense.
 2. **[you]** 5+ viewers, 10+ pairs each; shuffled order.
@@ -361,7 +361,7 @@ Check passed (happy >= 1.2x, sad <= 0.85x, sad hands lower). Silent videos: `log
   (hands converge), `excited` / `calm` moods. Each one: viewer names it in a silent video, or it doesn't go in.
 - **The user's mood:** ReSIn-HR reads the user's emotion from their voice; ours could come from the LLM's reading of
   the transcript first (free), audio emotion later.
-- **Listening reactions** (`gesture_plan.md` step 8): nods while the user talks and a reaction tag in the thinking
+- **Listening reactions** (`plans/gesture_plan.md` step 8): nods while the user talks and a reaction tag in the thinking
   gap use the same tag and head-overlay machinery.
 - **Hands:** when the hardware group's hands arrive, iconic gestures (shapes, counting) become possible; the tag
   format doesn't change.
@@ -393,7 +393,7 @@ Check passed (happy >= 1.2x, sad <= 0.85x, sad hands lower). Silent videos: `log
 - **Valence and arousal:** two axes for emotion: pleasant ↔ unpleasant and calm ↔ energetic (Russell's circumplex).
   Speed tracks arousal more than valence; that's why happy and angry both move fast.
 - **Why style knobs and not new motion:** every frame still comes from motion the tracker has practised (the
-  retrieval argument in `gesture_plan.md`); gain and head offsets stay small so the reference stays in the
+  retrieval argument in `plans/gesture_plan.md`); gain and head offsets stay small so the reference stays in the
   tracker's training distribution.
 
 ## Sources (checked 2026-11-13 unless noted)

@@ -98,7 +98,7 @@ class CloudEngine:
         self.cfg = cfg
         key = os.environ.get(cfg["api_key_env"])
         if not key:
-            raise SystemExit(f"{self.name}: no {cfg['api_key_env']} in speech/.env (see notes/speech_bench.md)")
+            raise SystemExit(f"{self.name}: no {cfg['api_key_env']} in speech/.env (see notes/reference/speech_bench.md)")
         self.key = key
         # connect / read timeouts: a stuck request falls back to Kokoro instead of leaving silence
         self.http = httpx.Client(timeout=httpx.Timeout(cfg.get("timeout_s", 3.0)), http2=False)

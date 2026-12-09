@@ -23,11 +23,11 @@
 # torch = { index = "pytorch-cpu" }
 # torchaudio = { index = "pytorch-cpu" }
 # ///
-"""VAP bench (notes/barge_in_plan.md, B3 follow-up): can a learned turn-taking model tell a real interruption from a
+"""VAP bench (notes/plans/barge_in_plan.md, B3 follow-up): can a learned turn-taking model tell a real interruption from a
 backchannel, where the length rule can't?
 
 Runs two pretrained MaAI models (Kyoto University, https://github.com/maai-kyoto/maai) offline over a session recorded
-with notes/barge_in_test_script.md:
+with notes/guides/barge_in_test_script.md:
     vap     Voice Activity Projection: from both voices, who will talk in the next 0-0.6 s (p_now) and 0.6-2 s
             (p_future). Noise-robust English model, Mimi encoder, 12.5 Hz.
     bc_det  backchannel detection: is what each speaker is saying right now a backchannel ("yeah", "mm-hm")?

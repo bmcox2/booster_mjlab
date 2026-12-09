@@ -1,4 +1,4 @@
-"""Barge-in B3 (notes/barge_in_plan.md): echo reference, canceller, simulator (speech/echo.py).
+"""Barge-in B3 (notes/plans/barge_in_plan.md): echo reference, canceller, simulator (speech/echo.py).
 
     cd speech && uv run --with pytest pytest tests -q
 """

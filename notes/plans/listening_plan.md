@@ -1,8 +1,8 @@
 # Listening and the listen → respond transition
 
 Written 2026-11-24. **Status: research direction, not scheduled.** First pieces after barge-in
-(`barge_in_plan.md`, whose body duck is the first listening behavior). Replaces the "Listening reactions" item in
-`gesture_plan.md` step 8 (its levels 1–3 are L3 and L2 here).
+(`plans/barge_in_plan.md`, whose body duck is the first listening behavior). Replaces the "Listening reactions" item in
+`plans/gesture_plan.md` step 8 (its levels 1–3 are L3 and L2 here).
 
 Who: **[me]** = Claude builds it, **[you]** = needs you (watching, judging), **[robot]** = needs robot time.
 
@@ -11,7 +11,7 @@ Who: **[me]** = Claude builds it, **[you]** = needs you (watching, judging), **[
 Every gesture so far is for the robot's own speech. But most of a conversation is the robot **listening**, and
 the moments people notice most are the **switches**: you stop, it starts; it stops, you start. Today the robot
 plays a generic calm idle while you talk, then the reply's gestures start when its voice starts. Companies that
-sell conversational robots put a lot of work exactly here (`industry.md`): always-on breathing and gaze (Ameca,
+sell conversational robots put a lot of work exactly here (`reference/industry.md`): always-on breathing and gaze (Ameca,
 AgiBot), going still when the user speaks (Reachy Mini), turning to the speaker (Fourier GR-3), nods timed by a
 turn-taking model (Furhat / KTH).
 
@@ -69,7 +69,7 @@ by the same retrieval costs as replies.
 **Check:** **[you]** blind A/B on 10 replies: idle → reply (now) vs onset → reply. Keep only if preferred.
 
 ### L3. Backchannel nods while you talk (laptop, then robot)
-`gesture_plan.md` step 8, level 1: small head-pitch nods at your phrase ends, rate-limited. Start with the rule
+`plans/gesture_plan.md` step 8, level 1: small head-pitch nods at your phrase ends, rate-limited. Start with the rule
 (pauses from the VAD). Later, if the rule feels mechanical, a learned timing model: **VAP** (Voice Activity
 Projection, Ekstedt & Skantze; open code), fine-tuned for backchannels by Inoue et al. (NAACL 2025, "Yeah, Un,
 Oh") and extended to **nod timing and type** for an avatar (2025). VAP takes 2-channel audio (user + robot), which
@@ -77,7 +77,7 @@ is what `duplex.wav` records.
 
 ### L4. Turn toward the speaker (robot, 1 session)
 When you start talking, the head (yaw, then a little pitch) turns toward the sound direction from the Booster
-SDK's DOA (`notes/onboard_plan.md`), smoothed, holds while you talk; trunk and feet stay. Only while the robot is
+SDK's DOA (`notes/archive/onboard_plan.md`), smoothed, holds while you talk; trunk and feet stay. Only while the robot is
 silent (its own voice confuses DOA). **[robot]** first: log DOA vs where you stand at 5 positions, motors on.
 Later the camera (face direction) refines it; then it's the `look_at` skill (roadmap step 7).
 **Check:** the head ends within ~15° of you at all 5 positions; no turn on the robot's own voice or motor noise.

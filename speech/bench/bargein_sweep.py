@@ -1,4 +1,4 @@
-"""Barge-in settings sweep (notes/barge_in_plan.md B3): a session recorded with notes/barge_in_test_script.md, scored
+"""Barge-in settings sweep (notes/plans/barge_in_plan.md B3): a session recorded with notes/guides/barge_in_test_script.md, scored
 per script part, for a grid of detector settings and several simulated echo levels.
 
     cd speech && uv run python bench/bargein_sweep.py runs/<session> [--a 1-10 --b 11,12,... --c 22-26 --short 13,15]

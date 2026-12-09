@@ -1,4 +1,4 @@
-"""``uv run gesture live``: the K1 gesturing live while the speech loop talks (gesture_plan.md step 7).
+"""``uv run gesture live``: the K1 gesturing live while the speech loop talks (notes/plans/gesture_plan.md step 7).
 
 One process, three threads:
 
@@ -25,7 +25,7 @@ seconds before they play, so that's easy. The first piece plays the moment it is
 would start late, so at ``/begin`` (about 0.7 s earlier: the text exists, Kokoro is still voicing
 it) a **pre-start** gesture begins, chosen without audio; the real piece takes over when it arrives.
 
-Context gestures (``notes/context_gesture_plan.md``, ``gesture/context.py``): ``/begin`` may carry the reply's
+Context gestures (``notes/plans/context_gesture_plan.md``, ``gesture/context.py``): ``/begin`` may carry the reply's
 mood (``happy``, ``sad``) and the tags on its first words; each ``/piece`` its tags, timed to their words
 (``{tag, word, text, start, end}``). The planner keeps or drops each one (rate rules) and logs why.
 
@@ -37,7 +37,7 @@ vs when its audio played), ``summary.json``, ``timeline.npz`` (the reference tha
     uv run gesture live --replay-session ... --no-viewer --push      # headless check
     uv run gesture live --robot                                      # on the K1: no simulation, frames to
                                                                      # shared memory for booster_deploy's
-                                                                     # k1_gesture_live task (onboard_plan.md)
+                                                                     # k1_gesture_live task (notes/archive/onboard_plan.md)
 """
 
 from __future__ import annotations
@@ -310,7 +310,7 @@ def live(cfg: LiveCfg) -> dict:
                 turn["pre_start"] = {"motion_start": frame_time(info["start_frame"]), "committed": time.monotonic(), "recv": recv}
                 turn["consumed"] = info.get("consumed", [])
             return
-        if kind == "cancel":  # barge-in (notes/barge_in_plan.md): replace the rest of the reply's motion by idle
+        if kind == "cancel":  # barge-in (notes/plans/barge_in_plan.md): replace the rest of the reply's motion by idle
             turn["cancelled"] = {"t": body.get("t"), "reason": body.get("reason"), "recv": recv}
             info = stream.interrupt(int(now_frame()))
             stream.end_reply(int(now_frame()), int(now_frame()))
@@ -327,7 +327,7 @@ def live(cfg: LiveCfg) -> dict:
                      if info else "nothing planned past now")
                   + f"; event took {1000 * sent:.0f} ms to arrive, planning {1000 * plan_s:.0f} ms")
             return
-        if kind == "duck":  # barge-in body duck (notes/barge_in_plan.md B3)
+        if kind == "duck":  # barge-in body duck (notes/plans/barge_in_plan.md B3)
             f = stream.duck(int(now_frame()), bool(body.get("on")), float(body.get("gain", 0.4)))
             turn.setdefault("ducks", []).append({"on": bool(body.get("on")), "t": body.get("t"), "recv": recv,
                                                  "from": frame_time(f)})

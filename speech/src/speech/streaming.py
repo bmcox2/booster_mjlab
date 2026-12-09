@@ -114,7 +114,7 @@ class Player:
         self.ended_at = None
         self.underrun_s = 0.0    # silence in the middle of the reply (chunk not ready in time)
         self.finished = False    # no more chunks will come
-        # Barge-in (notes/barge_in_plan.md): volume, and stopping part-way.
+        # Barge-in (notes/plans/barge_in_plan.md): volume, and stopping part-way.
         self.gain = self.gain_target = 1.0
         self.played = 0          # samples of the reply handed to the speaker (silence between pieces not counted)
         self.cancel_at = None    # time.monotonic() when cancel() was called
@@ -199,7 +199,7 @@ class Player:
 
 class SdkOutput:
     """The K1's Booster SDK PCM stream player as the Player's speaker ([audio] speaker_output = "booster_sdk").
-    UNTESTED until the robot (notes/barge_in_plan.md B4): Booster's echo-cancelled mic (naec) may only remove the robot's
+    UNTESTED until the robot (notes/plans/barge_in_plan.md B4): Booster's echo-cancelled mic (naec) may only remove the robot's
     voice when the voice goes through Booster's own player. Written from the SDK 1.6.3 example
     (PlayerInitOptions + kPcmStream, PushPcmStream).
 

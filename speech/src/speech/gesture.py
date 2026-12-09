@@ -1,4 +1,4 @@
-"""Hook to the gesture service (notes/gesture_plan.md step 6, main repo: `uv run gesture serve`).
+"""Hook to the gesture service (notes/plans/gesture_plan.md step 6, main repo: `uv run gesture serve`).
 
 Two services answer on the same address, and /health says which one is running:
 
@@ -67,7 +67,7 @@ class GestureClient:
         self.events.put((kind, body))
 
     def duck(self, on: bool, gain: float = 0.4) -> None:
-        """Barge-in body duck (notes/barge_in_plan.md B3): on = the robot may be being interrupted, so its arm gestures
+        """Barge-in body duck (notes/plans/barge_in_plan.md B3): on = the robot may be being interrupted, so its arm gestures
         shrink to `gain` of their size and its head holds still; off = back to normal."""
         import time
 

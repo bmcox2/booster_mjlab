@@ -1,6 +1,6 @@
 """Planner bench (motion-vocabulary plan, step V7): a recorded session through the gesture planner, no physics.
 
-Reports what the runtime budget in notes/motion_tokens_plan.md ("Decisions") is about:
+Reports what the runtime budget in notes/plans/motion_tokens_plan.md ("Decisions") is about:
 - **startup**: a fresh process until the planner is ready (units + stream + 5 s of idle), and its peak RAM;
 - **piece planning** (``speak``): median / p95 / max ms per piece, and per stage;
 - **first published frames**: ms from a piece (or the pre-start) arriving to its first frames being published.

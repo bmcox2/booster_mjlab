@@ -5,7 +5,7 @@ peaks with the loudness. The jaw comes from the same motion capture file as the 
 whose jaw is in sync has its gestures in sync too.
 
 Use jaw **speed**, not jaw **angle**: the angle is slow and also opens to breathe in before a
-phrase, which made Miranda's takes look 0.5-0.9 s off when they weren't (2026-11-11, log.md).
+phrase, which made Miranda's takes look 0.5-0.9 s off when they weren't (2026-11-11, notes/archive/log_2026-11.md).
 Syllable-rate jaw speed can't be fooled that way.
 
 Measured 2026-11-11 (jaw speed vs loudness, 30 fps): Wayne 114/130 takes within 67 ms, the rest

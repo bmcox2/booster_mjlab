@@ -1,4 +1,4 @@
-"""Audio-motion sync check for BEAT2 clips on the K1 (notes/gesture_plan.md, step 1).
+"""Audio-motion sync check for BEAT2 clips on the K1 (notes/plans/gesture_plan.md, step 1).
 
 Is a clip's motion aligned with its speech audio? Both are turned into one value per 20 ms (50 Hz,
 the motion frame rate), then compared at every time shift (lag) from -1 s to +1 s:

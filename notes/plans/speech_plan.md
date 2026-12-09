@@ -1,7 +1,12 @@
 # Speech + LLM Conversation Loop: Plan
 
 Step 2 of `roadmap.md`. Laptop only (Ubuntu 24.04, RTX 4070 8 GB), no robot. Written 2026-10-20;
-options and versions checked online that day (sources at the end). Plan only, no code yet.
+options and versions checked online that day (sources at the end).
+
+**Status 2026-12-08:** steps 1–4 done (hands-free, streaming, cloud TTS: Claude Haiku 5.5 + Cartesia `sonic-3.6`,
+first audio ~1.2–1.5 s). Step 5 (barge-in) has its own plan, `plans/barge_in_plan.md` (B1–B3 done on the laptop, B4 on
+the robot). Left: personality / system prompt (now track C of `plans/presenter_plan.md`), step 6 tool calls (roadmap
+step 7), Pipecat spike (optional). The dated status notes below are history.
 
 **Status 2026-11-10:** steps 1–3 built. **Paused after step 3 live test 2**: the gesture
 generator is the main work now (`roadmap.md`). Step 4 (streaming) resumes when the pieces are
@@ -10,7 +15,7 @@ robot hears its own voice and motors).
 
 **2026-11-11: TTS engines.** Groq Orpheus, ElevenLabs Flash and Cartesia Sonic added next to Kokoro
 (`[tts] engine`, Kokoro fallback). Blind test: Orpheus and Cartesia sound human; voice not picked yet
-(`uv run python -m speech.voices --engine orpheus|cartesia`). Numbers in `speech_bench.md`.
+(`uv run python -m speech.voices --engine orpheus|cartesia`). Numbers in `reference/speech_bench.md`.
 
 **Goal of the stage:** talk to the laptop and get a spoken reply that starts **< ~1 s** after you
 stop talking, can be interrupted, and can call fake robot skills. Built so that every stage's
@@ -21,7 +26,7 @@ output can be inspected and replayed on its own, the same way `beat2_batch.py` c
 | Decision | Recommendation | Why |
 |---|---|---|
 | LLM provider | **Groq free tier** first (OpenAI-compatible API, very fast first token), **Gemini Flash-Lite free tier** as the second cloud option, **Ollama + Qwen3-8B** as the local/offline baseline. All behind one client interface, switched by config. | Free, and no dependence on one subscription. Note: **Claude Pro does not include API access**; the Claude API is billed separately per token, so it's the paid upgrade path (e.g. Haiku), not the start. Free-tier limits change often (Gemini cut its free tier in April 2026; Cerebras moved to a one-time credit), so the interface must make switching a one-line change. |
-| STT | **Decided 2026-11-08 (step 2): Groq `whisper-large-v3-turbo`** (0.33 s, 3.8% word errors on the test set), local faster-whisper `small.en` as automatic fallback; see `speech_bench.md`. Original plan: **Local faster-whisper** (`large-v3-turbo`) for v0, chosen by measurement after step 2. Candidates later: Parakeet TDT 0.6B v3 (faster batch), Nemotron Speech streaming 0.6B (streaming), Deepgram Nova-3 / Flux (cloud, $200 free credit). | Batch Whisper is the simplest correct baseline; streaming only matters once data says STT is on the critical path. |
+| STT | **Decided 2026-11-08 (step 2): Groq `whisper-large-v3-turbo`** (0.33 s, 3.8% word errors on the test set), local faster-whisper `small.en` as automatic fallback; see `reference/speech_bench.md`. Original plan: **Local faster-whisper** (`large-v3-turbo`) for v0, chosen by measurement after step 2. Candidates later: Parakeet TDT 0.6B v3 (faster batch), Nemotron Speech streaming 0.6B (streaming), Deepgram Nova-3 / Flux (cloud, $200 free credit). | Batch Whisper is the simplest correct baseline; streaming only matters once data says STT is on the critical path. |
 | TTS | **Local Kokoro-82M** for v0. Cloud comparisons later: Cartesia (free credits), ElevenLabs Flash (~10k chars/month free), Deepgram Aura-2 (uses the $200 credit). | Kokoro is free, good quality, small enough to share the 8 GB GPU. Cloud TTS has lower, more consistent first-audio latency; measure before deciding. |
 | Budget | **$0** until the step 2/4 numbers show a paid service is needed. Set a hard spend cap on any account that has a card attached. | Matches "start free, upgrade when needed." |
 | Audio setup | Headset for steps 1–4, laptop speakers + mic from step 5 (your choice). | Faces echo cancellation on the laptop before the robot, where speaker and mics share a body. |
@@ -101,7 +106,7 @@ all your keys).
 
 ## Step 3. Voice activity detection and turn-taking (2 sessions)
 
-**Done 2026-11-10** (`speech.vad`, `speech.loop --hands-free`): Silero VAD + Smart Turn v3.2 (200 ms check, threshold 0.8, re-check 300 ms, 2 s fallback). Live: 1/16 cut-offs, endpoint 0.32 s median, 0 false turns. Numbers in `speech_bench.md`. Steps 1–2 done 2026-11-08. **Paused here; resume at step 4.**
+**Done 2026-11-10** (`speech.vad`, `speech.loop --hands-free`): Silero VAD + Smart Turn v3.2 (200 ms check, threshold 0.8, re-check 300 ms, 2 s fallback). Live: 1/16 cut-offs, endpoint 0.32 s median, 0 false turns. Numbers in `reference/speech_bench.md`. Steps 1–2 done 2026-11-08. **Paused here; resume at step 4.**
 
 **Why now:** replaces push-to-talk, and the wait for "has the user finished?" is often the
 largest hidden latency. Streaming (step 4) starts from the end of the turn, so this comes first.
@@ -129,7 +134,7 @@ noise; blocking work in the audio callback causing dropped frames.
 
 ## Step 4. Streaming, and the framework decision (3–4 sessions)
 
-**Streaming built 2026-11-11** (`speech/src/speech/streaming.py`, threads + one open speaker stream, not asyncio): chunker (first piece ≥ 2 words, then ≥ 6, cut at , ; : . ! ?), TTS worker thread, `Player` that measures gaps and per-piece play times. Test set: first audio 1.71 s → see `speech_bench.md`. Left: live test; framework spike (Pipecat) not done.
+**Streaming built 2026-11-11** (`speech/src/speech/streaming.py`, threads + one open speaker stream, not asyncio): chunker (first piece ≥ 2 words, then ≥ 6, cut at , ; : . ! ?), TTS worker thread, `Player` that measures gaps and per-piece play times. Test set: first audio 1.71 s → see `reference/speech_bench.md`. Left: live test; framework spike (Pipecat) not done.
 
 **Why now:** with numbers (step 2) and a real end-of-turn (step 3), you know exactly which waits
 to overlap. Streaming means the robot starts speaking the first sentence while the LLM is still
@@ -175,7 +180,7 @@ streaming many small requests.
 
 ## Step 5. Interruptions / barge-in (2–3 sessions)
 
-**2026-11-24: build plan in `barge_in_plan.md`** (phases B1–B4; supersedes the task list below).
+**2026-11-24: build plan in `plans/barge_in_plan.md`** (phases B1–B4; supersedes the task list below).
 
 **Why now:** it needs the concurrent pipeline from step 4, and what "cancel" means depends on how
 the stages stream.
@@ -231,7 +236,7 @@ not wait for them); an eval set of ~20 prompts with the expected tool calls; com
 to the start of speech; rejected calls produce a sensible spoken reply.
 
 **Learn:** the function-calling protocol (tool schema → tool call → tool result message); the
-agent loop; why skills beat raw control (SayCan, Code as Policies in `papers.md`).
+agent loop; why skills beat raw control (SayCan, Code as Policies in `reference/papers.md`).
 - Anthropic, "Writing effective tools for agents": https://www.anthropic.com/engineering/writing-tools-for-agents
 - Groq tool use docs: https://console.groq.com/docs/tool-use
 

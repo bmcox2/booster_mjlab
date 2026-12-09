@@ -1,4 +1,4 @@
-"""Retrieval gesture generator v0: a spoken reply in, a K1 reference out (notes/gesture_plan.md step 3).
+"""Retrieval gesture generator v0: a spoken reply in, a K1 reference out (notes/plans/gesture_plan.md step 3).
 
 1. **Reply features:** ``audio.speech_features`` at 50 fps, normalized like a library take
    (``analysis.recording_features``); strong accents (``analysis.strong_accents``).
@@ -619,7 +619,7 @@ def _clip_pack() -> dict:
         if path and Path(path).is_dir():
             # Folder form (written next to the .npz): plain .npy files, memory-mapped, so a clip's rows are
             # read from disk when it is used. The .npz re-reads a whole 98 MB array per new clip (67 ms on
-            # the laptop: late first frames of a piece; log.md 2026-11-14, V7).
+            # the laptop: late first frames of a piece; notes/archive/log_2026-11.md 2026-11-14, V7).
             d = Path(path)
             names, off = np.load(d / "names.npy"), np.load(d / "offsets.npy")
             z = {k: np.load(d / f"{k}.npy", mmap_mode="r") for k in ("root_pos", "root_rot", "dof_pos")}

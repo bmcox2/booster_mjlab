@@ -1,4 +1,4 @@
-"""Echo handling for barge-in (notes/barge_in_plan.md, B3): what the robot plays, removed from what the mic hears.
+"""Echo handling for barge-in (notes/plans/barge_in_plan.md, B3): what the robot plays, removed from what the mic hears.
 
 Three pieces, each swappable from the config so the robot is a settings change, not a code change:
 

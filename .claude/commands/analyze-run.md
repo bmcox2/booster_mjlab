@@ -6,7 +6,7 @@ Analyze a training run for me. I'm new to RL, so explain plainly.
 
 Input: $ARGUMENTS (screenshots, pasted numbers, a run ID, and/or the task name). If I haven't said which task (velocity vs tracking), how many envs, and roughly how long it's run, ask in one short message.
 
-1. Read `notes/wandb-guide.md` and use it as the checklist.
+1. Read `notes/guides/wandb-guide.md` and use it as the checklist.
 2. Go tier by tier: is it learning (reward, episode length) → how it fails (terminations) → task quality (task errors, reward terms, style) → health (mean_std/entropy, losses). Quote the actual values/trends you see.
 3. Point out anything that looks alarming but is normal (curriculum steps, penalties growing with longer episodes, noise).
 4. Give a verdict: **keep training**, **done**, **stuck**, or **broken**, with the reason in one or two sentences.

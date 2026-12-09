@@ -9,14 +9,14 @@ day): **a learned model that picks the next motion like an LLM picks the next wo
 library motion**, so the tracker never sees a pose it hasn't practised. Started 2026-11-14; robot deployment of
 the results comes later (Boston, 2026-11-14), so nothing here changes what the robot runs until a gate says so.
 
-**Revised 2026-11-14 after step 1** (numbers in `log.md` that day): (1) the words probe (M2) moves up to right after V2
+**Revised 2026-11-14 after step 1** (numbers in `archive/log_2026-11.md` that day): (1) the words probe (M2) moves up to right after V2
 as **stage 2's go / no-go**: real people's strokes hit accents only at chance and audio predicts motion weakly
 (r ~ 0.2), so a learned selector stands or falls on words; (2) V7 targets what was measured (clip loading, foot lock,
 the foot-lock models' RAM), not search over many units (2-9 ms); (3) E1 measures through `MotionStream` (what the
 robot runs), with fixed descriptor scaling and repeat-based diversity; (4) the rating page (E2) is built early and is
 **the main evidence at both gates**, the numbers are guards.
 
-**Revised 2026-11-16 after E2 round 1** (`log.md` that day: 3 raters × 12 held-out-test clips): v0 fits the speech
+**Revised 2026-11-16 after E2 round 1** (`archive/log_2026-11.md` that day: 3 raters × 12 held-out-test clips): v0 fits the speech
 best (3.56 vs real 3.36, v1 calm 2.94, v1 calm + continuations 3.00) and v1 is no more natural (2.69 / 2.92 vs v0 2.78,
 real 3.53), so **gate 1 is not passed and v0 stays the robot's generator**. Changes:
 1. **v0 is the base to improve, not only the thing to replace.** Its strength is timing (rest, then a clear gesture on
@@ -33,7 +33,7 @@ real 3.53), so **gate 1 is not passed and v0 stays the robot's generator**. Chan
 4. **V9 (named gestures from 19 speakers) feeds v0 directly**, independent of gate 1.
 5. **E2 round 2** (below, E1–E2 item 4) decides; it comes after Thursday.
 
-**2026-11-17, before round 2** (`log.md` that day, later; E1–E2 item 4 done): (1) the "side-to-side glitch" was one-frame
+**2026-11-17, before round 2** (`archive/log_2026-11.md` that day, later; E1–E2 item 4 done): (1) the "side-to-side glitch" was one-frame
 trunk jumps in Sophie's `_1_` takes: new gate rule `trunk_jump`, the gate keeps 83.8%; (2) v1 also swayed twice as much
 as v0, and a persona list (Solomon, Miranda, Hailing: steady stance, hands not parked in front) brings it to v0's
 level; (3) what tracked "fits the speech" in round 1 was hand speed p90 (+0.64) and little time with hands held in
@@ -54,7 +54,7 @@ rendered and its page is up: `logs/gesture/rating/e2r2/`, https://claude.ai/arti
    the specific real clip itself (smooth transition, no repeats, persona). Kept only if it wins a blind test
    against stage 1.
 
-**Status of stage 2 (2026-11-14): shrinks, by the go / no-go rule.** The words probe on library v1 (`log.md`
+**Status of stage 2 (2026-11-14): shrinks, by the go / no-go rule.** The words probe on library v1 (`archive/log_2026-11.md`
 2026-11-14 later): words beat shuffled words by 0.03 nats (linear and MLP), less than audio (0.06-0.07), and lose to
 no words; the previous motion word carries most of what is predictable, mostly pose continuity that the transition
 cost already uses. So M3-M5 wait. **Boston decides** between (a) accept: stage 1 + V8 variety / persona carry on, and
@@ -77,7 +77,7 @@ its numbers as a baseline for the next-semester generator (option D).
 | Tier B (stepping) clips | **Not in the vocabulary.** Optionally tokenized as extra *training sequences* for the model (never played) | More sequence data without unsafe motion |
 | Training compute | Club GPU (`sigrobotics`) for the model; everything else on the laptop CPU | Model is small; the club PC disk is nearly full, so only the tokenized dataset (~100 MB) goes there |
 | Runtime budget (Orin) | First published frames ≤ 50 ms after a piece arrives; piece planning ≤ 250 ms; startup ≤ 20 s; planner RAM: **set once measured on the K1** (`free -h`; was ≤ 1 GB) | Laptop, v0, units file + mmap clip pack: first frames 40 / 75 ms (median / max), pieces 102 / 281 ms, startup 2.2 s, RAM ~0.85 GB, most of it the two foot-lock MuJoCo models (~415 MB each), not the units |
-| Stage 2 go / no-go | **The words probe (M2), right after V2**: words + audio must predict the next motion word clearly better than audio alone on val, or stage 2 shrinks to variety / persona and M3–M5 wait | Real strokes are at chance on accents (E1), audio → motion r ~ 0.2 (`gesture_plan.md`): if words don't carry signal, a model has little to learn |
+| Stage 2 go / no-go | **The words probe (M2), right after V2**: words + audio must predict the next motion word clearly better than audio alone on val, or stage 2 shrinks to variety / persona and M3–M5 wait | Real strokes are at chance on accents (E1), audio → motion r ~ 0.2 (`plans/gesture_plan.md`): if words don't carry signal, a model has little to learn |
 | Gate evidence | **Viewer ratings (E2) decide; E1 numbers are guards** (falls, runtime, FD, repeats); **presets are tuned on ratings, not on E1** | Beat hits reward v0 (its timing cost optimizes them) and FD uses our own descriptors; E2 round 1 (2026-11-16): the preset closest to real on hand speed / FD rated worst on fit |
 | Robot generator | **v0 stays** (decided 2026-11-16 by E2 round 1); improvements land as `GenCfg` settings on v0 first, a library swap only if v1 wins a round | v0 rated best on speech fit; its problems (join glitches) are settings, not the library |
 
@@ -113,7 +113,7 @@ Track M (model, laptop→GPU):  M2 words probe (v0 now, v1 after V2) ══ GO /
                                               M3 full train (v1 tokens) ─► M4 decode ─► M5 ─► GATE 2
 ```
 
-- **Started 2026-11-14**: V1 done, V3 / V6 / V7 (laptop) / E1 built on v0 (`log.md` 2026-11-14). New code is
+- **Started 2026-11-14**: V1 done, V3 / V6 / V7 (laptop) / E1 built on v0 (`archive/log_2026-11.md` 2026-11-14). New code is
   reached through `uv run vocab` until it folds into `gesture`.
 - R, E and M develop on **library v0** while V1–V5 run, then switch to v1 by changing one path. A pilot
   model on v0's 3 speakers shakes out the tokenizer, training loop and ONNX export before the full data exists.
@@ -194,7 +194,7 @@ Who: **[me]** = Claude builds it, **[you]** = needs you, **[gpu]** = club GPU ru
 
 ### V8. Variety and persona
 
-**Status 2026-11-15** (`log.md` that day, later): the extra hand speed comes from joins (crossfades between poses)
+**Status 2026-11-15** (`archive/log_2026-11.md` that day, later): the extra hand speed comes from joins (crossfades between poses)
 and from no absolute energy calibration, not from which units are picked. New `GenCfg` settings, off by default:
 `activity_bias`, `continuations` / `w_continue` / `continue_stretch`, `w_usage`, `speakers`. Presets for v1 (E1 full
 held-out-val): **calm** = `activity_bias=-0.6 w_transition=2` (hands 0.26 vs real 0.24, FD 0.16 vs 0.33) and **calm +
@@ -248,7 +248,7 @@ trunk sway (below) before rendering.
      `logs/gesture/rating/e2/`), 1–5 "looks natural" + "fits the speech", best pick, notes; private artifact "K1
      Gesture Ratings" (https://claude.ai/artifact/GgPfzfdpGHcmvKhMkejdvT), one DB doc per account with a session per
      rater ("Next person" button). Analysis: `tools/rating_summary.py <ratings.json> logs/gesture/rating/e2/key.json`
-     (download the doc with ArtifactData `list ratings`). Round 1 done 2026-11-16 (`log.md`).
+     (download the doc with ArtifactData `list ratings`). Round 1 done 2026-11-16 (`archive/log_2026-11.md`).
 4. **[me]** Before round 2 (after Thursday):
    - **trunk sway per version** (trunk roll / lateral velocity, per clip, real / v0 / v1) on the round-1 clips: does
      v1 twitch more than v0 and real? Confirms the twitch cause before changing anything;
@@ -277,7 +277,7 @@ trunk sway (below) before rendering.
 ### M0. Read first (one session, any time)
 
 1. **[me]** QPGesture (check the citation), Semantic Gesticulator's generator, the anchor paper's Motion-GPT: how
-   they tokenize, condition on audio / text, and decode; anything that changes M1–M4. Notes in `papers.md`.
+   they tokenize, condition on audio / text, and decode; anything that changes M1–M4. Notes in `reference/papers.md`.
 
 ### M1. Tokenizer and dataset (pilot on v0, full on v1)
 
@@ -359,13 +359,13 @@ trunk sway (below) before rendering.
 - **Conditioning and dropout of a condition:** training sometimes without the speaker input teaches the model an
   "any speaker" mode, the same trick image models use for guidance.
 - **Why a real-clip vocabulary keeps the robot safe:** the model only chooses among motions the tracker trained on
-  (the retrieval argument in `gesture_plan.md`); option D would generate new poses, the GenTrack risk.
+  (the retrieval argument in `plans/gesture_plan.md`); option D would generate new poses, the GenTrack risk.
 - **Train / val / test discipline:** decisions on val; held-out speakers once, at the gates.
 
 ## Sources
 
-- Earlier decisions and numbers: `gesture_plan.md` (retrieval v0, audio→motion r ≈ 0.2, accent hits 84%),
-  `context_gesture_plan.md`, `log.md` 2026-11-13 / 11-14
+- Earlier decisions and numbers: `plans/gesture_plan.md` (retrieval v0, audio→motion r ≈ 0.2, accent hits 84%),
+  `plans/context_gesture_plan.md`, `archive/log_2026-11.md` 2026-11-13 / 11-14
 - Semantic Gesticulator (arXiv 2405.09814): RVQ tokens + GPT generator + LLM retrieval; anchor paper (arXiv 2512.17183):
   Motion-GPT over RVQ tokens; GenTrack (arXiv 2608.01410): why generated motion is risky for trackers
 - QPGesture (Yang et al., CVPR 2023): from memory, to check in M0

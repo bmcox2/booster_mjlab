@@ -1,4 +1,4 @@
-"""Gesture generator (notes/gesture_plan.md): turn speech audio into a K1 reference by retrieving
+"""Gesture generator (notes/plans/gesture_plan.md): turn speech audio into a K1 reference by retrieving
 pieces of real BEAT2 motion whose own audio matches.
 
 - ``audio``: speech features at the motion frame rate (loudness, onsets, pitch, speech/pause).

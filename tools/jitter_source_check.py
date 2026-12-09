@@ -1,6 +1,6 @@
 """Is the hand jitter in the K1 clips already in the human recording, or added by retargeting (GMR IK)?
 
-Raters saw jittery hands in every version of the E2 clips, the real retargeted motion included (log.md 2026-11-16).
+Raters saw jittery hands in every version of the E2 clips, the real retargeted motion included (notes/archive/log_2026-11.md 2026-11-16).
 For a sample of library clips per speaker this compares fast shaking (above 5 Hz) of the arms:
 
 - **human**: shoulder + elbow rotations of the SMPL-X clip (``beat2_full_torso/smplx/<clip>.npz``, 30 fps), RMS

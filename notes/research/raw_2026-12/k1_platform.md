@@ -7,7 +7,7 @@ Copy them there when edits are allowed.
 Source key: "Manual V1.0" = Booster's K1 Instruction Manual V1.0 (Feishu wiki, printed 25.07.25, covers firmware below V1.6), mirrored as a PDF at
 https://funduinoshop.com/media/pdf/66/1f/7a/Booster-K1-Instruction-Manual-V1-0-Feishu-Docs.pdf. The V1.6+ manual
 (https://booster.feishu.cn/wiki/E3q5wF5SnitXZgkY18Uc8odBnXb) redirects to a Feishu login for automated fetches and could not be read.
-"Project log" = this repo's `notes/log.md` (2026-11-12 robot session, first-hand probe of the club's K1).
+"Project log" = this repo's `notes/archive/log_2026-11.md` (2026-11-12 robot session, first-hand probe of the club's K1).
 
 ## 1. Which camera does the K1 have, and how do developers get frames?
 
@@ -20,7 +20,7 @@ The stock K1 almost certainly does **not** carry an Intel RealSense. Early K1s (
 - Ruhrbot Devils HSL spec sheet (dated 2026-01-31, two unmodified K1s): "Vision: Wide Angle Stereo Camera Module - D-Robotics - Resolution: 544 * 488, FOV: 105° * 94°"; "Audio Input: Circular 6-microphone array (integrated in head)"; "IMU: 9-DoF IMU - HiPNUC HI13R4N"; "Storage: 512 GB NVMe SSD"; "Bus: CAN bus for actuators and sensors" — [Ruhrbot Devils specs](https://hsl.robocup.org/wp-content/uploads/2026/03/mid_Ruhrbot_Devils-specs-697e834b1f8bd.pdf)
 - Berlin United HSL spec (unmodified K1, data "taken from the documentation of the manufacturer", which is the V1.6+ Feishu manual): "Camera: Stereo RGB-D (passive)"; sensor types "not disclosed by the manufacturer" — [Berlin United specs](https://hsl.robocup.org/wp-content/uploads/2026/03/mid_Berlin_United-specs-697e8f3f75422.pdf)
 - HULKs HSL spec: "Sensors: 9-axis IMU, Microphone Array, Depth Camera" — [HULKs specs](https://hsl.robocup.org/wp-content/uploads/2026/03/mid_HULKs-specs-697b8df814354.pdf)
-- The club's K1 (probed 2026-11-12): `/opt/booster/perception_info.yaml` lists only `Camera: BoosterMipi` — Project log, `notes/log.md` ("Robot facts for the onboard work")
+- The club's K1 (probed 2026-11-12): `/opt/booster/perception_info.yaml` lists only `Camera: BoosterMipi` — Project log, `notes/archive/log_2026-11.md` ("Robot facts for the onboard work")
 - HULKs' architecture figure shows "Depth Image" and "Booster low_state" on the ROS side, bridged to their zenoh framework, so depth images are published as ROS 2 data on the K1 — [HULKs TDP 2026](https://hsl.robocup.org/wp-content/uploads/2026/03/HULKs-tdp-697b8df814811.pdf)
 - Manual V1.0: from v1.0.5.0, upgrades are command-line (`booster-cli upgrade`), and "the motion control board and the perception board must be upgraded individually" — [Manual V1.0](https://funduinoshop.com/media/pdf/66/1f/7a/Booster-K1-Instruction-Manual-V1-0-Feishu-Docs.pdf)
 - A third-party Rust crate for Booster robots (`booster_sdk` 0.1.0, publisher not shown) lists a "video stream" subscription among its channels — [docs.rs booster_sdk loco.rs](https://docs.rs/crate/booster_sdk/0.1.0/source/src/client/loco.rs)
@@ -67,7 +67,7 @@ Both need testing on a stand.
 - **Path A (cheapest, already supported):** stay in Walking mode. Call `Move()` for walking and `RotateHead()` for gaze/person tracking. Head tracking in Walking mode looks officially supported, since `RotateHead` is a plain high-level call. Arms are then limited to Booster's canned WaveHand / Handshake.
 - **Path B (blend):** stay in Walking mode and publish `rt/joint_ctrl` with `weight = 1` on arm (and head) joints only and `weight = 0` on legs. If this works as Manual V1.0's `weight` text says, the gesture policy (or the reference arm angles directly) drives the arms while Booster's walker drives the legs. Two risks. First, the "only takes effect in custom mode" note may win. Second, Booster's walking policy observes the arm joints (see section 3: its K1 walk policy covers arms), so arm motion it didn't expect could unsettle the gait. Test on the gantry first: in Walking mode, standing still, publish one arm joint with weight ramped 0→1.
 - **Path C (UpperBodyCustomControl):** the name strongly suggests exactly "user controls the upper body while the locomotion controller keeps the legs". Its parameters and firmware/robot support (K1 vs T1) are undocumented. Check the installed Python SDK on the robot: `python3 -c "import booster_robotics_sdk_python as b; print([n for n in dir(b.B1LocoClient) if 'Upper' in n or 'Wbc' in n])"`.
-- **Path D (own policy):** a walking + gesture policy run in Custom mode via `booster_deploy` (the ExBody2-style milestone in `notes/papers.md`). This takes the most work, but it is the only path where one policy knows about both.
+- **Path D (own policy):** a walking + gesture policy run in Custom mode via `booster_deploy` (the ExBody2-style milestone in `notes/reference/papers.md`). This takes the most work, but it is the only path where one policy knows about both.
 
 ### Gaps
 - Official documentation of `UpperBodyCustomControl`, `EnterWbcGait`, and whether `weight` blending works in Walking mode on K1 firmware v1.6+: not found (V1.6 manual login-walled).
@@ -134,7 +134,7 @@ Sources conflict. Manual V1.0 lists **Orin NX 16 GB / 157 TOPS**, while 2026 tea
 - Booster services running on the club's K1 include `booster-audio`, `booster-rtc-speech`, `booster-lui`, `booster-agent-manager` — Project log, `notes/log.md`
 
 ### Inferences
-- Early K1s (mid-2025) likely shipped 16 GB, and Booster moved to 8 GB for the 2026 / RoboCup batch. The club's unit could be either. The project already flags this in `notes/onboard_plan.md` ("8 or 16 GB: datasheets disagree, check `free -h`").
+- Early K1s (mid-2025) likely shipped 16 GB, and Booster moved to 8 GB for the 2026 / RoboCup batch. The club's unit could be either. The project already flags this in `notes/archive/onboard_plan.md` ("8 or 16 GB: datasheets disagree, check `free -h`").
 - Ubuntu 22.04 on an Orin NX implies JetPack 6.x (L4T R36), but this is unconfirmed. Check with `cat /etc/nv_tegra_release` and `dpkg -l | grep nvidia-jetpack`.
 - With 8 GB shared CPU/GPU memory, Booster's own services, the gesture planner (~1 GB), the tracker and a vision model must fit together. Measure with `tegrastats` while Booster's stack, P1–P3 and a test detector run.
 

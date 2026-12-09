@@ -1,4 +1,4 @@
-"""Context gestures (notes/context_gesture_plan.md): ``gesture/context.py`` and the context paths of
+"""Context gestures (notes/plans/context_gesture_plan.md): ``gesture/context.py`` and the context paths of
 ``gesture/stream.py`` (named gestures, emphasis, head gestures, mood).
 
 The timeline tests need the gesture library, GMR's K1 model and named_gestures.json (skipped without them)."""

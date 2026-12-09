@@ -1,5 +1,5 @@
 """``uv run gesture context-check --run logs/gesture/live/<time>``: did the context tags land?
-(notes/context_gesture_plan.md checks C2.3, C3.4, M1.2)
+(notes/plans/context_gesture_plan.md checks C2.3, C3.4, M1.2)
 
 Measured on the reference that was actually sent (``timeline.npz``: joint angles + trunk orientation),
 by forward kinematics of the K1: hands in the trunk frame, as in the library.

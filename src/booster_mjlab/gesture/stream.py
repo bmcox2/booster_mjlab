@@ -1,4 +1,4 @@
-"""Streaming gesture motion: one session timeline of 50 Hz K1 reference frames (gesture_plan.md step 7).
+"""Streaming gesture motion: one session timeline of 50 Hz K1 reference frames (notes/plans/gesture_plan.md step 7).
 
 ``generate.py`` makes a whole reply at once, after it was spoken. Here motion is made **while the
 conversation runs**: the timeline always holds a few seconds of idle ahead of "now", and each spoken

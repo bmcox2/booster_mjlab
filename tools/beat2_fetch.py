@@ -1,6 +1,6 @@
 """Download BEAT2 audio (``wave16k/``) and word timings (``textgrid/``) for the takes the gesture work needs.
 
-Motion-vocabulary plan, step V1 (notes/motion_tokens_plan.md). Same Hugging Face repo as ``sem/`` and the motion
+Motion-vocabulary plan, step V1 (notes/plans/motion_tokens_plan.md). Same Hugging Face repo as ``sem/`` and the motion
 (``H-Liu1997/BEAT2``), into the same local folder (``~/robotics/data/BEAT2``).
 
 Which takes (from the full-BEAT2 build's ``segments.json``, so the lists match the tracker's datasets):

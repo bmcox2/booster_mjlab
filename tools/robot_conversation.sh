@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# On the K1: start the whole conversation in one tmux session called "conv" (notes/onboard_plan.md).
+# On the K1: start the whole conversation in one tmux session called "conv" (notes/archive/onboard_plan.md).
 #
 #   ~/gesture_conv/tools/robot_conversation.sh
 #

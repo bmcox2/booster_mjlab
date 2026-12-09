@@ -1,4 +1,4 @@
-"""``uv run gesture <command>``: the gesture generator's tools (notes/gesture_plan.md).
+"""``uv run gesture <command>``: the gesture generator's tools (notes/plans/gesture_plan.md).
 
     uv run gesture build-library [--speakers 1_wayne 4_lawrence 9_miranda] [--out ...]
     uv run gesture report [--library ...]

@@ -1,4 +1,4 @@
-"""Context tags in the LLM's reply (notes/context_gesture_plan.md, step C1).
+"""Context tags in the LLM's reply (notes/plans/context_gesture_plan.md, step C1).
 
 The LLM may mark words with tags in curly braces, right before the word they belong to:
 

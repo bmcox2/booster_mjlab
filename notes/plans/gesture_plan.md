@@ -1,7 +1,12 @@
 # Gesture Generator: Plan
 
 Step 3 of `roadmap.md` (step 2, the EMAGE smoke test, is step 0 here). Sim and laptop only, no
-robot. Written 2026-11-11. Plan only, no code yet.
+robot. Written 2026-11-11.
+
+**Status 2026-12-08:** steps 1–4, 6, 7 done (live streaming in sim, 10-minute conversation without falls). Left: step
+5 (blind viewer test vs random + real mocap); step 0 (EMAGE) deferred. Step 8's ideas moved to their own plans:
+`plans/context_gesture_plan.md` (context layer), `plans/listening_plan.md` (listening), `plans/motion_tokens_plan.md`
+(motion vocabulary).
 
 **Goal of the stage:** turn any spoken reply (the speech loop's `reply.wav` + `tts.json`) into a
 50 Hz K1 reference that the tracker can follow, with gestures that look like they belong to the
@@ -141,7 +146,7 @@ drops 12 (Miranda 10, Wayne 2). Hands lead loudness by ~0.4 s (natural). Details
 correlation table; 5 random units watched in `visualize-motions` to confirm they look like
 whole gestures.
 
-**Result (2026-11-11, `uv run gesture analyze`; full numbers in `log.md`):** library v0 = 2,487
+**Result (2026-11-11, `uv run gesture analyze`; full numbers in `archive/log_2026-11.md`):** library v0 = 2,487
 clips, 7.8 h, 20,514 units (median 1.26 s, cut where the hands at least halve their speed).
 Audio predicts hand activity **weakly but really**: r 0.21 on unseen takes, 0.19 on an unseen
 speaker, 0.15 for nearest-neighbour retrieval, 0.13 for units (shuffled baselines ~0.00 ± 0.03).
@@ -204,7 +209,7 @@ of two values inside it stays inside) but not for collisions (arms can pass thro
 - Matching always picks the same few "average" units: the reuse penalty and a little randomness
   among near-equal candidates fix it.
 
-**Result (2026-11-11, `uv run gesture generate | render | check`; details in `log.md`):** 5 real
+**Result (2026-11-11, `uv run gesture generate | render | check`; details in `archive/log_2026-11.md`):** 5 real
 replies + random baselines. 0 severe Gate 1 flags, 0 falls in 60 sim runs (incl. pushes + 40 ms
 delay), feet fixed, no seam faster than the reply's other motion, matching < 100 ms. Matched
 replies hit 84% of strong accents with a stroke end (chance 26%; random 37%) and move like the
@@ -239,7 +244,7 @@ drift in a policy that can't see its position (No-State-Estimation).
 **Pitfalls:** slow drift that only shows after minutes; idle that looks frozen or robotic; the
 robot ending a reply mid-gesture when the audio stops (finish the unit, then retract).
 
-**Result (2026-11-11, `uv run gesture conversation`; details in `log.md`):** a whole speech-loop
+**Result (2026-11-11, `uv run gesture conversation`; details in `archive/log_2026-11.md`):** a whole speech-loop
 session plays as one reference: calm units while listening (hands 0.05 vs 0.35 m/s talking),
 matched gestures while speaking, one foot-locked stance, one speaker per conversation (persona).
 2.4 min and 10.1 min: Gate 1 clean, no falls with pushes and 40 ms delay, drift 6–8 cm plain
@@ -282,7 +287,7 @@ human's are different, so report TTS and human audio separately.
 **Why:** this closes the loop in sim: talk to the laptop, and each reply comes with a K1 reference.
 
 **Tasks**
-1. A `GestureSink` in `speech/` (the hook from `speech_plan.md` step 7): after TTS, write
+1. A `GestureSink` in `speech/` (the hook from `plans/speech_plan.md` step 7): after TTS, write
    `gesture.npz` into the turn folder by calling the generator (a subprocess or a small local
    service, since `speech/` has its own venv).
 2. `uv run gesture replay speech/runs/<session>`: plays the whole conversation in `sim2sim` with
@@ -296,7 +301,7 @@ video shows the K1 gesturing in sync with its voice; added delay per turn measur
 **Pitfalls:** the speech loop and the generator disagree about the audio's start time (Kokoro adds
 silence at the start; use `tts.json`'s word times, which already include it).
 
-**Result (2026-11-11, `uv run gesture serve` + `speech/src/speech/gesture.py`; details in `log.md`):** each
+**Result (2026-11-11, `uv run gesture serve` + `speech/src/speech/gesture.py`; details in `archive/log_2026-11.md`):** each
 finished reply is posted to a local service (library loaded once) and gets its motion in
 `<turn>/gesture/` within ~0.6–0.9 s, without delaying the conversation; `uv run gesture replay`
 turns a session into a dubbed video. Choosing takes 20–40 ms; foot lock (~0.1 s) and grounding
@@ -310,7 +315,7 @@ reply's motion *before* the matching audio plays, and the hands lead the voice b
 live on the laptop, with the K1 gesturing in a MuJoCo window as it talks, is the same path the
 robot will use.
 
-**What's known (measured 2026-11-11, `log.md`):**
+**What's known (measured 2026-11-11, `archive/log_2026-11.md`):**
 - Speech streams a reply in pieces (`speech/src/speech/streaming.py`: chunker -> TTS worker -> `Player`);
   `tts.json` records each piece's ready and played times. **Piece 0 plays the moment it's ready** (no
   lookahead); later pieces were ready ~2.6 s before playing.
@@ -334,12 +339,12 @@ robot will use.
    Measure, then choose.
 5. Barge-in (speech step 5) later must cancel queued motion too.
 
-**Exit criteria:** the standard live test (`tools/live_test.sh`, `notes/live_test_script.md`) with the
+**Exit criteria:** the standard live test (`tools/live_test.sh`, `notes/guides/live_test_script.md`) with the
 K1 gesturing live in a MuJoCo window, in sync with its voice; for pieces after the first, motion
 ready ≥ 0.44 s before its audio; the first piece's lateness measured; no falls; the conversation's
 response time not worse than 1.47 s median (first live test).
 
-**Result (2026-11-11, `uv run gesture live`, `gesture/stream.py` + `gesture/live.py`; details in `log.md`):**
+**Result (2026-11-11, `uv run gesture live`, `gesture/stream.py` + `gesture/live.py`; details in `archive/log_2026-11.md`):**
 - Built as sketched: one process holds the library, the session timeline and the policy in plain MuJoCo
   with a window; the speech loop sends `/begin`, `/piece` (audio, word times, play time), `/end`.
 - Per piece: planning ~100 ms in total, but the first half second of motion is out after 30–50 ms
@@ -362,7 +367,7 @@ response time not worse than 1.47 s median (first live test).
 
 ## Step 8. Later (notes only, don't build yet)
 
-- **Context layer: now its own plan, `context_gesture_plan.md` (2026-11-13: named gestures, emphasis, mood).**
+- **Context layer: now its own plan, `plans/context_gesture_plan.md` (2026-11-13: named gestures, emphasis, mood).**
   Original sketch below. Design agreed 2026-11-11, after watching step 3
   (`log.md`: beats-only already reads as natural; what's missing is gestures that follow the words).
   Build after steps 4–5.
@@ -373,7 +378,7 @@ response time not worse than 1.47 s median (first live test).
     raises that segment's intensity target and prefers units with a stroke on its strong accent. Fixes
     "could have gestured harder on the punch line" with machinery that already exists.
   - **Then a small closed vocabulary**, inline tags aligned to words with TTS word timings
-    (`speech_plan.md` step 6): `point` (listener / self / left / right), a few named gestures (wave,
+    (`plans/speech_plan.md` step 6): `point` (listener / self / left / right), a few named gestures (wave,
     "this big", shrug). The LLM only decides *whether* and *which*; it never produces motion. Each
     tag inserts a library unit at the tagged word, joined with the usual transition cost. Pointing and
     emphasis suit the K1; shape-drawing (iconic) gestures won't read without wrists or hands.
@@ -385,7 +390,7 @@ response time not worse than 1.47 s median (first live test).
     context gestures / sparse / dense); pick the rate where "natural" peaks.
   - Gesture sources: AMASS waves and points (kept for this), BEAT2 clips found via TextGrid word
     alignments, phone video -> GVHMR -> GMR for missing ones (e.g. self-pointing).
-- **Listening reactions** (requested 2026-11-11 after the streaming-session video). **Moved to `listening_plan.md` (2026-11-24)**; kept here for history. Three levels, easiest first:
+- **Listening reactions** (requested 2026-11-11 after the streaming-session video). **Moved to `plans/listening_plan.md` (2026-11-24)**; kept here for history. Three levels, easiest first:
   1. **Backchannel nods while the user talks** (easy, 1–2 sessions): small head-pitch nods (K1 has head
      pitch) layered onto the idle motion, triggered at the user's phrase ends (short pauses found by the
      speech loop's VAD), rate-limited (e.g. at most one per ~5 s, not every pause). People nod at pauses
@@ -403,7 +408,7 @@ response time not worse than 1.47 s median (first live test).
 - **Neural generator (paper angle):** a K1-native model trained on the library itself (audio →
   K1 joints, ~23 h). Retrieval is its baseline (step 5 set-up). Only if retrieval looks repetitive.
 - **On the robot:** the generator is CPU-light, so it can run on the K1 or the laptop; the
-  reference and audio must share one clock (`speech_plan.md` step 7).
+  reference and audio must share one clock (`plans/speech_plan.md` step 7).
 
 ## Definition of done (whole stage)
 

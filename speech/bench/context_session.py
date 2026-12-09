@@ -1,5 +1,5 @@
 """Make a speech-loop session without a mic or speaker, for testing context gestures in sim
-(notes/context_gesture_plan.md). Each turn goes through the real streaming path (chunker, tag parsing,
+(notes/plans/context_gesture_plan.md). Each turn goes through the real streaming path (chunker, tag parsing,
 TTS, word times), so `gesture live --replay-session` replays it with its tags.
 
     uv run python bench/context_session.py                         # the scripted test conversation (SCRIPT)

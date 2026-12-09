@@ -1,4 +1,4 @@
-"""Does speech audio predict hand motion, and by how much? (notes/gesture_plan.md step 2)
+"""Does speech audio predict hand motion, and by how much? (notes/plans/gesture_plan.md step 2)
 
 Retrieval picks motion whose *own* audio resembles the new speech. That only works if similar
 audio goes with similar motion. Three levels, each against a baseline that ignores the audio:
@@ -263,7 +263,7 @@ def strokes_and_accents(lib: Lib, i: int, accent_prominence: float = 2.0) -> tup
     Stroke: a hand-speed peak that stands out like a unit boundary does; its end is the first frame
     after the peak where the speed has halved (the hand arriving). Accent: a loudness peak during
     speech at least ``accent_prominence`` sd above its surroundings, >= 0.2 s apart.
-    Chosen 2026-11-11 from a sweep (log.md): stroke ends and strong accents (2 sd) align best."""
+    Chosen 2026-11-11 from a sweep (notes/archive/log_2026-11.md): stroke ends and strong accents (2 sd) align best."""
     sl = lib.clip(i)
     return stroke_ends(lib.speed[sl], lib.fps), strong_accents(lib.feats[sl], lib.fps, accent_prominence)
 

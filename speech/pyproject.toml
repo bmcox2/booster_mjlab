@@ -1,7 +1,7 @@
 [project]
 name = "speech"
 version = "0.1.0"
-description = "K1 speech loop: mic -> STT -> LLM -> TTS -> speaker (notes/speech_plan.md)"
+description = "K1 speech loop: mic -> STT -> LLM -> TTS -> speaker (notes/plans/speech_plan.md)"
 requires-python = ">=3.12,<3.13"
 # What the robot needs (cloud STT / LLM / TTS, Silero VAD + Smart Turn on onnxruntime): no torch.
 dependencies = [

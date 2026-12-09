@@ -61,7 +61,7 @@ The nearest public code to our speech loop + gesture layer. Repo `pollen-robotic
 ### Fourier: GR-3 "care-bot" (closed)
 - 4-mic array with echo cancellation and **sound-source localization; turns toward the speaker with
   eye contact**. 31 touch sensors (a pat → lean or blink). Mood-dependent gaits (bouncy vs "fatigue").
-- The K1 can do the speaker-turn part: Booster SDK 1.6.3 exposes **DOA** (`notes/onboard_plan.md`).
+- The K1 can do the speaker-turn part: Booster SDK 1.6.3 exposes **DOA** (`notes/archive/onboard_plan.md`).
 
 ### AgiBot: Lingxi X2 / X2 (closed)
 - "Emotional states conveyed through coordinated body motions, sound effects and screen animations"
@@ -142,13 +142,13 @@ The nearest public code to our speech loop + gesture layer. Repo `pollen-robotic
 ## Takeaways, ranked by where they fit
 
 **Next (speech step 5 / listening behavior, cheap, all laptop-testable):**
-1. **Barge-in: duck before you cut** (Reachy Mini). `barge_in_plan.md` already ducked then stopped; added
+1. **Barge-in: duck before you cut** (Reachy Mini). `plans/barge_in_plan.md` already ducked then stopped; added
    2026-11-24 from Reachy: duck earlier on a VAD candidate with a fast undo, and duck the **body** too.
 2. ~~"Thinking" pose (Ameca) before every reply~~: rejected 2026-11-24 (the same look every turn reads as
    robotic). Replaced by real listen → respond transitions from BEAT2's conversation takes
-   (`listening_plan.md` L2).
+   (`plans/listening_plan.md` L2).
 3. **Physical listening** (Reachy, Furhat): when the user starts talking, settle the idle and hold the head
-   on them, with occasional nods (`listening_plan.md`).
+   on them, with occasional nods (`plans/listening_plan.md`).
 4. **Always-on base layer** (Ameca, AgiBot, Reachy): small breathing motion in trunk / shoulders and slow
    gaze shifts in the idle, so the robot never looks frozen between replies.
 5. **Turn toward the speaker** (Fourier GR-3) using the Booster SDK's DOA: a cheap first `look_at`.

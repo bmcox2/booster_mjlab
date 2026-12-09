@@ -1,4 +1,4 @@
-"""Does the LLM tag its replies sensibly? (notes/context_gesture_plan.md checks C1.4, C1.5, M2.2)
+"""Does the LLM tag its replies sensibly? (notes/plans/context_gesture_plan.md checks C1.4, C1.5, M2.2)
 
 Replays the recorded turns (and EXTRA: prompts that call for a mood, a joke, a greeting...) through the
 configured LLM twice: with the context prompt (tags) and without it, alternating, so network changes hit

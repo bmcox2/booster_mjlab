@@ -20,7 +20,7 @@ Rules:
   and listed in flagged_clips.json next to the checkpoints for review.
 - A file without a clip table is one clip, and then everything behaves exactly like mjlab's.
 
-Combined files are built by ``uv run combine-motions``. See notes/multi-clip.md.
+Combined files are built by ``uv run combine-motions``. See notes/guides/multi-clip.md.
 """
 
 from __future__ import annotations

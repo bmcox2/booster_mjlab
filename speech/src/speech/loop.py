@@ -8,7 +8,7 @@ Each turn is saved in runs/<session>/turn_NN/ with the same files the single sta
 timing.json (when each step finished). Every turn is also appended to runs/latency.jsonl;
 summarize with: uv run python -m speech.latency
 
-With [stream] enabled (step 4 of notes/speech_plan.md) the robot starts speaking the first
+With [stream] enabled (step 4 of notes/plans/speech_plan.md) the robot starts speaking the first
 piece of its reply while the rest is still being written and voiced (speech/streaming.py).
 Without it, each stage waits for the previous one to finish. The models are loaded once at the
 start, so each turn only pays for the actual work.
@@ -102,7 +102,7 @@ class Pipeline:
         if history is None:
             history = session_history(turn)
         # Heard unclearly (Whisper unsure): tell the LLM, which then asks the person to repeat instead of
-        # answering a garbled transcript (notes/log.md 2026-11-14). History keeps the plain transcript.
+        # answering a garbled transcript (notes/archive/log_2026-11.md 2026-11-14). History keeps the plain transcript.
         user_text = transcript["text"]
         conf = transcript.get("confidence")
         if conf is not None and conf < self.cfg["stt"].get("unclear_logprob", -0.65):
@@ -239,7 +239,7 @@ def hands_free(pipeline: "Pipeline", cfg: dict, in_dev: int, out_dev: int, sessi
     key = bargein.get("key", True)
     if key:
         start_key_trigger(pipeline)
-    if bargein.get("shadow") or bargein.get("enabled"):  # mic always on (notes/barge_in_plan.md B2)
+    if bargein.get("shadow") or bargein.get("enabled"):  # mic always on (notes/plans/barge_in_plan.md B2)
         from speech.duplex import DuplexConversation
 
         DuplexConversation(pipeline, cfg, in_dev, out_dev, session).run()
@@ -272,7 +272,7 @@ def hands_free(pipeline: "Pipeline", cfg: dict, in_dev: int, out_dev: int, sessi
 
 
 def start_key_trigger(pipeline: "Pipeline") -> None:
-    """Barge-in by hand (notes/barge_in_plan.md B1): Enter while the robot thinks or talks interrupts it.
+    """Barge-in by hand (notes/plans/barge_in_plan.md B1): Enter while the robot thinks or talks interrupts it.
     A background thread reads the terminal; Enter between replies does nothing."""
     import sys
     import threading

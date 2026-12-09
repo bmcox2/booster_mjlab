@@ -50,7 +50,7 @@ Full pipeline on the Unitree G1 (29 DoF): speech → gesture motion → retarget
 - **GMR, AMASS, HumanML3D, SeG, BEAT2:** data and retargeting (see proposal).
 
 ## Reading list (2026-11-10 plan review)
-Some numbers in `log.md` 2026-11-10 came from summaries of these papers; check the PDF.
+Some numbers in `archive/log_2026-11.md` 2026-11-10 came from summaries of these papers; check the PDF.
 1. **RoboGesture** (arXiv 2608.28693): closest full system to this project (G1), streaming generator that outputs robot joints directly, legs on the built-in standing controller.
 2. **GenTrack** (2608.01410): what breaks when a mocap-trained tracker gets generated motion (jerk, foot skating, root height, foot clearance), and training on a mocap + generated mix.
 3. **What Matters in Humanoid General Motion Tracking?** (2607.19903): ablations on mjlab (YAHMP, open source); observation history matters most. Guides the final tracker run.

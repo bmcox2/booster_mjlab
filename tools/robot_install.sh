@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy the onboard conversation to the K1 and set up its Python environments (notes/onboard_plan.md, step 1.6).
+# Copy the onboard conversation to the K1 and set up its Python environments (notes/archive/onboard_plan.md, step 1.6).
 # Everything goes into ~/gesture_conv on the robot; the club's files aren't touched.
 #
 #   ROBOT=booster@<k1-ip> tools/robot_install.sh            # copy code + policy + library, set up environments

@@ -1,7 +1,7 @@
 # speech/: the K1's conversation loop (laptop)
 
-mic → speech-to-text → LLM → text-to-speech → speaker. Plan and steps: `../notes/speech_plan.md`;
-measurements: `../notes/speech_bench.md`. Own uv project/venv (separate from mjlab).
+mic → speech-to-text → LLM → text-to-speech → speaker. Plan and steps: `../notes/plans/speech_plan.md`;
+measurements: `../notes/reference/speech_bench.md`. Own uv project/venv (separate from mjlab).
 
 ## Setup
 ```
@@ -21,7 +21,7 @@ Audio devices are chosen in Ubuntu Settings → Sound (`config.toml` uses `pipew
 | `uv run python -m speech.tts [TURN]` | Text-to-speech + play (`--no-play`, `--engine kokoro\|orpheus\|elevenlabs\|cartesia`) | `reply.json` → `reply.wav`, `tts.json` (word times) |
 | `uv run python -m speech.voices [NAMES]` | Compare voices (`--engine orpheus\|cartesia`, `--list` for Cartesia) | → `runs/_voices/<engine>_<voice>.wav` |
 | `uv run python bench/tts_compare.py` | TTS engines: first-piece speed + samples; `--listen-only` = blind test | `runs/_bench/tts_compare.json` |
-| `uv run python -m speech.loop --hands-free` | Conversation without Enter presses (VAD ends your turn after `[vad] silence_ms`); **Enter while the robot talks interrupts it** (`[bargein] key`, `notes/barge_in_plan.md`); with `[bargein] shadow` (default on the laptop) the mic stays on and each turn records `duplex.wav` + `bargein.json` (`speech/duplex.py`; replay with `bench/bargein_bench.py`) | same files + `vad` info in `timing.json` |
+| `uv run python -m speech.loop --hands-free` | Conversation without Enter presses (VAD ends your turn after `[vad] silence_ms`); **Enter while the robot talks interrupts it** (`[bargein] key`, `notes/plans/barge_in_plan.md`); with `[bargein] shadow` (default on the laptop) the mic stays on and each turn records `duplex.wav` + `bargein.json` (`speech/duplex.py`; replay with `bench/bargein_bench.py`) | same files + `vad` info in `timing.json` |
 | `uv run python -m speech.vad [--testset] [--silence-ms N]` | Live speech detector (saves each utterance), or replay the test set to see cut sentences | → `runs/_vad/<time>/utt_NN.wav/.json` |
 | `uv run python -m speech.latency [--mode testset] [--last N]` | Median / p90 time per stage, per setup | `runs/latency.jsonl` |
 | `uv run python -m speech.testset record [--only ID]` | Record the fixed test set (12 scripts) | → `testset/<id>.wav`, `testset/testset.json` |
@@ -55,7 +55,7 @@ uv run gesture live-video --run logs/gesture/live/<time>
 ```
 
 Or all of it in one command from the main repo: `tools/live_test.sh` (service + loop + video when you
-press Ctrl-C: it films the live run; `--offline` for `gesture serve` and its replay video), with the standard lines in `notes/live_test_script.md`.
+press Ctrl-C: it films the live run; `--offline` for `gesture serve` and its replay video), with the standard lines in `notes/guides/live_test_script.md`.
 
 No microphone at hand: `uv run gesture live --replay-session speech/runs/<session> --replay-audio`
 re-sends a recorded session's pieces with their recorded timing and plays the replies.
@@ -69,7 +69,7 @@ they go with. A turn Whisper was unsure about (`confidence` below `[stt] unclear
 `[unclear] <text>`, and the robot asks you to repeat. The loop strips them
 before TTS (`src/speech/context.py`), times each one to its word, and sends them to `gesture live` with the piece;
 the gesture side decides what actually plays (rate rules). `reply.json` keeps both `text` (spoken, and what later
-turns see) and `tagged_text`. Plan: `../notes/context_gesture_plan.md`.
+turns see) and `tagged_text`. Plan: `../notes/plans/context_gesture_plan.md`.
 
 ```bash
 uv run python bench/context_bench.py                 # how the LLM tags the recorded turns (+ a sheet to grade)

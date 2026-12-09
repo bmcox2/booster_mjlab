@@ -43,6 +43,6 @@ def load_config() -> dict:
         cfg["profile"] = profile
     ctx = cfg.get("context", {})
     if ctx.get("enabled") and ctx.get("prompt") and "llm" in cfg:
-        # Context gestures (notes/context_gesture_plan.md): the tag vocabulary is part of the system prompt.
+        # Context gestures (notes/plans/context_gesture_plan.md): the tag vocabulary is part of the system prompt.
         cfg["llm"]["system_prompt"] = cfg["llm"]["system_prompt"].rstrip() + "\n\n" + ctx["prompt"].strip()
     return cfg

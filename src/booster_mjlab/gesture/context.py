@@ -1,5 +1,5 @@
 """Context gestures: what the robot *says* shapes its motion, on top of the audio-driven beats
-(notes/context_gesture_plan.md).
+(notes/plans/context_gesture_plan.md).
 
 The speech loop's LLM marks words with tags (``{wave}``, ``{point:you}``, ``{emph}``, ``{mood:sad}``...);
 the speech loop strips them before TTS and sends them with each piece, already timed to their word.
@@ -230,7 +230,7 @@ class Modulation:
     def __init__(self) -> None:
         self.keys: list[tuple[float, float, float]] = [(0.0, 0.0, 0.0)]  # (frame, gain - 1, head pitch)
         self.events: list[tuple[str, float, float, float]] = []  # (kind, center frame, amplitude, length frames)
-        # Body duck (barge-in, notes/barge_in_plan.md B3): 0 = off, 1 = arms at duck_gain of their size and the head
+        # Body duck (barge-in, notes/plans/barge_in_plan.md B3): 0 = off, 1 = arms at duck_gain of their size and the head
         # held at head_hold. Piecewise linear like the mood, smoothed (smoothstep) where it is used.
         self.duck_keys: list[tuple[float, float]] = [(0.0, 0.0)]
         self.duck_gain = 0.4

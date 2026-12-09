@@ -3,7 +3,7 @@
 Written 2026-11-13, made step-by-step the same day. Target: **a full spoken conversation on the real K1**, with the
 robot's own mics and speaker and live gestures. Roadmap step 6 (`roadmap.md`), pulled forward. **Status 2026-12-08:**
 the laptop-side build is done and rehearsed (2026-11-17); the robot steps (3 and 5, dated Thursday 2026-11-19 below)
-never happened. The robot part lives on in `robot_session_plan.md`, for the next robot access.
+never happened. The robot part lives on in `plans/robot_session_plan.md`, for the next robot access.
 
 **Decision (Boston, 2026-11-13): everything runs on the robot.** The laptop is only for SSH, testing and rehearsal.
 No laptop-to-robot frame streaming, no laptop speaker. Hiccups get fixed on the robot. This is also the simplest clock
@@ -11,7 +11,7 @@ story: the laptop design already assumes one machine (speech loop and `gesture l
 the robot is that machine.
 
 **Status 2026-11-17: steps 0-2 done, laptop side ready. The robot part (steps 3-5 below) is now
-`robot_session_plan.md`: follow that at the robot.** Changes since this plan was written: the reference file lives in
+`plans/robot_session_plan.md`: follow that at the robot.** Changes since this plan was written: the reference file lives in
 `deploy/shared_reference.py`; the voice is Cartesia; the clip pack is memory-mapped; the speech loop reaches the mic
 and speaker through ALSA plug devices (`tools/robot_audio.sh`).
 
@@ -133,13 +133,13 @@ the bench measures them.
 
 ### Step 2. Context gestures in sim (Mon 11-16 – Wed 11-18, after step 1.5)
 
-**Detailed plan: `context_gesture_plan.md` part A (steps C0–C4)**; it supersedes the sub-steps below where they
+**Detailed plan: `plans/context_gesture_plan.md` part A (steps C0–C4)**; it supersedes the sub-steps below where they
 differ (tags in curly braces, not square brackets, which Orpheus reads as voice directions). Ships to the robot as
 library units and prompt changes; nothing robot-side.
 
 **Status 2026-11-13 evening: built and tested in sim** (all of part A + mood); left for you: grade the tagged
 replies, pick the named-gesture variants, watch the comparison videos, a live test with the mic. Details and
-results in `context_gesture_plan.md`. Robot side: the planner needs `data/clips_v0.npz` + `tools/ground_clip.py`
+results in `plans/context_gesture_plan.md`. Robot side: the planner needs `data/clips_v0.npz` + `tools/ground_clip.py`
 on the K1 (`robot_install.sh` copies both now; before this fix `gesture live --robot` could not have started there).
 
 1. **[me]** Tag format: the LLM may add `[emph]...[/emph]`, `[wave]`, `[point_you]`, `[point_self]` inline. The speech
@@ -170,7 +170,7 @@ on the K1 (`robot_install.sh` copies both now; before this fix `gesture live --r
 ### Step 4. Wednesday 11-18: final rehearsal at home
 
 1. **[me]** Laptop rehearsal (step 1.5) with everything in: chosen LLM, voice, context gestures.
-2. **[me]** Session card `notes/robot_session_2026-11-19.md`: every command in order, stop rules.
+2. **[me]** Session card (became `notes/plans/robot_session_plan.md`): every command in order, stop rules.
 3. **[you]** Charge the robot; check the IllinoisNet login still works; someone booked for the e-stop.
 
 ### Step 5. Thursday 11-19 at the robot

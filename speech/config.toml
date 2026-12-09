@@ -27,7 +27,7 @@ max_utterance_s = 30         # force a turn end after this long
 echo_tail_ms = 300           # after the robot speaks, ignore the mic this long (speaker ring-out)
 
 [bargein]
-# Talking over the robot stops it (notes/barge_in_plan.md; detector: speech/src/speech/bargein.py).
+# Talking over the robot stops it (notes/plans/barge_in_plan.md; detector: speech/src/speech/bargein.py).
 # shadow or enabled = the mic stays on while the robot talks (speech/src/speech/duplex.py); both false = the old
 # half-duplex loop (mic off while it talks).
 enabled = true               # true = the detector acts: ducks the volume, stops the reply
@@ -158,7 +158,7 @@ model = "openai/gpt-oss-120b"  # 2026-11-12: qwen3.8-27b ends replies early ("So
 reasoning_effort = "low"     # only for the gpt-oss models (they think before answering)
 
 [context]
-# Context gestures (notes/context_gesture_plan.md): the LLM marks words with silent tags in curly braces;
+# Context gestures (notes/plans/context_gesture_plan.md): the LLM marks words with silent tags in curly braces;
 # the speech loop strips them before TTS and sends them, timed to their words, to `gesture live`, which
 # places the gestures (and drops any that break its rate rules). false = no tags in the prompt, beats only.
 enabled = true
@@ -212,7 +212,7 @@ fallback = "kokoro"          # voices a piece when the cloud engine fails or hit
 voice = "bm_daniel"          # British male; picked 2026-11-08 from `uv run python -m speech.voices`
 sample_rate = 24000          # every engine is asked for 24 kHz
 device = "cpu"               # "cuda" when the GPU is back
-cpu_threads = 4              # fastest on this laptop's CPU (notes/speech_bench.md); default was 14
+cpu_threads = 4              # fastest on this laptop's CPU (notes/reference/speech_bench.md); default was 14
 
 [tts.orpheus]                # Groq, same key as the LLM. Free tier: 100 requests/day, 1,200 characters/min
 api_key_env = "GROQ_API_KEY"
@@ -234,7 +234,7 @@ voice = "ef191366-f52f-447a-a398-ed8c0f2943a1"  # "Archie", British male (also "
 timeout_s = 3.0
 
 [gesture]
-# notes/gesture_plan.md steps 6-7: K1 motion for each reply, from a service in the main repo. Which
+# notes/plans/gesture_plan.md steps 6-7: K1 motion for each reply, from a service in the main repo. Which
 # one is running decides what happens (the loop asks it at start):
 #   `uv run gesture live`   the K1 gestures live in a MuJoCo window; each piece of the reply is sent as
 #                           it is voiced, with the moment it will play
