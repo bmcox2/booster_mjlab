@@ -27,6 +27,8 @@ Research done 2026-12-08: five researchers plus a report (`Eyes first, legs late
 ---
 
 ## Track P: Presentation mode (the core; laptop only)
+**Detailed plan for P + C (roadmap step 9): `plans/presentation_plan.md` (2026-12-11).** It changes four things here: the talk is a rehearsed script written by the LLM (Q&A stays live), slides change by timed tags instead of tool calls, C4 memory moves to the companion track, and **turning + walking between stage marks (track S) and presenter gestures learned from openly licensed lecture videos (track G) are now part of step 9**. Track W below keeps the velocity-command walk + gesture policy.
+
 How it fits the existing loop: a new mode in the speech loop (`speech/`), using the same STT → LLM → TTS → gesture path. The LLM gets slide tools.
 
 1. **Deck pipeline:** `.pptx` → `python-pptx` gives slide titles, text and speaker notes → LibreOffice headless exports one PNG per slide → `deck.json` (text, notes, image path, optional time budget per slide). You write the deck in PowerPoint or Google Slides and export a `.pptx`. Live PowerPoint control is skipped: it doesn't run on Linux and is fragile.

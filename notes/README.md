@@ -21,6 +21,7 @@ to `notes/` unless they start with `notes/`.
 | File | What | Status (2026-12-08) |
 |---|---|---|
 | `presenter_plan.md` | **The next big goal.** Talos gives a talk from a PowerPoint deck; tracks P presentation, C character, V vision, W walking | Plan, nothing built yet |
+| `presentation_plan.md` | **Step 9 in detail** (tracks P, C, S, G): deck pipeline, viewer, rehearsed script, talk controller, Q&A, character card, facts file, probe suite, presenter body, turning / walking between marks, presenter gestures from lecture videos | Plan (2026-12-11), nothing built yet |
 | `robot_session_plan.md` | **The next robot session**, 8 stages: probe → floor conversation | Ready, waits for robot access (spring 2027) |
 | `barge_in_plan.md` | Talk over the robot to stop it (speech step 5), B1–B4 | B1–B3 done on the laptop; B4 on the robot |
 | `listening_plan.md` | Listening behavior + listen → respond transitions, L0–L5 | Research direction, can start |
