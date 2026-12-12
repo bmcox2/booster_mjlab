@@ -427,10 +427,17 @@ All in `gesture live`, sent once at the start with `POST /style {"name": "presen
     forbid downloading), anything marked "all rights reserved".
   - `tools/presenter_sources.toml`: one row per video with URL, license, course, speaker id, and the reason it was
     picked. The license list goes in the README credits.
+- **Shortlist (done 2026-12-11):** 66 courses checked from sampled frames → 12 strong, 19 maybe in
+  `tools/presenter_sources.toml`; picking page `logs/gesture/presenter/shortlist/index.html`. Second opinion from
+  Gemini watching 6 × 3-min clips per course: `tools/presenter_gemini_review.py` (`clips` → `review` → `rank`, prompt
+  `tools/prompts/presenter_review.md`, output `logs/gesture/presenter/gemini/ranking.md`). The Internet Archive copies
+  are **360p only** (Stanford 480p), so medium framings beat tiny full-body wide shots.
 - **Filter** (`tools/presenter_shots.py`, automatic): scene cuts (PySceneDetect) → person detection + 2D pose
-  (YOLO-pose, which step 10 needs anyway) → keep shots that are **≥ 5 s long, show one main person with ankles
-  visible, with the person ≥ ~40% of the frame height, and no zoom or cut**. Slow panning is fine (GVHMR estimates the
-  camera's rotation); zooms are not. Output: a shot list + a contact sheet per video for a quick look.
+  (YOLO-pose, which step 10 needs anyway) → keep shots that are **≥ 5 s long, show one main person ≥ ~40% of the
+  frame height, with no zoom or cut**. Slow panning is fine (GVHMR estimates the camera's rotation); zooms are not.
+  Shots are **labeled, not dropped**, for framing (full body / knees up / upper body) and posture (G2b): upper-body shots
+  still feed the gesture library, only full-body shots feed the walking and stance numbers. Output: a shot list + a
+  contact sheet per video for a quick look.
 - **How much:** expect only ~5–15% of lecture footage to pass. Goal: **≥ 5 h of usable presenter motion from ≥ 15
   speakers**. For scale, library v0 is 7.8 h from 3 speakers. That means looking through roughly 50–100 h of
   candidate video, which the filter does on the club PC; downloads are the slow part.
@@ -451,6 +458,55 @@ All in `gesture live`, sent once at the start with `POST /style {"name": "presen
 - **Tracker check:** `eval-tracking` on the standing parts with `y1r48dhc`. If the clips fail where BEAT2 passes, the
   cleanup isn't good enough yet.
 
+#### G2b. Labels: keep everything, mark what each stretch is (1 session) [me], spot-check [you]
+Nothing is thrown away for being "not the default presenter": a speaker holding a clicker, resting a hand on the desk
+or sitting on it is still real presenting, and may be a mode we want. Every G2 segment gets labels, and the modes
+below pick from them at run time.
+- **Labels per segment** (a sidecar file next to the library, like `library_v1`'s `_labels`):
+  `posture` (standing / walking / leaning on something / sitting on a desk / seated), `hands` (both free / right busy /
+  left busy / both busy) with `busy_with` (clicker, mic, chalk, papers, pointer, pocket), `support` (none / hand on desk
+  or lectern, which hand), `activity` (talking to the audience / turned to the screen or pointing / writing on a board /
+  listening to a question), `framing` (full / knees up / upper body: says which joints can be trusted), plus speaker
+  and course.
+- **Where labels come from:** the pose for what geometry shows (sitting from hip and knee angles and pelvis height,
+  walking from root speed, a hand resting from a wrist held still at one height while the other arm moves, framing
+  from which 2D joints were visible); **Gemini** for what pose can't see (the object in the hand, what the hand rests
+  on, slides vs board, a pause for a question), run on the kept shots only, at low frame rate without audio, so it
+  stays cheap. Its timestamped segments from the G1 review are the first test set. **[you]** label 30 random
+  segments by eye; ≥ 85% agreement per label → trust it, otherwise fix that detector.
+- **Modes** (a `[present] mode` setting, later switchable per slide from the script):
+
+  | Mode | Units used | Needs on the K1 | When |
+  |---|---|---|---|
+  | `free` (default) | standing, both hands free; plus upper-body motion from seated stretches that passes a trunk check (below) | nothing new | now |
+  | `clicker` | adds one-hand-busy units: the busy arm stays near a holding pose, the free arm does the gesturing | nothing (no hand: the arm just holds the pose); a clicker-like prop on the forearm is optional, for looks | now |
+  | `desk` | adds hand-on-desk / leaning units when the robot stands at a surface | a surface at K1 scale, and a tracker trained with that surface in the sim | later, if wanted |
+  | `seated` | sitting units, legs on a seated reference | a sit-down / stand-up skill and a seated tracker | later, its own project |
+
+- **What the physics allows (why desk and seated are "later"):**
+  - *Scale:* a person rests a hand on a desk at hip height (~75 cm); retargeted to the 0.95 m K1, the hand lands
+    where a **~40 cm** table would be. A normal desk is at the K1's chest. So desk mode needs a K1-height table, or
+    re-aiming the hand to the real desk height (an IK target), decided when it's wanted.
+  - *Contact:* today's tracker has no desk in the sim. A hand resting lightly in the right place works; actually
+    leaning on it pushes back with a force the tracker never trained for. Leaning means a tracker variant with a
+    table in the scene (random height and position), about the size of S3.
+  - *Sitting:* the K1 can't climb onto a desk or sit cross-legged (leg range). Sitting on a K1-height stool needs a
+    whole-body sit / stand skill plus a seated tracker: a project the size of track S, for the companion more than
+    the talk.
+  - *Seated stretches still help now:* the generator puts the legs on the standing reference anyway, so the arms and
+    head from a seated speaker can drive a standing K1. Keep those units in `free` unless the trunk leans more than
+    ~10° away from standing (sitting people hunch over their knees), which would look wrong on a standing robot.
+- **Separate or together?** Both, depending on the part:
+  - *Retrieval library (G4):* one library, labels as filters and weights. "Separate" is just a filter, with no
+    retraining, so a new mode is a config change.
+  - *Numbers (G3):* computed per label: walking and stance only from full-framing shots, gesture rates split by
+    free / clicker.
+  - *Tracker:* trained on everything the standing robot does (the clicker arm pose needs nothing new). Desk and
+    seated are separate tracker tasks, with the props in the sim, only when those modes are wanted.
+  - *A learned generator later (the paper angle):* train on all of it with the labels as inputs, like a style token,
+    so it learns rhythm from all the data and the label switches the mode. Separate models per mode would each have
+    too little data.
+
 #### G3. What presenters do differently (1 session) [me]
 Measured on the G2 presenter motion vs BEAT2 (`gesture/analysis.py` already computes most of it): arm amplitude and speed, gesture rate,
 hold durations, two-handed vs one-handed, how often and where (sentence start / key word / slide change) they point,
@@ -460,7 +516,7 @@ gaze dwell times (C2.3).
 
 #### G4. Presenter library (1 session) [me]
 Cut G2's motion into units (`cut_units`) → `library_presenter.npz` (upper body; legs stay on the standing reference
-except during moves). Two ways to use it, compared in G6: **presenter only**, or **presenter + BEAT2 v0** with presenter
+except during moves), each unit carrying its G2b labels; the active mode filters and weights them. Two ways to use it, compared in G6: **presenter only**, or **presenter + BEAT2 v0** with presenter
 units preferred. Check the retrieval still matches rhythm on held-out presenter audio (E1-style eval).
 
 #### G5. Presenter gesture vocabulary (1 session) [me], veto pass [you]
@@ -607,6 +663,8 @@ is busy with S3.
 | Monocular video motion is too noisy | Cleanup (G2), the tracker check, watching clips; fall back to BEAT2 v0 + the G3 numbers only (the rules still help) |
 | Too little usable lecture footage (close-ups, zooms, chalkboards) | Prefer slide-based courses; filter automatically; widen to other CC sources; record your own talk as the fallback |
 | A license is misread | One row per video in `presenter_sources.toml` with its license; skip anything unclear; nothing derived is published without the matching license |
+| A mode's units look wrong on the K1 (clicker arm stiff, desk hand resting on air) | Modes are opt-in filters over labeled units (G2b), checked in sim; `free` stays the default; desk only with a K1-height surface |
+| Labels are wrong (a clicker missed, sitting called standing) | Pose detectors + Gemini, checked against 30 hand-labeled segments (≥ 85%) before any mode uses them |
 | Movement looks busy or nervous | Blocking rules from real presenters (G3), "plant and deliver", G6 rating asks "nervous" too |
 
 ## Learn
