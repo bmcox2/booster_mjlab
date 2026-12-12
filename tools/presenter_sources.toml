@@ -1,0 +1,602 @@
+# Presenter video sources for track G (notes/plans/presentation_plan.md, G1).
+# Shortlist made 2026-12-11: 66 courses checked by sampling 12 frames each (3 lectures x 4 times).
+# tier: strong / maybe / no.  framing: full (head to feet), knees (knees up), thighs (upper body only),
+# wide-small (full body but small at 360p), mixed.  content: slides / board / mixed / talk.
+# picked: fill in after the review (yes / maybe / no). Licenses: all CC BY-NC-SA (non-commercial, credit,
+# share-alike): anything we publish that is derived from these (a model, motion files) must carry the same license.
+# Videos on the Internet Archive are 360p only (Stanford 480p).
+
+[[source]]
+id = "MIT15.S12F18"
+title = "15.S12 Blockchain and Money"
+speakers = "Gary Gensler"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MIT15.S12F18"
+files = "https://archive.org/details/MIT15.S12F18"
+videos = 23
+hours_est = 29.0
+resolution = "640x360"
+framing = "thighs"
+content = "slides"
+tier = "strong"
+note = "The most expressive gesturer of the set: big two-handed gestures, some walking. Feet usually out of frame, so upper body only (gesture library yes, walking no)."
+picked = ""
+
+[[source]]
+id = "MIT6.0001F16"
+title = "6.0001 Intro to CS and Programming in Python"
+speakers = "Ana Bell (+ John Guttag)"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT6.0001F16"
+files = "https://archive.org/details/MIT6.0001F16"
+videos = 12
+hours_est = 9.0
+resolution = "640x360"
+framing = "knees"
+content = "slides"
+tier = "strong"
+note = "Stands at the front with slides and walks side to side; calm, clear gestures. Framing knees-up to full body."
+picked = ""
+
+[[source]]
+id = "MIT6.0002F16"
+title = "6.0002 Computational Thinking and Data Science"
+speakers = "John Guttag (+ Ana Bell)"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT6.0002F16"
+files = "https://archive.org/details/MIT6.0002F16"
+videos = 15
+hours_est = 12.2
+resolution = "640x360"
+framing = "full"
+content = "slides"
+tier = "strong"
+note = "Nearly full body, mid-size in frame; deliberate gestures, points at slides."
+picked = ""
+
+[[source]]
+id = "MIT6.S897S19"
+title = "6.S897 Machine Learning for Healthcare"
+speakers = "David Sontag + guest lecturers"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MIT6.S897S19"
+files = "https://archive.org/details/MIT6.S897S19"
+videos = 49
+hours_est = 54.4
+resolution = "640x360"
+framing = "thighs"
+content = "slides"
+tier = "strong"
+note = "Many speakers presenting research with slides; expressive. Mostly upper body."
+picked = ""
+
+[[source]]
+id = "MIT15.S21IAP14"
+title = "15.S21 Nuts and Bolts of Business Plans"
+speakers = "guest entrepreneurs"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT15.S21IAP14"
+files = "https://archive.org/details/MIT15.S21IAP14"
+videos = 7
+hours_est = 8.5
+resolution = "640x360"
+framing = "knees"
+content = "slides"
+tier = "strong"
+note = "Pitch-style talks; speakers walk toward the audience. Some hold a handheld mic (one arm busy: those stretches get filtered)."
+picked = ""
+
+[[source]]
+id = "CS106B"
+title = "Stanford CS106B Programming Abstractions"
+speakers = "Julie Zelenski"
+provider = "Stanford Engineering Everywhere"
+license = "CC BY-NC-SA 4.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://see.stanford.edu/Course/CS106B"
+files = "https://see.stanford.edu/Course/CS106B (download links in the player)"
+videos = 27
+hours_est = 22.3
+resolution = "640x480"
+framing = "full"
+content = "slides"
+tier = "strong"
+note = "Full body, walks, turns to and points at the projected slides: the screen-pointing behavior we want. 480p."
+picked = ""
+
+[[source]]
+id = "MIT3.091F18"
+title = "3.091 Intro to Solid-State Chemistry"
+speakers = "Jeffrey Grossman"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MIT3.091F18"
+files = "https://archive.org/details/MIT3.091F18"
+videos = 151
+hours_est = 49.4
+resolution = "640x360"
+framing = "knees"
+content = "mixed"
+tier = "strong"
+note = "Energetic: walks, points, big gestures. Mixes chalkboard writing (filtered out) with slides. The 151 files include short clips."
+picked = ""
+
+[[source]]
+id = "MITSTS.050S11"
+title = "STS.050 The History of MIT"
+speakers = "guest historians"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MITSTS.050S11"
+files = "https://archive.org/details/MITSTS.050S11"
+videos = 9
+hours_est = 11.0
+resolution = "640x360"
+framing = "knees"
+content = "slides"
+tier = "strong"
+note = "Several speakers standing in front of a slide screen; ordinary lecture gestures."
+picked = ""
+
+[[source]]
+id = "MIT15.S50IAP15"
+title = "15.S50 Poker Theory and Analysis, 2015"
+speakers = "several lecturers"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT15.S50IAP15"
+files = "https://archive.org/details/MIT15.S50IAP15"
+videos = 8
+hours_est = 8.1
+resolution = "640x360"
+framing = "knees"
+content = "slides"
+tier = "strong"
+note = "Presenter beside a laptop with slides behind; clear gestures; several speakers."
+picked = ""
+
+[[source]]
+id = "MITMAS.S62S18"
+title = "MAS.S62 Cryptocurrency Engineering and Design, 2018"
+speakers = "Tadge Dryja + guests"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MITMAS.S62S18"
+files = "https://archive.org/details/MITMAS.S62S18"
+videos = 20
+hours_est = 24.6
+resolution = "640x360"
+framing = "full"
+content = "mixed"
+tier = "strong"
+note = "Walks between whiteboard and projected slides; full body, but mid-to-small at 360p."
+picked = ""
+
+[[source]]
+id = "MIT6.849F12"
+title = "6.849 Geometric Folding Algorithms"
+speakers = "Erik Demaine"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT6.849F12"
+files = "https://archive.org/details/MIT6.849F12"
+videos = 40
+hours_est = 46.4
+resolution = "640x360"
+framing = "full"
+content = "mixed"
+tier = "strong"
+note = "Walks, points at projected slides and the board; full body. Some board writing and paper-folding close-ups (filtered)."
+picked = ""
+
+[[source]]
+id = "OpenYaleCoursePhilosophyOfDeath"
+title = "Yale PHIL 176 Death"
+speakers = "Shelly Kagan"
+provider = "Open Yale Courses (Internet Archive mirror)"
+license = "CC BY-NC-SA 3.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://oyc.yale.edu/death/phil-176"
+files = "https://archive.org/details/OpenYaleCoursePhilosophyOfDeath"
+videos = 26
+hours_est = 20.5
+resolution = "640x360"
+framing = "full"
+content = "talk"
+tier = "strong"
+note = "Very expressive and walks a lot, almost no slides. Often sits cross-legged on the desk (those stretches get filtered)."
+picked = ""
+
+[[source]]
+id = "MIT24.900S22"
+title = "24.900 Introduction to Linguistics"
+speakers = "Norvin Richards"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MIT24.900S22"
+files = "https://archive.org/details/MIT24.900S22"
+videos = 24
+hours_est = 30.3
+resolution = "640x360"
+framing = "wide-small"
+content = "slides"
+tier = "maybe"
+note = "Walks the whole front of the room with slides: the best walking material, but he's small in a 360p frame."
+picked = ""
+
+[[source]]
+id = "MIT7.016F18"
+title = "7.016 Introductory Biology"
+speakers = "Barbara Imperiali, Adam Martin"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MIT7.016F18"
+files = "https://archive.org/details/MIT7.016F18"
+videos = 70
+hours_est = 51.4
+resolution = "640x360"
+framing = "wide-small"
+content = "mixed"
+tier = "maybe"
+note = "Walks a lot, full body; small at 360p; board and slides."
+picked = ""
+
+[[source]]
+id = "MIT14.73S11"
+title = "14.73 Challenges of World Poverty"
+speakers = "Esther Duflo, Abhijit Banerjee"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT14.73S11"
+files = "https://archive.org/details/MIT14.73S11"
+videos = 22
+hours_est = 25.7
+resolution = "640x360"
+framing = "wide-small"
+content = "slides"
+tier = "maybe"
+note = "Full body in wide shots, small at 360p; many slide-only stretches."
+picked = ""
+
+[[source]]
+id = "MIT6.034F10"
+title = "6.034 Artificial Intelligence"
+speakers = "Patrick Winston"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT6.034F10"
+files = "https://archive.org/details/MIT6.034F10"
+videos = 31
+hours_est = 24.7
+resolution = "640x360"
+framing = "wide-small"
+content = "board"
+tier = "maybe"
+note = "Classic walking lecturer, full body, but mostly chalkboard and small in frame."
+picked = ""
+
+[[source]]
+id = "MIT7.012F04"
+title = "7.012 Introduction to Biology"
+speakers = "Eric Lander, Robert Weinberg"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/us/"
+page = "https://archive.org/details/MIT7.012F04"
+files = "https://archive.org/details/MIT7.012F04"
+videos = 68
+hours_est = 51.9
+resolution = "640x360"
+framing = "knees"
+content = "board"
+tier = "maybe"
+note = "They walk into the audience; board-heavy."
+picked = ""
+
+[[source]]
+id = "MIT15.401F08"
+title = "15.401 Finance Theory I"
+speakers = "Andrew Lo"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT15.401F08"
+files = "https://archive.org/details/MIT15.401F08"
+videos = 20
+hours_est = 24.4
+resolution = "640x360"
+framing = "knees"
+content = "slides"
+tier = "maybe"
+note = "Expressive, slides; many shots of the slides or the audience instead of him."
+picked = ""
+
+[[source]]
+id = "MIT1.258JS17"
+title = "1.258J Public Transportation Systems, 2017"
+speakers = "several lecturers"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MIT1.258JS17"
+files = "https://archive.org/details/MIT1.258JS17"
+videos = 17
+hours_est = 22.8
+resolution = "640x360"
+framing = "knees"
+content = "mixed"
+tier = "maybe"
+note = "Medium and wide shots, slides and board."
+picked = ""
+
+[[source]]
+id = "MIT15.031JS12"
+title = "15.031J Energy Decisions, Markets, and Policies, 2012"
+speakers = "several lecturers"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT15.031JS12"
+files = "https://archive.org/details/MIT15.031JS12"
+videos = 21
+hours_est = 26.8
+resolution = "640x360"
+framing = "knees"
+content = "slides"
+tier = "maybe"
+note = "Knees-up near the desk, good gestures, mostly stays in place."
+picked = ""
+
+[[source]]
+id = "MIT16.412S16"
+title = "16.412J Cognitive Robotics, 2016"
+speakers = "student presenters"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MIT16.412S16"
+files = "https://archive.org/details/MIT16.412S16"
+videos = 7
+hours_est = 8.1
+resolution = "640x360"
+framing = "wide-small"
+content = "slides"
+tier = "maybe"
+note = "Students presenting at a screen: exactly the talk format, but small and dark."
+picked = ""
+
+[[source]]
+id = "MITCMS.611JF14"
+title = "CMS.611J Creating Video Games, 2014"
+speakers = "student teams"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MITCMS.611JF14"
+files = "https://archive.org/details/MITCMS.611JF14"
+videos = 42
+hours_est = 50.5
+resolution = "640x360"
+framing = "full"
+content = "slides"
+tier = "maybe"
+note = "Students presenting their games standing at the front; also seated panels (filtered)."
+picked = ""
+
+[[source]]
+id = "MIT16.687IAP19"
+title = "16.687 Private Pilot Ground School, 2019"
+speakers = "several instructors"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MIT16.687IAP19"
+files = "https://archive.org/details/MIT16.687IAP19"
+videos = 48
+hours_est = 41.6
+resolution = "640x360"
+framing = "knees"
+content = "slides"
+tier = "maybe"
+note = "Many instructors; many slide-only stretches."
+picked = ""
+
+[[source]]
+id = "MIT14.01F18"
+title = "14.01 Principles of Microeconomics"
+speakers = "Jonathan Gruber"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MIT14.01F18"
+files = "https://archive.org/details/MIT14.01F18"
+videos = 50
+hours_est = 36.9
+resolution = "640x360"
+framing = "knees"
+content = "board"
+tier = "maybe"
+note = "Walks and gestures well, but mostly writing on the board."
+picked = ""
+
+[[source]]
+id = "MIT6.S095IAP18"
+title = "6.S095 Programming for the Puzzled"
+speakers = "Srini Devadas"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MIT6.S095IAP18"
+files = "https://archive.org/details/MIT6.S095IAP18"
+videos = 11
+hours_est = 7.3
+resolution = "640x360"
+framing = "full"
+content = "board"
+tier = "maybe"
+note = "Often holds papers in one hand; board."
+picked = ""
+
+[[source]]
+id = "MIT5-95JS09"
+title = "5.95J Teaching College-Level Science and Engineering, 2009"
+speakers = "graduate students practicing teaching"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT5-95JS09"
+files = "https://archive.org/details/MIT5-95JS09"
+videos = 10
+hours_est = 14.0
+resolution = "640x360"
+framing = "wide-small"
+content = "board"
+tier = "maybe"
+note = "Wide and small; people practicing teaching."
+picked = ""
+
+[[source]]
+id = "MIT3_091SCF10"
+title = "3.091SC Intro to Solid State Chemistry"
+speakers = "Donald Sadoway + recitation instructors"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MIT3_091SCF10"
+files = "https://archive.org/details/MIT3_091SCF10"
+videos = 60
+hours_est = 41.5
+resolution = "640x360"
+framing = "mixed"
+content = "board"
+tier = "maybe"
+note = "Mostly board work and wide shots."
+picked = ""
+
+[[source]]
+id = "OpenYaleCourseIntroductionToPoliticalPhilosophy"
+title = "Yale PLSC 114 Intro to Political Philosophy"
+speakers = "Steven Smith"
+provider = "Open Yale Courses (Internet Archive mirror)"
+license = "CC BY-NC-SA 3.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://oyc.yale.edu/political-science/plsc-114"
+files = "https://archive.org/details/OpenYaleCourseIntroductionToPoliticalPhilosophy"
+videos = 24
+hours_est = 18.6
+resolution = "640x360"
+framing = "thighs"
+content = "talk"
+tier = "maybe"
+note = "Lectures behind a lectern: upper-body gestures only, never walks."
+picked = ""
+
+[[source]]
+id = "OpenYaleCourseFinancialMarketsWithProfessorRobertShiller"
+title = "Yale ECON 252 Financial Markets"
+speakers = "Robert Shiller + guests"
+provider = "Open Yale Courses (Internet Archive mirror)"
+license = "CC BY-NC-SA 3.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://oyc.yale.edu/economics/econ-252"
+files = "https://archive.org/details/OpenYaleCourseFinancialMarketsWithProfessorRobertShiller"
+videos = 26
+hours_est = 32.7
+resolution = "640x360"
+framing = "thighs"
+content = "mixed"
+tier = "maybe"
+note = "Lectern-bound."
+picked = ""
+
+[[source]]
+id = "MITIDS.333F21"
+title = "IDS.333 Risk and Decision Analysis, 2021"
+speakers = "Richard de Neufville"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 4.0"
+license_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+page = "https://archive.org/details/MITIDS.333F21"
+files = "https://archive.org/details/MITIDS.333F21"
+videos = 90
+hours_est = 13.9
+resolution = "640x360"
+framing = "knees"
+content = "slides"
+tier = "maybe"
+note = "Studio recording standing in front of slides; mostly slides full screen."
+picked = ""
+
+[[source]]
+id = "MITHSLeadership"
+title = "Leadership Training Institute, 2008"
+speakers = "high-school students"
+provider = "MIT OpenCourseWare (Internet Archive)"
+license = "CC BY-NC-SA 3.0"
+license_url = "http://creativecommons.org/licenses/by-nc-sa/3.0/"
+page = "https://archive.org/details/MITHSLeadership"
+files = "https://archive.org/details/MITHSLeadership"
+videos = 10
+hours_est = 3.0
+resolution = "640x360"
+framing = "wide-small"
+content = "board"
+tier = "maybe"
+note = "Students presenting at the board, wide and small."
+picked = ""
+
+# Checked and rejected (reason):
+# MIT15.S08S20: Zoom recordings
+# MIT9.00SCF11: mostly slides full screen
+# MIT9.04F13: mostly slides full screen
+# MIT9.40S18: slides with a small picture-in-picture
+# MITRES.9-003SU15: picture-in-picture slides, seated panels
+# MIT6.172F18: slides full screen
+# MIT6.858F14: chalkboard
+# MIT16.842F15: seated interviews
+# MIT15.390F13: studio whiteboard clips
+# MIT11.016JS15: B-roll footage
+# MITRES.10-002S23: acted scenes
+# MITRES6-013F21: slides only
+# MITRESLL-005IAP20: slides only
+# MIT11.601F16: mostly seated
+# MIT11.401F15: no frames (file too slow)
+# MIT6.S079S13: hands-on demos
+# MITHST_921S09: highlight reel
+# CS223A: slides full screen
+# CS106A: screen captures and board
+# CS107: chalkboard
+# EE261: chalkboard
+# CS229: chalkboard
+# MIT3.091F04: chalkboard
+# MIT16.885JF05: archive footage
+# MIT20.219IAP15: audio only / webcam
+# MIT3.054S14: seated interviews
+# MIT21G.027F16: seated interview
+# MIT4.241JS13: seated
+# MITESD.051JF12: seated interviews
+# MITRES.10-001S16: images / audio only
+# MIT15.960S17: seated interviews
+# MIT21L.448JF10: seated
+# MIT6.00F08: chalkboard
+# MITHST.512S04: no usable files
+# MIT9.01F03: no usable files
