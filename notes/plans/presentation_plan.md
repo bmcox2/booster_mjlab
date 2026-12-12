@@ -447,6 +447,33 @@ All in `gesture live`, sent once at the start with `POST /style {"name": "presen
   republish video. The raw videos stay on the club PC / laptop like the other datasets (`data/` is never committed).
 
 #### G2. Video → K1 motion (1–2 sessions) [me]
+**Pipeline (planned 2026-12-11):** one batch tool `tools/presenter_batch.py` + spec `tools/datasets/presenter_v0.toml`,
+built like `beat2_batch.py` (cached stages, `--stages`, `--workers`, `build.json` stamp); data in
+`~/robotics/data/presenter/` on the club PC (the laptop GPU is down, and GVHMR + Whisper need one).
+
+| Stage | What |
+|---|---|
+| fetch | whole lectures (archive.org / SEE), checksums, license per file |
+| shots | PySceneDetect + YOLO11-pose / ByteTrack at 10 fps: shots ≥ 5 s, one main person ≥ ~35% of frame height, no cut or zoom; framing label from 2D keypoint visibility; contact sheets |
+| hmr | GVHMR per shot (`tools/gvhmr_run.py`; static-camera mode for static shots) |
+| convert | GVHMR → AMASS-style npz (`tools/gvhmr_to_smplx.py`): betas padded to 16, neutral, Y-up → Z-up, **resampled to exactly 30 fps** (GMR's `int(src/30)` frame skip mislabels 29.97 / 25 fps) |
+| segment | tiers from the ankle signals as in `beat2_segments`: A still, B foot shifts, new **W** walks / turns (full-framing shots only, for track S); `segments.json` in the BEAT2 schema |
+| retarget | `gmr_retarget.py` + `smplx_to_k1_torso.json`, unchanged |
+| clean | 6 Hz zero-phase low-pass on head + arms (`clip_pack_lowpass` made a function); legs from `generate.foot_lock` for A / B and every non-full-framing shot (GVHMR's feet are noisy, invented when out of frame); W keeps GVHMR's legs, then `ground_clip` |
+| qc | `clip_qc` with video limits in the spec's `[qc]`, calibrated on the pilot |
+| audio + words | 16 kHz wav per take; faster-whisper large-v3 word timestamps → TextGrid files, so `textgrid.py` / `labels.py` work unchanged |
+| labels | pose-based posture / hand resting / facing away / framing per clip (G2b); Gemini for props later |
+| combine | `presenter-v0-train` / `-heldout` (2–3 speakers held out, speaker-based leakage check), W&B artifacts |
+
+Naming fits the code that parses BEAT2 names: speakers `101_zelenski` (numeric prefix ≥ 101), one take per kept shot
+`101_zelenski_L07_s012`, clips `zelenski_L07_s012_t34-44[_shift|_walk]`. Library side: `library.py` gets configurable
+source paths and an optional jaw check (`--no-jaw-gate`: the video's audio is in sync and GVHMR has no jaw);
+`labels.py` takes its TextGrid folder from the cfg; `GenCfg.mode` filters units in `generate.candidates` and
+`MotionStream._allowed` from a `<library>_modes.npz` sidecar.
+Order: club PC setup (GVHMR on the Blackwell RTX 5070 Ti needs torch ≥ 2.7 / cu128, not its pinned cu121) → tools →
+**pilot: 2 lectures of one course, picked after the Gemini ranking** (current bet CS106B) → calibrate QC → scale to
+the picks → artifacts + library.
+
 - **GVHMR** on the club PC (its own venv, like GMR; non-commercial research license) on each kept shot → SMPL-X motion in world coordinates → GMR with
   `smplx_to_k1_torso.json` → `ground_clip` → Gate 1 QC. Same pipeline as BEAT2 after the SMPL-X step.
 - Monocular motion is noisier than mocap: foot sliding, depth errors in the arms, jitter. Add a cleanup step (foot
