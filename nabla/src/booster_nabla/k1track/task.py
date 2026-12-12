@@ -1,0 +1,61 @@
+"""The k1track task (host side): ∇PO's TrackingTask with the K1 model, our BEAT2 references, a held-out evaluation
+library and the K1's policy specification."""
+
+import dataclasses
+
+import numpy as np
+from nablapo import __version__
+from nablapo.tasks.tracking.evaluate import TrackingEvaluator
+from nablapo.tasks.tracking.task import TrackingTask
+
+from . import model as k1
+from . import motion
+from .config import K1trackConfig
+from .env import BODIES, K1trackEnv
+
+
+class K1trackTask(TrackingTask):
+    name = "k1track"
+    Config = K1trackConfig
+    actor_family = "enc_dec"
+
+    def _model(self):
+        m, _ = k1.build_model(k1.model_dir(self.cfg.model_dir), self.cfg.solver_iterations)
+        return m
+
+    def library(self):
+        cfg = self.cfg
+        return motion.load(motion.data_file(cfg.data_file, "train"), self._model(), BODIES, cfg.clip_every,
+                           cfg.max_clips)
+
+    def eval_library(self):
+        """Every clip of eval_file (e.g. heldout-val): the evaluator's library inside and after training. ∇PO's
+        tracking evaluator rolls out all clips of its library at once, which the 10,776 training clips can't do."""
+        return motion.load(motion.data_file(self.cfg.eval_file, "eval"), self._model(), BODIES)
+
+    def make_env(self, lib=None, eval_mode=False):
+        cfg = self.cfg
+        if eval_mode:
+            off = {f.name: "off" for f in dataclasses.fields(cfg.dr) if not f.name.endswith("_range")}
+            cfg = dataclasses.replace(cfg, dr=dataclasses.replace(cfg.dr, **off))
+        return K1trackEnv(lib if lib is not None else self.library(), cfg, k1.model_dir(cfg.model_dir))
+
+    def evaluator(self, protocol, ctx):
+        """The tracking evaluator on the evaluation library (eval_file), whatever library ctx carries."""
+        return TrackingEvaluator(self, protocol, ctx["actor_spec"], self.eval_library())
+
+    def policy_spec(self, env):
+        m = env.m
+        meta = env.meta
+        return {
+            "task": {"name": self.name, "version": 1, "obs": self.cfg.obs},
+            "robot": {"model": f"booster_k1@{meta.get('commit', '')}", "source_task": meta["task"],
+                      "joint_names": k1.joint_names(m), "kp": np.asarray(env.kp).tolist(),
+                      "kd": (-np.asarray(m.actuator_biasprm[:, 2])).tolist(), "effort_limit": env.effort.tolist(),
+                      "default_pose": np.asarray(env.q0).tolist()},
+            "control": {"dt": env.dt, "action_mode": "residual" if self.cfg.residual_action else "absolute",
+                        "action_origin": np.asarray(env.action_origin).tolist(),
+                        "action_scale": np.asarray(env.action_scale).tolist(),
+                        "control_range": [np.asarray(env.ctrl_lo).tolist(), np.asarray(env.ctrl_hi).tolist()]},
+            "library_version": __version__,
+        }

@@ -1,0 +1,9 @@
+name = "k1_heldout_val"
+help = "every clip of the K1 evaluation library (task.eval_file, heldout-val: 194 clips of held-out speakers) once from its first frame with the deterministic actor, no domain randomisation or noise, NablaEngine forward physics with 10 solver iterations and fp32 matmuls. ∇PO's score; the deciding comparison is booster_mjlab's eval-tracking / sim2sim"
+family = "tracking"
+physics = "engine"
+solver_iterations = 10
+precision = "fp32"
+starts = "clip_starts"
+seed = 1
+ref_vel_point = "origin"

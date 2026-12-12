@@ -65,7 +65,7 @@ Done when: in the MuJoCo window with the webcam, Talos spreads its gaze across 2
 
 ## Track W: Walking (club PC over break, robot in spring)
 1. **For the showcase, Path A:** stop the tracker → Booster Walking mode → `Move()` a few steps / turn to face → back to Custom mode. Rehearsed against `fake_robot.py`; timed and checked for wobble on the gantry in spring. Arms stay quiet while walking.
-2. **∇Mimic spike (club PC, break):**
+2. **∇Mimic spike (club PC, break):** detailed in `plans/nablamimic_plan.md` (2026-12-11: phases 0–6, two input variants, decision gate).
    1. Reproduce their G1 LAFAN1 result (minutes; Blackwell needs CUDA ≥ 12.8 `nvcc`).
    2. Load the K1 model into NablaEngine (its engine already lists the Booster T1).
    3. Train K1 tracking on our BEAT2 data (`train-ab:v0`) and compare against `y1r48dhc` **through our own `eval-tracking` / `sim2sim` (plain MuJoCo, deploy observations)**. That's the neutral referee: a policy must pass there to be trusted.

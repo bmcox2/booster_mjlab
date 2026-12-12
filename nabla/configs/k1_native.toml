@@ -1,0 +1,21 @@
+# Arm A of notes/plans/nablamimic_plan.md: the K1 gesture tracker with ∇Mimic's own policy input (10-frame history,
+# 10 future reference frames), on our BEAT2 training set, everything else ∇Mimic's current LAFAN1 recipe
+# (nablapo:lafan1_tracking.toml: learner, networks, techniques, DR blocks). Paths come from the environment:
+#   K1_NABLA_MODEL  tools/nabla/export_k1.py's directory
+#   K1_NABLA_TRAIN  training references (tools/nabla/export_motions.py on train-ab)
+#   K1_NABLA_EVAL   evaluation references (heldout-val)
+# Club PC (16 GB): run with learner.num_envs=512 learner.window.remat=true (nabla/README.md).
+base = "nablapo:lafan1_tracking.toml"
+
+[task]
+family = "k1track"
+engine = "forest"
+dataset = "beat2"
+obs = "native"
+# Absolute actions around the home pose, like y1r48dhc: residual actions (∇Mimic's choice) use the next reference
+# frame as the origin, which the robot's live stream doesn't guarantee.
+residual_action = false
+
+[eval]
+protocol = "eval/k1_heldout_val.toml"
+extra_protocols = []

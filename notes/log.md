@@ -195,15 +195,75 @@ No code, runs or robot time.
 - `context_gesture_plan.md` had Semantic Gesticulator's first author as "Zhang, Ao": it's Zeyi Zhang (fixed)
 - `archive/onboard_plan.md` pointed at a session card that was never written: now points at `plans/robot_session_plan.md`
 
+## 2026-12-11: ∇Mimic spike started: plan, club PC install, K1 port built and tested on CPU (no training yet)
+Plan W2 of the presenter track in detail: `notes/plans/nablamimic_plan.md` (phases 0–6, decision gate). Laptop + club
+PC; no training run, no robot time.
+
+### Setup
+- **Plan** (choices by Boston): runs on the club PC with ∇Mimic shrunk to 16 GB (their recipe used ~40 GB); two input
+  variants: **A** ∇Mimic's own (10-frame history + 10 future reference frames), **B** our 122 inputs (drop-in for
+  `booster_deploy`). Same data (`train-ab:v0`), same referee (`eval-tracking` / `sim2sim`), the K1's real gains, our DR.
+  PPO's curve from `y1r48dhc`'s saved checkpoints (no PPO rerun). Gate: "better" = ≥ 193/194 heldout-val, hands
+  ≤ 3.82 cm, val:v1 ≥ 468/472, pushes / delay no worse; "efficient" = that level in ≤ half the wall time
+- **Club PC (Phase 0, half):** `~/bmcox2/nabla/{NablaMimic,NablaPO,NablaEngine}` cloned; `bash scripts/setup_env.sh`
+  → `NablaMimic/.venv` (6.1 GB, nablapo 0.1.0, NablaEngine 1.0.5, JAX 0.12); `pip install huggingface_hub` (the
+  LAFAN1 script needs `hf`); LAFAN1 G1 40 CSVs downloaded, checksums pass. CUDA 12.8 `nvcc` exists at
+  `/usr/local/cuda-12.8/bin` (not on PATH). Run script `~/bmcox2/nabla/run_g1_lafan1.sh [ENVS=512] [UPDATES] [REMAT]`
+  (puts nvcc on PATH, `XLA_PYTHON_CLIENT_PREALLOCATE=false`, `run.mem_log`; refuses to start while another job holds
+  the GPU, `FORCE=1` overrides). ∇PO's training knobs: `learner.num_envs`, `learner.window.remat` (bf16 is already on)
+- **Laptop:** ∇PO / NablaEngine source at `~/projects/nabla/` (fork point `v0.1.0` / `v1.0.5`; GitHub head is 0.1.1),
+  CPU venv `~/projects/nabla/.venv-cpu` (`nablapo[jax]==0.1.0`, `nablaengine==1.0.5`). The laptop dGPU is down again
+  (`nvidia-smi` fails), so laptop checks run JAX on CPU
+
+### Built (Phases 1–2)
+- `tools/nabla/export_k1.py --out ~/robotics/data/nabla/k1 --check`: the K1 of `...-No-State-Estimation` from mjlab's
+  config + sim2sim's floor / solver → `k1_nabla.xml` + `meshes/` + `k1_nabla.json` (joint order, kp / kd / effort /
+  armature, home pose, action scale, torque-speed curves, motion-file body order, foot pairs). 23 bodies, 22
+  actuators, **235 explicit contact pairs** with MuJoCo's mixed parameters. `--check`: mass matrix / bias forces /
+  hand-end positions at random states agree to 1.2e-6 (the file's 6 digits), first 0.5 s of a PD hold to 3e-9.
+  NablaEngine's `capability.check_forest`: 0 errors, 0 warnings
+- `tools/nabla/export_motions.py <combined.npz> --model ~/robotics/data/nabla/k1 --out ~/robotics/data/nabla/motions/<set>.npz`:
+  qpos / qvel per frame (Trunk pose, central-difference root velocities, stored joint velocities). Done for train-ab
+  (10,776 clips, 28.81 h, 1.2 GB), val (472), heldout-val (194, 32 MB); forward kinematics reproduces all 25 bodies
+  of the source files to rounding
+- `nabla/` (own project, like `speech/`; `nabla/README.md`): ∇PO task family **`k1track`** through ∇PO's entry point
+  (no fork of ∇PO): `model.py` (the export's gains / scales / pose; ∇PO's armature formula would give the arms kp ~4
+  instead of 20), `motion.py` (body tables by MJX), `env.py` (∇PO's tracking env: 14 K1 bodies incl. Head_2, anchor
+  Trunk, sizes from 22 joints, `obs = native | obs122`), `task.py` (evaluates on heldout-val), configs
+  `k1_native.toml` / `k1_obs122.toml` (inherit `nablapo:lafan1_tracking.toml`; residual actions off, forest engine) +
+  `configs/eval/k1_heldout_val.toml`. Tests: `cd nabla && ~/projects/nabla/.venv-cpu/bin/python -m pytest tests -q -p no:warnings`
+  → **5 passed** (robot on the reference = zero error + max reward; obs122 = exactly 122 inputs; native 720 + 546;
+  0.5 s MJX hold of the reference: trunk height off 0.6 cm; mirror map)
+
+### Problems & fixes
+- mjlab adds actuators grouped by config (knees first); ∇PO takes actuator i = `qpos[7 + i]` → the export re-adds them in joint order (Head_Yaw first, = our policy's action order)
+- Both NablaEngine engines refuse jointless bodies (`left/right_hand_end_ball`) → fused into the hands, a site `<body>_site` left at each. First try lost 65 g per hand (their mass came from the sphere geom, ignored on a body with an explicit inertial) and MuJoCo 3.11's `to_xml` of a fused spec misplaced the moved geom / site → the inertial is made explicit and the file stays unfused with `fusestatic="true"` in its `<compiler>`, so MuJoCo fuses at load
+- The tree (G1) engine needs a body named `torso_link`, unlimited servos and G1 ordering → **forest engine** for the K1 (∇PO's default; loses the tree engine's speed edge)
+- MJX refuses pairs it can't collide (cylinder-mesh, cylinder-cylinder, box-cylinder: 85 of 235); ∇PO uses MJX only for kinematics → MJX gets a copy with those pairs pointed at existing geom-floor pairs (same pair order); NablaEngine keeps all 235
+- Inherited ∇Mimic configs set `family = "tracking"` / `engine = "tree"`, checked against the K1 schema before our keys override them → the K1 config accepts them; the task refuses `tree`
+- Native goal frame is 2 nu + 10 = 54 (G1: 68 = 2·29 + 10), not 2 nu + 6: the test against the network layout caught it
+- Club PC GPU was busy (another member's `policy_dp.py` evals, 9.2 GB, 87%), so the G1 check didn't run; later SSH timed out during the banner exchange (PC hung or overloaded)
+
+### Takeaways
+- The port needs no ∇PO fork and keeps the K1 identical to mjlab's: drop-in comparisons stay fair
+- Before the comparison is fair (not before the pilot): torque-speed limits through NablaEngine's `actuators.TorqueSpeed`, the DR ∇PO's tracking env lacks (pushes, gain scale, delay)
+- Memory risk: train-ab's reference tables are ~6 GB on the GPU; the pilot's `run.mem_log` decides whether the full set fits in 16 GB
+
 ## Next
-Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike, walk + gesture policy) running on the club PC from the start; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
+Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike: K1 port built 2026-12-11, pilot next; then the walk + gesture policy) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
 **0. Presenter (`plans/presenter_plan.md`)**
 - **Step 9 has a detailed plan: `plans/presentation_plan.md` (2026-12-11).** Order: 9.0 setup → C3a probe baseline → C1 card + caching → P5 facts → P1 deck → P2 viewer → P3a script + rehearsal → P3b controller → C2 presenter body → P4 Q&A → exit runs; in parallel from week 1, **track G** (openly licensed lecture videos → shot filter → GVHMR → presenter library, gestures, stats) and **track S** (turn / walk clips → tracker trained to step while gesturing on the club PC → moves in the generator; handover fallback). [you] decisions D1–D11, **G1: pick lecture courses from my shortlist (MIT OCW etc., openly licensed; not TED)**, fact-check P5, build the deck (P6)
 - [me] C1 character card (incl. body persona + Cartesia voice / speed; start from `system_prompt` in `speech/config.toml`), C2 presenter style preset over `[context]`, C3 persona probe suite in `speech/bench/`, C4 memory v1 (per-person files via Claude's memory tool, spoken name)
 - [me] P1 deck pipeline (`python-pptx` + LibreOffice headless → `deck.json` + PNGs), P2 slide viewer (browser + HTTP / WebSocket), P3 talk controller (notes as outline, slide tools, time budget), P4 Q&A mode, P5 self-knowledge file from `CLAUDE.md` / log / roadmap; [you] P6 the deck (I draft an outline + notes from the log)
 - [me] V1 frame source (webcam, 544×488 test frames), V2 YOLO-pose + ByteTrack, V3 gaze controller → head offsets (audience mode), V4 screen position, V5 hand raise + questioner, V6 `sim2sim` with held gaze offsets
-- [me] W2 ∇Mimic spike on the club PC (reproduce G1 LAFAN1 → K1 model in NablaEngine → BEAT2 tracking vs `y1r48dhc` through our `eval-tracking` / `sim2sim` → joystick + upper-body tracking); gate: matches `y1r48dhc` → training engine for W3, else mjlab PPO from `2wagxxko`. W1 Walking-mode handover rehearsed on `scripts/fake_robot.py`
+- **W2 ∇Mimic (`plans/nablamimic_plan.md`; K1 port built 2026-12-11, `nabla/README.md`)**. When the club PC is reachable:
+  - [me] copy `~/robotics/data/nabla/` + `nabla/` over, `pip install -e` into `~/bmcox2/nabla/NablaMimic/.venv`, first GPU run of the K1 env (NablaEngine builds its CUDA library on first use)
+  - [me] **pilot** `k1_native` (`task.clip_every=50`, `learner.num_envs=256`, `remat=true`, `run.mem_log=true`), then `k1_obs122`; settle `num_envs` and whether train-ab's ~6 GB of tables fit
+  - [me] Phase 0 G1 check when the GPU is free (`run_g1_lafan1.sh 512`; gate return ≥ 0.85 within ~1 h)
+  - [me] before the full runs: torque-speed limits (`actuators.TorqueSpeed` through ∇PO's `engine.make`), pushes / PD-gain scale / command delay in the K1 env, hand-end points as tracked points (now the hand links)
+  - [me] Phase 5: `tools/nabla_to_onnx.py`, `eval-tracking --policy-onnx` (prove it on `y1r48dhc`'s ONNX first), `NablaObservation` for `sim2sim`; Phase 6 comparison + decision
+- [me] W1 Walking-mode handover rehearsed on `scripts/fake_robot.py`
 
 **1. Robot**
 - **Next robot access = the session plan** (`plans/robot_session_plan.md`), stages 1-8: probe, install (re-run `tools/robot_install.sh`: the speech loop changed since 11-17), speech only, canned clip, dry run, gantry replay, gantry conversation, floor 5 + 10 min. Before leaving: Cartesia credit

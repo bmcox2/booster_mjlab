@@ -1,0 +1,20 @@
+[project]
+name = "booster-nabla"
+version = "0.1.0"
+description = "Booster K1 gesture tracking as a ∇PO / ∇Mimic task (notes/plans/nablamimic_plan.md)"
+requires-python = ">=3.12"
+dependencies = ["nablapo[jax]==0.1.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+# ∇PO finds tasks of other packages through this entry-point group: [task] family = "k1track".
+[project.entry-points."nablapo.tasks"]
+k1track = "booster_nabla.k1track.task:K1trackTask"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/booster_nabla"]
