@@ -249,15 +249,75 @@ PC; no training run, no robot time.
 - Before the comparison is fair (not before the pilot): torque-speed limits through NablaEngine's `actuators.TorqueSpeed`, the DR ∇PO's tracking env lacks (pushes, gain scale, delay)
 - Memory risk: train-ab's reference tables are ~6 GB on the GPU; the pilot's `run.mem_log` decides whether the full set fits in 16 GB
 
+## 2026-12-11: presenter video (track G): course shortlist, Gemini review, video → K1 pipeline plan; GVHMR install hung the club PC
+Step 9 plan (`notes/plans/presentation_plan.md`) → track G started: openly licensed lecture video as presenter motion
+data. Laptop + club PC; no training, no robot.
+
+### Done
+- **Plan:** step 9 plan written (`7b99c22`), then G1 shortlist + **G2b labels and modes** (`7f0419c`: nothing is
+  dropped for being off-default; each stretch gets posture / hands busy + with what / support / activity / framing
+  labels; modes `free` (default) and `clicker` work on the K1 now; `desk` (needs a ~40 cm K1-scale table + a tracker
+  trained with it) and `seated` (sit / stand skill) are later) and the **G2 pipeline** (`81143ea`: one
+  `tools/presenter_batch.py`, stages fetch → shots → GVHMR → convert → segment (new tier W = walks / turns) →
+  retarget → clean (6 Hz low-pass, `foot_lock` legs) → qc → Whisper words → labels → combine; naming
+  `101_zelenski_L07_s012`; pilot = 2 lectures of one course chosen after the Gemini ranking)
+- **Shortlist** (`tools/presenter_sources.toml`, `3b2f253`): 66 courses checked by 12 sampled frames each (MIT OCW,
+  Yale OYC mirrors, Stanford SEE; all CC BY-NC-SA; TED excluded by its terms) → 12 strong, 19 maybe, 35 rejected
+  with reasons. Internet Archive copies are 360p only (Stanford 480p). Picking page with 12-frame grids, Yes / Maybe /
+  No, copyable summary: `logs/gesture/presenter/shortlist/index.html` (open from Files; its builder was a scratchpad
+  script, the page itself is kept)
+- **Gemini review** (`tools/presenter_gemini_review.py`, prompt `tools/prompts/presenter_review.md`): `clips` cuts
+  3 lectures × 2 × 3-min clips per course (ffmpeg from the URLs, ~1.5 GB for 31 courses in
+  `logs/gesture/presenter/gemini/clips/`), `review` sends a course's 6 clips + prompt (Talos's body, what makes a clip
+  usable) with a JSON schema (per-clip framing / visible % / standing % / hands-free % / board % / usable segments
+  with timestamps, per-speaker ratings, ten 1–5 scores, verdict), `rank` → `ranking.md` + `gemini_scores.js` (blue
+  line on each shortlist card). Run as `uv run --with google-genai python tools/presenter_gemini_review.py <step>`;
+  key in `secrets/gemini.env`
+  - **Model:** `gemini-4-hydrogen`. The key is free tier (a Gemini Pro subscription doesn't cover the API): Carbon /
+    Neon answer 429 without billing. Free tier = **20 requests per day per model**; ~115k input tokens per course
+  - **12 of 31 reviewed** before the daily quota ran out. Top: CS106B 3.26 composite (6/10), MIT 3.091 3.26 (5),
+    6.849 Demaine 3.16 (4), Gensler 3.14 (6), MAS.S62 3.14 (4); "no": ML for Healthcare, Kagan (sits cross-legged on
+    the desk ~75%), 7.016. Gemini estimates ~70 usable hours over these 12 (goal 5 h)
+
+### Problems & fixes
+- Gemini's facts checked against one CS106B clip frame by frame: visible %, cuts and timestamps right; it called
+  "shins visible, feet behind the desk" thighs-up → framing labels now defined in the prompt. High media resolution
+  (3× tokens) changed nothing, so default resolution
+- The first full review run burned 19 courses × 4 retries on the daily quota → the script now stops on a `PerDay` 429
+  and says when it resets (tested)
+- **GVHMR install (G2 step 1) hung the club PC.** Body models staged on the laptop
+  (`~/robotics/data/body_models/{smpl,smplx}`: SMPL v1.1.0 from `~/Downloads/SMPL_python_v.1.1.0`, renamed
+  `SMPL_{NEUTRAL,MALE,FEMALE}.pkl`; SMPL-X from GMR) and copied to `~/bmcox2/GVHMR/inputs/checkpoints/body_models/`;
+  GVHMR cloned at `~/bmcox2/GVHMR` (`ee960bb`), uv venv with torch 2.7.1 + cu128 (the pinned 2.3 / cu121 can't run
+  on the Blackwell RTX 5070 Ti), script `~/bmcox2/GVHMR/install_bmcox2.sh`, log `install.log` there. `chumpy` needs
+  `pip` in the venv (added). Then the **pytorch3d source build with `MAX_JOBS=12`** ran with ~9 GB RAM free while
+  another member's two Isaac runs (`.venv-isaac`, 9.2 GB GPU) were training → out of memory: since ~22:15 the PC
+  answers ping but SSH times out in the banner exchange. A retry loop is trying to get in and kill only the build.
+  Not my call to make on someone else's machine time: the other member should be told; a reboot from the keyboard
+  is the fallback. GVHMR checkpoints (Google Drive folder in its `docs/INSTALL.md`) not downloaded yet
+- GVHMR facts for later: default visual odometry is SimpleVO (no build), `-s` = static camera; pytorch3d used for
+  rotation math, one KNN and the renderer; license = education / research / non-profit only
+
+### Takeaways
+- Gemini is stricter than frame sampling and catches what frames miss (a clicker in the hand all lecture, a hand on
+  the desk, sitting on the desk, cuts to full-screen slides): those become labels and modes, not rejections
+- **Club PC is shared:** check `free -g` and `nvidia-smi` before anything heavy; source builds with `MAX_JOBS=2`
+  under `nice`; never assume the RAM is ours
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike: K1 port built 2026-12-11, pilot next; then the walk + gesture policy) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
 **0. Presenter (`plans/presenter_plan.md`)**
-- **Step 9 has a detailed plan: `plans/presentation_plan.md` (2026-12-11).** Order: 9.0 setup → C3a probe baseline → C1 card + caching → P5 facts → P1 deck → P2 viewer → P3a script + rehearsal → P3b controller → C2 presenter body → P4 Q&A → exit runs; in parallel from week 1, **track G** (openly licensed lecture videos → shot filter → GVHMR → presenter library, gestures, stats) and **track S** (turn / walk clips → tracker trained to step while gesturing on the club PC → moves in the generator; handover fallback). [you] decisions D1–D11, **G1: pick lecture courses from my shortlist (MIT OCW etc., openly licensed; not TED)**, fact-check P5, build the deck (P6)
+- **Step 9 has a detailed plan: `plans/presentation_plan.md` (2026-12-11).** Order: 9.0 setup → C3a probe baseline → C1 card + caching → P5 facts → P1 deck → P2 viewer → P3a script + rehearsal → P3b controller → C2 presenter body → P4 Q&A → exit runs; in parallel from week 1, **track G** (openly licensed lecture videos → shot filter → GVHMR → presenter library, gestures, stats) and **track S** (turn / walk clips → tracker trained to step while gesturing on the club PC → moves in the generator; handover fallback). [you] decisions D1–D11, fact-check P5, build the deck (P6)
+- **Track G now (log 2026-12-11):**
+  - [me] **Club PC first:** once SSH works, make sure the pytorch3d build is dead (`pgrep -fa "pytorch3d|install_bmcox2"`), check the other member's Isaac runs survived (`nvidia-smi`, `dmesg | grep -i "killed process"`); [you] tell them what happened. Then, only with ≥ 10 GB RAM free: rerun `~/bmcox2/GVHMR/install_bmcox2.sh` with **`MAX_JOBS=2`** under `nice` (it skips finished steps), download the checkpoints (`gdown --folder` on the Drive folder in GVHMR's `docs/INSTALL.md` → `inputs/checkpoints/{gvhmr,hmr2,vitpose,yolo,dpvo}`), run GVHMR `-s` on `logs/gesture/presenter/gemini/clips/CS106B/L3b.mp4`. Coordinate with the ∇Mimic pilot (W2): one GPU job at a time
+  - [me] Gemini: after the reset, `review` (skips the 12 done; 19 left fit one day's quota), then `rank`
+  - [you] Mark picks on `logs/gesture/presenter/shortlist/index.html` (Gemini line on each card), paste the summary box; confirm the pilot course (bet: CS106B)
+  - [me] G2 tools per `presentation_plan.md` G2: `presenter_shots.py`, `gvhmr_to_smplx.py` (30 fps resample, Y-up → Z-up, betas 16), `presenter_batch.py` + `tools/datasets/presenter_v0.toml`, `presenter_words.py` (faster-whisper → TextGrid); library changes (`--no-jaw-gate`, configurable paths, `GenCfg.mode`); then the pilot
 - [me] C1 character card (incl. body persona + Cartesia voice / speed; start from `system_prompt` in `speech/config.toml`), C2 presenter style preset over `[context]`, C3 persona probe suite in `speech/bench/`, C4 memory v1 (per-person files via Claude's memory tool, spoken name)
 - [me] P1 deck pipeline (`python-pptx` + LibreOffice headless → `deck.json` + PNGs), P2 slide viewer (browser + HTTP / WebSocket), P3 talk controller (notes as outline, slide tools, time budget), P4 Q&A mode, P5 self-knowledge file from `CLAUDE.md` / log / roadmap; [you] P6 the deck (I draft an outline + notes from the log)
 - [me] V1 frame source (webcam, 544×488 test frames), V2 YOLO-pose + ByteTrack, V3 gaze controller → head offsets (audience mode), V4 screen position, V5 hand raise + questioner, V6 `sim2sim` with held gaze offsets
-- **W2 ∇Mimic (`plans/nablamimic_plan.md`; K1 port built 2026-12-11, `nabla/README.md`)**. When the club PC is reachable:
+- **W2 ∇Mimic (`plans/nablamimic_plan.md`; K1 port built 2026-12-11, `nabla/README.md`)**. When the club PC is reachable (it hung 2026-12-11 evening from the GVHMR pytorch3d build, see that entry):
   - [me] copy `~/robotics/data/nabla/` + `nabla/` over, `pip install -e` into `~/bmcox2/nabla/NablaMimic/.venv`, first GPU run of the K1 env (NablaEngine builds its CUDA library on first use)
   - [me] **pilot** `k1_native` (`task.clip_every=50`, `learner.num_envs=256`, `remat=true`, `run.mem_log=true`), then `k1_obs122`; settle `num_envs` and whether train-ab's ~6 GB of tables fit
   - [me] Phase 0 G1 check when the GPU is free (`run_g1_lafan1.sh 512`; gate return ≥ 0.85 within ~1 h)
