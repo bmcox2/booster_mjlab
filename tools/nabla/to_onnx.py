@@ -56,6 +56,9 @@ def main() -> None:
     ap.add_argument("actor", type=Path, help="ckpt/actor_NNNNNN.npz or a release directory")
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--run-path", default="local", help="label stored as run_path (e.g. the W&B run or club PC path)")
+    ap.add_argument("--dynamic-batch", action="store_true",
+                    help="any batch size (default: a fixed batch of 1 like mjlab's export; booster_deploy's ONNX runner "
+                         "returns the first call's output forever when the output shape isn't fixed)")
     a = ap.parse_args()
 
     af = load_actor(a.actor)
@@ -78,7 +81,8 @@ def main() -> None:
         dim = sum(d for _, d in OBS122_TERMS)
     onnx_path = out / "policy.onnx"
     torch.onnx.export(net, (torch.zeros(1, dim),), str(onnx_path), input_names=["obs"], output_names=["actions"],
-                      dynamic_axes={"obs": {0: "batch"}, "actions": {0: "batch"}}, opset_version=17, dynamo=False)
+                      dynamic_axes={"obs": {0: "batch"}, "actions": {0: "batch"}} if a.dynamic_batch else None,
+                      opset_version=17, dynamo=False)
 
     hist_names = [f"{t['name']}" for t in obs["history"]]
     meta = {
@@ -123,7 +127,8 @@ def main() -> None:
     rng = np.random.default_rng(0)
     x = rng.normal(size=(32, dim)).astype(np.float32)
     sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
-    got = sess.run(None, {"obs": x})[0]
+    got = np.concatenate([sess.run(None, {"obs": x[i : i + 1]})[0] for i in range(len(x))]) if not a.dynamic_batch \
+        else sess.run(None, {"obs": x})[0]
     with torch.no_grad():
         want = net(torch.from_numpy(x)).numpy()
     err = float(np.abs(got - want).max())

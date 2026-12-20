@@ -174,6 +174,10 @@ def test_deploy_observation_matches_mjlab_adapter(tmp_path):
                         str(tmp_path / "rel"), "--out", str(out)], check=True, capture_output=True)
         from booster_mjlab.deploy.policy import TrackingPolicy
         tp = TrackingPolicy(out / "policy.onnx")
+        # Fixed shapes, like mjlab's export: booster_deploy's ONNX runner returns its first output forever when the
+        # output shape isn't fixed (found 2026-12-20 on the fake robot).
+        assert tp.session.get_inputs()[0].shape == [1, HIST_DIM + GOAL_DIM]
+        assert tp.session.get_outputs()[0].shape == [1, NU]
         m = cmd.motion
         k = cmd.motion_anchor_body_index
         feats = R.clip_features(m.joint_pos.numpy(), m.joint_vel.numpy(), m.body_pos_w[:, k].numpy(),

@@ -190,6 +190,21 @@ End each run: Ctrl-C in the `tracker` window first (robot → Walking), then `tm
 
 **Pass = the goal:** 5 minutes, no fall, no restarts, gestures in sync.
 
+## Stage 9 (if time). The ∇Mimic tracker, Arm B (15 min; added 2026-12-20)
+
+The ∇Mimic-trained tracker (W&B `rx07jnc3`, `checkpoints/nabla_obs122.onnx`, already copied by `sync_to_robot.sh`) takes
+`y1r48dhc`'s exact 122 inputs, so it runs in the same tasks with `--checkpoint`. In simulation it tracks 2–3× tighter
+(heldout-val hands 1.56 vs 3.82 cm; `plans/nablamimic_plan.md`). The only new thing here is the policy, so run it
+after `y1r48dhc` has done the same steps, and compare `check_run.py` side by side.
+
+1. **[ROBOT]** Dry run on a known clip (Stage 4's): `python scripts/deploy.py --task k1_gesture_tracking --checkpoint checkpoints/nabla_obs122.onnx --dry-run`, then `check_dry_run.py`. Expect one CHECK: on the fake robot its first target was 0.32 rad from the right elbow-yaw joint (`y1r48dhc` 0.18); harmless there, but watch the first second.
+2. **Gantry**, same clip, `--exit-mode damping`. Watch the ankles: on the fake robot its ankle-roll torque RMS was 1.9–2.7 N m vs `y1r48dhc`'s 1.0–1.5.
+3. **Floor**, same clip; then the live task: `TRACKER_ARGS="--checkpoint checkpoints/nabla_obs122.onnx" tools/robot_conversation.sh` (passed straight to `deploy.py`).
+
+Rehearsed 2026-12-20 on `scripts/fake_robot.py`: clip `ayana_0_15_15_t75-95` from standing, no fall, joints head / arms / legs
+1.1 / 1.8 / 1.2 deg vs `y1r48dhc` 4.5 / 3.5 / 1.7; live replay of `speech/runs/2026-12-08_18-14-45` (2 min, 11 turns) no fall,
+0.9 / 1.2 / 0.9 deg vs 2.5 / 3.5 / 1.5, tilt max 9.5 vs 8.1 deg.
+
 ## Wrap-up (5 min)
 
 [LAPTOP]

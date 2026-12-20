@@ -114,5 +114,9 @@ the command above with `run.hours=1.3` (the features are defaults), peak 15.0 GB
   `booster_mjlab.deploy.TrackingPolicy` (one input = [history, goal]; setpoint clip in the metadata), plus the release
   files. The robot-side observation is `src/booster_mjlab/deploy/nabla_observation.py`; `tests/test_nabla.py` checks
   it against the eval adapter and the ONNX against the torch actor.
-- Not yet: `sim2sim` with this observation (needs the reference's Trunk height and velocity, which the live gesture
+- `uv run python tools/nabla/wandb_upload.py <local run copy> --onnx-dir <to_onnx output> --name "MM-DD nabla-k1-..." --eval ... --sim2sim ...`:
+  the run on W&B (project `mjlab`; curves, our referee's results, policy files). ONNX files have a fixed batch of 1
+  (`booster_deploy`'s runner freezes on dynamic output shapes). Arm B (`obs122`) exports in `y1r48dhc`'s exact
+  input layout and runs in `booster_deploy` / `sim2sim` unchanged.
+- Not yet: `sim2sim` with Arm A's observation (needs the reference's Trunk height and velocity, which the live gesture
   stream doesn't carry today).
