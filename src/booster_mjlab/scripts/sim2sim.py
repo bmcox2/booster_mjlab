@@ -84,6 +84,12 @@ class Config:
     """Save run 0's trunk and feet positions and heading error per control step (.npz), to see how drift builds up."""
     video: Path | None = None
     """Write an mp4 of run 0 (needs a working MuJoCo renderer, e.g. MUJOCO_GL=egl)."""
+    kinematic: bool = False
+    """No physics, no policy: place the robot exactly on each reference frame (needs --start reference). For
+    videos of what the tracker is asked to do."""
+    video_azimuth: float = 150.0
+    """Video camera azimuth in degrees (MuJoCo's: the camera looks along (cos, sin) of it; 180 + the robot's
+    heading films it from the front)."""
 
 
 @dataclass
@@ -236,11 +242,18 @@ def run_once(cfg: Config, policy: TrackingPolicy, sim: Sim, clip: Reference, see
                     "base_lin_vel": d.sensordata[sim.linvel].copy()}
         obs = history(build_observation(policy.observation_names, policy.frame_dims, state, ref.frame(k),
                                         last_action, policy.default_joint_pos, priv))
-        action = policy.act(obs)
-        last_action = action
-        sim.data.ctrl[sim.ctrl] = policy.joint_targets(action)
-        for _ in range(sim.decimation):
-            physics_step(sim)
+        if cfg.kinematic:
+            j = min(k + 1, len(ref) - 1)
+            sim.data.qpos[:3] = ref.body_pos[j, 0]
+            sim.data.qpos[3:7] = ref.anchor_quat[j]
+            sim.data.qpos[sim.qadr] = ref.joint_pos[j]
+            mujoco.mj_forward(sim.model, sim.data)
+        else:
+            action = policy.act(obs)
+            last_action = action
+            sim.data.ctrl[sim.ctrl] = policy.joint_targets(action)
+            for _ in range(sim.decimation):
+                physics_step(sim)
         t = (k + 1) * policy.control_dt
         if cfg.push and t >= next_push:
             sim.data.qvel[0:2] += rng.uniform(-0.14, 0.14, 2)
@@ -274,7 +287,7 @@ def run_once(cfg: Config, policy: TrackingPolicy, sim: Sim, clip: Reference, see
             if renderer is None:
                 renderer = mujoco.Renderer(sim.model, 480, 640)
                 cam = mujoco.MjvCamera()
-                cam.distance, cam.elevation, cam.azimuth = 2.0, -10.0, 150.0
+                cam.distance, cam.elevation, cam.azimuth = 2.0, -10.0, cfg.video_azimuth
             cam.lookat[:] = d.xpos[sim.trunk] - [0, 0, 0.2]
             renderer.update_scene(d, cam)
             frames.append(renderer.render())
@@ -307,6 +320,8 @@ def main() -> None:
     cfg = tyro.cli(Config)
     if cfg.start not in ("stand", "reference"):
         raise SystemExit("--start is stand or reference")
+    if cfg.kinematic and cfg.start != "reference":
+        raise SystemExit("--kinematic needs --start reference")
     if cfg.privileged and cfg.start != "reference":
         raise SystemExit("--privileged needs --start reference")
     policy = TrackingPolicy(resolve_policy(cfg))

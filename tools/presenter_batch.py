@@ -1,0 +1,352 @@
+"""Lecture video → K1 training clips (track G, G2 in notes/plans/presentation_plan.md).
+
+Stages (each cached by file times; `--stages X` runs up to and including X):
+  cut       kept shots (tools/presenter_shots.py output in <data_dir>/shots/<course>/L<nn>.json) → one mp4 per shot
+            (= one "take") + 16 kHz mono wav, under <out_dir>/cut, <out_dir>/audio; index <out_dir>/takes.json
+  hmr       GVHMR on the club PC (tools/gvhmr_run.py in GVHMR's venv): copy shots over, check free RAM / GPU first,
+            run at low priority, copy results back to <out_dir>/hmr/<take>/, remove our shot videos there
+  takes     GVHMR's smpl_params_global → AMASS-style npz per take (Y-up as GVHMR writes it; beat2_to_gmr's up-axis
+            detection turns it Z-up), resampled to exactly 30 fps
+  segment   beat2_segments.segment_take on each take: tier A (feet still) / B (foot shifts), 4–20 s clips
+  convert   beat2_to_gmr.convert per clip (trim, Z-up, start at the origin)
+  retarget  GMR + tools/ik_configs/smplx_to_k1_torso.json (beat2_batch.retarget)
+  ground    ground_clip (beat2_batch.ground)
+  qc        Gate 1 (beat2_batch.qc → clip_qc), limits from the spec's [qc]; writes <out_dir>/qc.json + report
+  combine   <out_dir>/combined/<name>-{train,heldout}.npz via combine-motions (speaker-based leakage check);
+            --upload also makes W&B artifacts
+
+Take names: <speaker id>_L<lecture>_s<shot>, e.g. 101_zelenski_L26_s004 → clips zelenski_L26_s004_t5-15[_shift].
+
+  uv run python tools/presenter_batch.py --spec tools/datasets/presenter_v0.toml [--stages qc] [--workers 8]
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+
+TOOLS = Path(__file__).resolve().parent
+REPO = TOOLS.parent
+sys.path.insert(0, str(TOOLS))
+import beat2_batch as bb  # noqa: E402
+import beat2_segments as bs  # noqa: E402
+import beat2_to_gmr as b2g  # noqa: E402
+
+STAGES = ("cut", "hmr", "takes", "segment", "convert", "retarget", "ground", "qc", "combine")
+FPS = 30.0
+
+
+def expand(p: str) -> Path:
+    q = Path(os.path.expanduser(p))
+    return q if q.is_absolute() else REPO / q
+
+
+def load_spec(path: Path) -> dict:
+    spec = tomllib.loads(path.read_text())
+    for k in ("data_dir", "out_dir", "ik_config"):
+        spec[k] = expand(spec[k])
+    spec["model_dir"] = expand(spec.get("model_dir", str(b2g.DEFAULT_MODEL_DIR)))
+    spec["segment_cfg"] = bs.SegmentCfg(**spec.get("segments", {}))
+    spec.setdefault("qc", {})
+    return spec
+
+
+def lecture_id(file: str) -> str:
+    return f"L{int(re.findall(r'(\d+)', Path(file).stem)[-1]):02d}"
+
+
+def probe_fps(video: Path) -> float:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate",
+                          "-of", "csv=p=0", str(video)], capture_output=True, text=True, check=True).stdout.strip()
+    a, b = out.split("/")
+    return float(a) / float(b)
+
+
+# ---------------------------------------------------------------------------------------- cut
+
+def cut(spec: dict, args) -> list[dict]:
+    out = spec["out_dir"]
+    (out / "cut").mkdir(parents=True, exist_ok=True)
+    (out / "audio").mkdir(parents=True, exist_ok=True)
+    takes = []
+    for sp in spec["speaker"]:
+        for lec in sp["lectures"]:
+            raw = spec["data_dir"] / "raw" / sp["course"] / lec
+            shots_json = spec["data_dir"] / "shots" / sp["course"] / f"{lecture_id(lec)}.json"
+            if not shots_json.exists():
+                sys.exit(f"[cut] no shot list {shots_json}: run tools/presenter_shots.py on {raw} first")
+            fps = probe_fps(raw)
+            for s in json.loads(shots_json.read_text())["shots"]:
+                take = f"{sp['id']}_{lecture_id(lec)}_{s['shot']}"
+                mp4, wav = out / "cut" / f"{take}.mp4", out / "audio" / f"{take}.wav"
+                if args.force or not bb.newer(mp4, shots_json):
+                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['start']:.3f}", "-i", str(raw),
+                                    "-t", f"{s['dur']:.3f}", "-an", "-c:v", "libx264", "-crf", "18", "-preset", "fast",
+                                    str(mp4)], check=True)
+                if args.force or not bb.newer(wav, shots_json):
+                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['start']:.3f}", "-i", str(raw),
+                                    "-t", f"{s['dur']:.3f}", "-vn", "-ac", "1", "-ar", "16000", str(wav)], check=True)
+                takes.append(dict(take=take, speaker=sp["id"], set=sp["set"], course=sp["course"], lecture=lec,
+                                  start=s["start"], end=s["end"], framing=s["framing"], static=s["static"],
+                                  person_h=s["person_h"], src_fps=fps))
+    (out / "takes.json").write_text(json.dumps(takes, indent=1))
+    mins = sum(t["end"] - t["start"] for t in takes) / 60
+    print(f"[cut] {len(takes)} takes, {mins:.1f} min")
+    return takes
+
+
+# ---------------------------------------------------------------------------------------- hmr (club PC)
+
+def ssh(spec: dict, cmd: str, check: bool = True, timeout: int = 120) -> str:
+    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30",
+                        spec["club"]["host"], cmd], capture_output=True, text=True, timeout=timeout)
+    if check and r.returncode != 0:
+        sys.exit(f"[hmr] ssh failed ({r.returncode}): {cmd[:80]}...\n{r.stderr[-500:]}")
+    return r.stdout
+
+
+def hmr(takes: list[dict], spec: dict, args) -> None:
+    out, club = spec["out_dir"], spec["club"]
+    failed = [t["take"] for t in takes if (out / "hmr" / t["take"] / "FAILED.txt").exists()]
+    todo = [t for t in takes if args.force or not ((out / "hmr" / t["take"] / "hmr4d_results.pt").exists()
+                                                   or t["take"] in failed)]
+    if failed and not args.force:
+        print(f"[hmr] {len(failed)} shot(s) failed before and are skipped (--force retries): {', '.join(failed[:5])}")
+    if not todo:
+        return
+    # the club PC is shared: refuse to start unless there is room (RAM, GPU memory) and no GVHMR run of ours is going
+    state = ssh(spec, "free -g | awk '/Mem:/{print $7}'; nvidia-smi --query-gpu=memory.total,memory.used "
+                      "--format=csv,noheader,nounits; pgrep -fc '[g]vhmr_run.py' || true")
+    ram, gpu, running = state.split("\n")[:3]
+    gpu_total, gpu_used = (int(x) for x in gpu.split(","))
+    free_gpu = (gpu_total - gpu_used) / 1024
+    print(f"[hmr] club PC: {ram} GB RAM available, {free_gpu:.1f} GB GPU free, {running.strip()} GVHMR run(s) of ours")
+    if int(running.strip() or 0) > 0:
+        sys.exit("[hmr] a gvhmr_run.py is already running there; wait for it")
+    if int(ram) < club["min_free_ram_gb"] or free_gpu < club["min_free_gpu_gb"]:
+        sys.exit(f"[hmr] not enough room on the shared club PC (need {club['min_free_ram_gb']} GB RAM, "
+                 f"{club['min_free_gpu_gb']} GB GPU); try later")
+    work, gv = club["work_dir"], club["gvhmr_dir"]
+    ssh(spec, f"mkdir -p {work}/videos {work}/out")
+    host = club["host"]
+    subprocess.run(["rsync", "-a", "--ignore-existing", *[str(out / "cut" / f"{t['take']}.mp4") for t in todo],
+                    f"{host}:{work}/videos/"], check=True)
+    subprocess.run(["scp", "-q", str(TOOLS / "gvhmr_run.py"), f"{host}:{gv}/gvhmr_run.py"], check=True)
+    jobs = [dict(video=f"/home/{host.split('@')[0]}/{work}/videos/{t['take']}.mp4",
+                 out=f"/home/{host.split('@')[0]}/{work}/out", static=t["static"]) for t in todo]
+    local_jobs = out / "hmr_jobs.json"
+    local_jobs.write_text(json.dumps(jobs, indent=1))
+    subprocess.run(["scp", "-q", str(local_jobs), f"{host}:{work}/jobs.json"], check=True)
+    log = f"{work}/gvhmr_run.log"
+    ssh(spec, f"cd {gv} && source .venv/bin/activate && (TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 nohup nice -n 10 "
+              f"python gvhmr_run.py --jobs $HOME/{work}/jobs.json > $HOME/{log} 2>&1 < /dev/null &)")
+    print(f"[hmr] {len(todo)} shot(s) running on the club PC; log ~/{log} there")
+    t0, seen = time.time(), 0
+    while True:
+        time.sleep(30)
+        txt = ssh(spec, f"grep -E '^\\[([0-9]+/|done)' {log} || true", check=False)
+        lines = [l for l in txt.splitlines() if l.strip()]
+        for l in lines[seen:]:
+            print("  " + l, flush=True)
+        seen = len(lines)
+        if any(l.startswith("[done]") for l in lines):
+            break
+        if not ssh(spec, "pgrep -fc '[g]vhmr_run.py' || true", check=False).strip().strip("0"):
+            print("[hmr] gvhmr_run.py stopped without [done]; last log lines:")
+            print(ssh(spec, f"tail -20 {log}", check=False))
+            break
+    (out / "hmr").mkdir(parents=True, exist_ok=True)
+    subprocess.run(["rsync", "-a", "--include=*/", "--include=hmr4d_results.pt", "--include=bbx.pt",
+                    "--include=vitpose.pt", "--include=FAILED.txt", "--include=vo.json", "--exclude=*", f"{host}:{work}/out/", str(out / "hmr") + "/"],
+                   check=True)
+    got = [t for t in todo if (out / "hmr" / t["take"] / "hmr4d_results.pt").exists()]
+    # free the shared disk: our shot videos there; results stay there too until the next run overwrites nothing
+    ssh(spec, "rm -f " + " ".join(shlex.quote(f"{work}/videos/{t['take']}.mp4") for t in got), check=False)
+    print(f"[hmr] {len(got)}/{len(todo)} results back in {time.time() - t0:.0f} s")
+
+
+# ---------------------------------------------------------------------------------------- takes
+
+def gvhmr_take(job) -> str:
+    t, out = job
+    import torch
+    from scipy.interpolate import interp1d
+    from scipy.spatial.transform import Rotation as R, Slerp
+    res = out / "hmr" / t["take"] / "hmr4d_results.pt"
+    dst = out / "takes" / f"{t['take']}.npz"
+    g = torch.load(res, map_location="cpu", weights_only=True)["smpl_params_global"]
+    root, body, trans = (g[k].numpy().astype(np.float64) for k in ("global_orient", "body_pose", "transl"))
+    betas = np.zeros(b2g.NUM_BETAS)
+    b = g["betas"].numpy().mean(axis=0)
+    betas[: len(b)] = b
+    n, src = len(root), float(t["src_fps"])
+    if abs(src - FPS) > 1e-3:  # resample to exactly 30 fps (GMR's frame skip assumes integer ratios)
+        ts = np.arange(n) / src
+        tq = np.arange(0, ts[-1] + 1e-9, 1 / FPS)
+        root = Slerp(ts, R.from_rotvec(root))(tq).as_rotvec()
+        body = np.stack([Slerp(ts, R.from_rotvec(body[:, 3 * j:3 * j + 3]))(tq).as_rotvec() for j in range(21)], 1).reshape(len(tq), 63)
+        trans = interp1d(ts, trans, axis=0)(tq)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(dst, root_orient=root.astype(np.float32), pose_body=body.astype(np.float32), trans=trans.astype(np.float32),
+             betas=betas.astype(np.float32), gender=np.array("neutral"), mocap_frame_rate=np.array(FPS))
+    return t["take"]
+
+
+def takes_stage(takes: list[dict], spec: dict, args) -> list[dict]:
+    out = spec["out_dir"]
+    have = [t for t in takes if (out / "hmr" / t["take"] / "hmr4d_results.pt").exists()]
+    todo = [t for t in have if args.force or not bb.newer(out / "takes" / f"{t['take']}.npz",
+                                                          out / "hmr" / t["take"] / "hmr4d_results.pt")]
+    for t in todo:
+        gvhmr_take((t, out))
+    print(f"[takes] {len(have)} takes with GVHMR results ({len(todo)} converted now); "
+          f"{len(takes) - len(have)} without")
+    return have
+
+
+# ---------------------------------------------------------------------------------------- segment / convert
+
+def segment(takes: list[dict], spec: dict, args) -> list[dict]:
+    out = spec["out_dir"]
+    jobs = [(out / "takes" / f"{t['take']}.npz", t["set"], "train", spec["model_dir"], spec["segment_cfg"]) for t in takes]
+    res = bs.pool_map(bs.segment_take, jobs, args.workers)
+    meta = {t["take"]: t for t in takes}
+    clips = []
+    for r in res:
+        if "error" in r:
+            print(f"[segment] {r['take']}: {r['error']}")
+            continue
+        for c in r["clips"]:
+            m = meta[c["take"]]
+            c.update(framing=m["framing"], course=m["course"], lecture=m["lecture"], set=m["set"],
+                     lecture_start=m["start"] + c["start"],
+                     smplx=out / "smplx" / f"{c['name']}.npz", k1=out / "k1" / f"{c['name']}.pkl",
+                     grounded=out / "k1" / f"{c['name']}_grounded.pkl")
+            clips.append(c)
+    (out / "segments.json").write_text(json.dumps(dict(takes=res), indent=1, default=str))
+    a = sum(c["end"] - c["start"] for c in clips if c["tier"] == "A") / 60
+    b = sum(c["end"] - c["start"] for c in clips if c["tier"] == "B") / 60
+    print(f"[segment] {len(clips)} clips from {len(takes)} takes: tier A {a:.1f} min, tier B {b:.1f} min")
+    return clips
+
+
+def convert_one(c: dict) -> str:
+    ns = SimpleNamespace(model_dir=c["_model_dir"], up=None, start=c["start"], end=c["end"], wav=None)
+    with contextlib.redirect_stdout(io.StringIO()):
+        b2g.convert(c["_take_npz"], c["smplx"], ns)
+    return c["name"]
+
+
+def convert(clips: list[dict], spec: dict, args) -> None:
+    out = spec["out_dir"]
+    todo = []
+    for c in clips:
+        src = out / "takes" / f"{c['take']}.npz"
+        if args.force or not bb.newer(c["smplx"], src):
+            todo.append({**c, "_take_npz": src, "_model_dir": spec["model_dir"]})
+    if todo:
+        bs.pool_map(convert_one, todo, args.workers)
+    print(f"[convert] {len(clips)} clips ({len(todo)} converted now)")
+
+
+# ---------------------------------------------------------------------------------------- combine
+
+def combine(rows: list[dict], clips: list[dict], spec: dict, args) -> None:
+    keep = {r["name"] for r in rows if not r.get("excluded")}
+    by_set: dict[str, list[dict]] = {}
+    for c in clips:
+        if c["name"] in keep:
+            by_set.setdefault(c["set"], []).append(c)
+    heldout_names = {sp["id"].split("_", 1)[1] for sp in spec["speaker"] if sp["set"] == "heldout"}
+    for name, cs in sorted(by_set.items()):
+        if name == "train":
+            leak = [c["name"] for c in cs if c["name"].split("_")[0] in heldout_names]
+            if leak:
+                sys.exit(f"[leakage] held-out speakers in the training file: {leak[:5]}")
+        art = f"{spec['name']}-{name}"
+        dst = spec["out_dir"] / "combined" / f"{art}.npz"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        hours = sum(c["end"] - c["start"] for c in cs) / 3600
+        print(f"[combine] {name}: {len(cs)} clips, {hours:.2f} h -> {dst}")
+        subprocess.run(["uv", "run", "combine-motions", *[str(c["grounded"]) for c in cs], "--workers", str(args.workers),
+                        "--no-upload", "--output", str(dst)], check=True, cwd=REPO, capture_output=True, text=True)
+        if args.upload:
+            r = subprocess.run(["uv", "run", "combine-motions", str(dst), "--artifact-name", art], check=True, cwd=REPO,
+                               capture_output=True, text=True)
+            m = re.search(r"Uploaded artifact: (\S+)", r.stdout)
+            print(f"[upload] {m.group(1) if m else art}")
+
+
+def report(rows: list[dict], clips: list[dict], takes: list[dict], spec: dict) -> None:
+    """Short summary: minutes per stage, QC pass rate per tier and framing, the most common flags."""
+    from collections import Counter
+    by = {r["name"]: r for r in rows}
+    lines = [f"# {spec['name']}: build summary", "",
+             f"Takes (kept shots): {len(takes)}, {sum(t['end'] - t['start'] for t in takes) / 60:.1f} min. "
+             f"Clips: {len(clips)}, {sum(c['end'] - c['start'] for c in clips) / 60:.1f} min.", "",
+             "| Tier | Framing | Clips | Minutes | Pass QC | Minutes passing |", "|---|---|---|---|---|---|"]
+    for tier in ("A", "B"):
+        for fr in ("full", "knees", "upper"):
+            cs = [c for c in clips if c["tier"] == tier and c["framing"] == fr]
+            if not cs:
+                continue
+            ok = [c for c in cs if not by.get(c["name"], {}).get("excluded", True)]
+            lines.append(f"| {tier} | {fr} | {len(cs)} | {sum(c['end'] - c['start'] for c in cs) / 60:.1f} | {len(ok)} | "
+                         f"{sum(c['end'] - c['start'] for c in ok) / 60:.1f} |")
+    flags = Counter(f.split(" ")[0] for r in rows for f in r.get("severe", []))
+    lines += ["", "Severe flags (clips may have several): " + ", ".join(f"{k} {v}" for k, v in flags.most_common(12))]
+    path = spec["out_dir"] / "report.md"
+    path.write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--spec", type=Path, required=True)
+    ap.add_argument("--stages", choices=STAGES, default=STAGES[-1], help="run up to and including this stage")
+    ap.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 1))
+    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--upload", action="store_true")
+    ap.add_argument("--exclude", default=None, help="none / severe / flagged (default: the spec's [qc] exclude)")
+    args = ap.parse_args()
+    spec = load_spec(args.spec)
+    spec["out_dir"].mkdir(parents=True, exist_ok=True)
+    stop = STAGES.index(args.stages)
+    takes = cut(spec, args)
+    if stop >= STAGES.index("hmr"):
+        hmr(takes, spec, args)
+    if stop < STAGES.index("takes"):
+        return
+    takes = takes_stage(takes, spec, args)
+    if stop < STAGES.index("segment"):
+        return
+    clips = segment(takes, spec, args)
+    if stop >= STAGES.index("convert"):
+        convert(clips, spec, args)
+    if stop >= STAGES.index("retarget"):
+        bb.retarget(clips, spec, args)
+    if stop >= STAGES.index("ground"):
+        bb.ground(clips, args)
+    if stop < STAGES.index("qc"):
+        return
+    rows = bb.qc(clips, spec, args)
+    (spec["out_dir"] / "qc.json").write_text(json.dumps(dict(limits=spec["qc"], clips=rows), indent=1, default=str))
+    report(rows, clips, takes, spec)
+    if stop >= STAGES.index("combine"):
+        combine(rows, clips, spec, args)
+
+
+if __name__ == "__main__":
+    main()

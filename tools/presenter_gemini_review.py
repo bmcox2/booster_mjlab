@@ -247,8 +247,8 @@ def review_one(cl, s, args):
         cfg = types.GenerateContentConfig(response_mime_type="application/json", response_json_schema=SCHEMA)
         if args.media_resolution:
             cfg.media_resolution = getattr(types.MediaResolution, f"MEDIA_RESOLUTION_{args.media_resolution.upper()}")
-        last = None
-        for attempt in range(4):
+        r, verdict, last = None, None, None
+        for attempt in range(args.tries):
             try:
                 r = cl.models.generate_content(model=args.model, contents=[types.Content(role="user", parts=parts)],
                                                config=cfg)
@@ -260,9 +260,17 @@ def review_one(cl, s, args):
                     m = re.search(r"retry in ((?:\d+h)?(?:\d+m)?\d+)(?:\.\d+)?s", str(e))
                     raise DailyQuota(f"daily quota used up{', resets in ' + m.group(1) + 's' if m else ''}") from None
                 last = e
-                time.sleep(20 * (attempt + 1))
-        else:
-            raise RuntimeError(f"gave up after 4 tries: {last!r:.300}")
+                if attempt == args.tries - 1:
+                    break
+                # every try counts against the free tier's 20 requests/day: wait minutes when the model is
+                # overloaded (503), not seconds
+                busy = "503" in str(e) or "UNAVAILABLE" in str(e)
+                wait = 180 * (attempt + 1) if busy else 20 * (attempt + 1)
+                print(f"{s['id']}: try {attempt + 1} failed ({'model busy' if busy else type(e).__name__}), "
+                      f"waiting {wait} s", flush=True)
+                time.sleep(wait)
+        if verdict is None:
+            raise RuntimeError(f"gave up after {args.tries} tries: {last!r:.300}")
         u = r.usage_metadata
         tin, tout = (u.prompt_token_count or 0), (u.candidates_token_count or 0) + (u.thoughts_token_count or 0)
         pin, pout = PRICES.get(args.model, (0, 0))
@@ -393,6 +401,7 @@ def main():
             p.add_argument("--max-clips", type=int, default=10, help="Gemini takes at most 10 videos per request")
             p.add_argument("--dry-run", action="store_true", help="only print the token / cost estimate")
             p.add_argument("--redo", action="store_true", help="review again even if a review exists")
+            p.add_argument("--tries", type=int, default=2, help="requests per course at most (each counts against the daily quota)")
     args = ap.parse_args()
     {"clips": cmd_clips, "review": cmd_review, "rank": cmd_rank}[args.cmd](args)
 

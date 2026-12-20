@@ -1,0 +1,28 @@
+# Presenter motion from openly licensed lecture video (track G, notes/plans/presentation_plan.md G2).
+# Built by: uv run python tools/presenter_batch.py --spec tools/datasets/presenter_v0.toml
+# Pilot (2026-12-19): 2 lectures of Stanford CS106B (Julie Zelenski), CC BY-NC-SA 4.0 (Stanford Engineering Everywhere).
+name = "presenter-v0"
+data_dir = "~/robotics/data/presenter"          # raw/<course>/, shots/<course>/ (presenter_shots.py output)
+out_dir = "~/robotics/data/presenter/build_v0"  # cut/, audio/, hmr/, takes/, smplx/, k1/, qc.json, combined/
+ik_config = "tools/ik_configs/smplx_to_k1_torso.json"
+
+[club]  # GVHMR runs on the club PC's GPU (shared: the hmr stage checks free RAM / GPU memory first)
+host = "booster@10.193.169.55"
+gvhmr_dir = "bmcox2/GVHMR"            # relative to the remote home
+work_dir = "bmcox2/presenter_hmr"     # shot videos in, results out; videos removed after the results come back
+min_free_ram_gb = 8
+min_free_gpu_gb = 8
+
+# Speaker ids: <1xx>_<name> (numeric prefix >= 101, never colliding with BEAT2's 1-30; the gesture tools parse it).
+# set = "train" or "heldout" (held-out speakers never go into a training file).
+[[speaker]]
+id = "101_zelenski"
+course = "CS106B"
+lectures = ["CS106B-lecture25.mp4", "CS106B-lecture26.mp4"]
+set = "train"
+license = "CC BY-NC-SA 4.0, Stanford Engineering Everywhere (see.stanford.edu/Course/CS106B)"
+
+[segments]  # beat2_segments.SegmentCfg (same tiers as BEAT2: A still, B foot shifts)
+
+[qc]        # clip_qc.LIMITS overrides for video; calibrated on the pilot
+exclude = "severe"

@@ -323,16 +323,65 @@ data. Laptop + club PC; no training, no robot.
 - On a new robot, check the gradient of the reward end to end (`grad_e2e.py`) before a pilot: per-step physics checks passed while the reward gradient was garbage.
 - With correct gradients ∇Mimic tracks held-out BEAT2 clips after ~5 min on 216 clips; the real test is the full run plus our `eval-tracking`.
 
+## 2026-12-19: presenter video pilot (track G): 2 CS106B lectures → 196 K1 clips, `y1r48dhc` follows 192/196; Boston's watch review
+
+### Setup
+- GVHMR finished on the club PC (`~/bmcox2/GVHMR`, torch 2.7.1 + cu128): pytorch3d 0.7.9 built (`MAX_JOBS=2`, done 12-12 02:33), `yacs` added, `gvhmr` installed editable (`--no-deps`). Checkpoints: Drive answered "Too many users" for hmr2 / vitpose → Hugging Face mirror `ryanrudes/gvhmr`; its gvhmr + yolo files match the official Drive copies by sha256, hmr2 / vitpose checked against the mirror's sha256 and loaded with `weights_only=True`. Run with `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1` (ultralytics' `yolov8x.pt` fails torch ≥ 2.6's default). Test on a 58 s CS106B clip: 4m56s, ~7.5 GB GPU, overlay fits
+- Club PC disk is 99% full (14–22 GB free); our folders: `booster_mjlab` 15 GB, `GVHMR` 8.3 + 5.3 GB checkpoints, `nabla` 6.4 GB
+- Pilot course **CS106B (Zelenski), lectures 25 + 26** (`~/robotics/data/presenter/raw/CS106B/`, 640×480, 30 fps, ~50 min each, `SHA256SUMS`). Speaker id `101_zelenski`, takes `101_zelenski_L26_s004`, clips `zelenski_L26_s004_t5-15[_shift]`
+- Gemini review: 503 "overloaded" retries used today's quota (still 12/31) → `--tries 2`, 3-min backoff on 503. A loop reruns `review` + `rank` every 6 h (log `logs/gesture/presenter/gemini/run_daily.log`)
+
+### New tools (G2 pipeline)
+- `tools/presenter_shots.py` (own CPU venv `~/robotics/envs/presenter-shots`: torch CPU, ultralytics, scenedetect): PySceneDetect cuts + YOLO11s-pose / ByteTrack at 4 fps + ORB camera motion (zoom / pan with people masked) → shots ≥ 5 s with one main person ≥ 35% of frame height and shoulders + hips visible, no zoom; framing full / knees / upper, static / pan; JSON + contact sheet in `~/robotics/data/presenter/shots/<course>/`
+- `tools/presenter_batch.py` + spec `tools/datasets/presenter_v0.toml`: stages cut (ffmpeg per shot + 16 kHz wav) → hmr (club PC: checks free RAM / GPU and that no GVHMR run is going, rsync, `tools/gvhmr_run.py` under `nice`, results back, videos removed; skips shots that failed before unless `--force`) → takes (GVHMR → AMASS-style npz, 30 fps) → segment / convert / retarget / ground / qc (BEAT2's code) → combine (speaker leakage check). Output `~/robotics/data/presenter/build_v0/` (`report.md`, `qc.json`, `combined/presenter-v0-train.npz`)
+- `tools/gvhmr_run.py` (runs on the club PC in GVHMR's venv): model loaded once, no rendering, intermediates deleted; patches SimpleVO so a frame pair without a camera pose counts as "camera still" (pycolmap returns none on plain walls / blackboards → `None.matrix()` crash on every panning shot) and records how often (`vo.json`)
+- `tools/presenter_words.py` (speech venv: `HF_HUB_OFFLINE=1 speech/.venv/bin/python tools/presenter_words.py --spec ...`): faster-whisper `large-v3-turbo` int8 on CPU over whole lectures (~16 min per 50-min lecture) → BEAT2-style TextGrid per take (read by `gesture.textgrid.read_words`)
+- `tools/presenter_sidebyside.py`: lecture shot | K1 reference played back exactly | tracker (`y1r48dhc` in sim2sim from the clip's first frame), with sound, the sim camera placed at the lecture camera's angle (GVHMR's in-camera pelvis facing). `sim2sim` gained `--video-azimuth` and `--kinematic` (no physics: placed on each reference frame)
+
+### Results
+| Stage | Result |
+|---|---|
+| Shot filter | 36.3 of 99.7 min kept (L25 24%, L26 49%), 124 shots: knees-up 27 min, upper 9, full 0.4; ~33 min CPU per lecture |
+| GVHMR | 124/124 shots, 9,611 s (2.7 h) for 36.3 min = 4.4 s of GPU per second of video, ~4 GB GPU beside other jobs; camera pose missing for up to 15% of frame pairs on long pans |
+| Clips | 236, 26.3 min (tier A 17.1 min, B 9.1) |
+| Gate 1 QC (BEAT2 limits) | **196 pass (83%), 21.5 min**. Severe flags: ground IK 18, right arm behind body 14 (GMR's IK-start bug; BEAT2 has it too), trunk 10, joint jump 8, root turn / jump 7 (GVHMR flips for a frame when she turns), feet 6 |
+| Words | 22,082 words, a TextGrid for every take |
+| `eval-tracking y1r48dhc` (club PC, 50 rollouts) | **192/196 clips, 9,787/9,800 rollouts**, hands 6.04 cm (tier A 5.77, B 6.52) vs 3.82 on BEAT2 heldout-val; 4 fails all `ee_body_pos`. JSON `logs/eval/y1r48dhc_model_5999_presenter-v0-train.json` |
+
+- Why hands are worse: not speed (corr −0.02), jitter (residual above 6 Hz 0.07° = BEAT2's), hands together or trunk turning. **Presenter motion covers a wider range**: head-yaw std 20° vs 5°, left shoulder pitch std 29° vs 10°, trunk yaw range per clip 40° vs 12° (median). Out of `y1r48dhc`'s training distribution → train on it
+- Scaling: a 30-lecture course ≈ 7–8 h kept ≈ 33 GPU-hours on the club PC
+
+### Boston's review of 10 side-by-sides (seed 0, file-name order)
+1 `L25_s005_t0-5_shift` very bad: doesn't turn, almost trips · 2 `L26_s002_t18-22_shift` / 3 `L26_s013_t3-7_shift`: no turn, hands don't touch like hers · 4 `L26_s023_t0-5_shift` follows well, hands don't rest on legs · 5 `L26_s028_t0-10` natural · 6 `L26_s031_t14-24` good, she counts on her fingers · 7 `L26_s046_t15-21` good, copies sleeve rolling · 8 `L26_s048_t1-5_shift` fast, natural, no turn · 9 `L26_s052_t7-11_shift` doesn't reach as far, no turn · 10 `L26_s083_t78-86_shift` jittery, almost falls
+
+Diagnosis (with GVHMR's in-camera orientation and a reference panel):
+- "Doesn't turn" was **mostly the first videos' camera** (filmed the K1's front while she faces 25–70° away from the camera). Fixed; videos re-rendered with three panels (same folder, same names, not re-watched yet). Real parts: the tracker lags turns by 10–28° (sim2sim heading error); the reference sometimes turns less than GVHMR's pelvis (26° vs 46° in #7)
+- Near falls (#1, #10) **are in the reference**: tier-B legs step / cross while she only shifts weight; #10's reference swings side-on for a moment. GVHMR legs used as they are
+- Hand contacts (hand-hand, hand on thigh) are lost by per-hand retargeting (BEAT2 too); reach short (#9); finger counting / sleeve rolling need labels (out of the gesture library, fine for tracker training)
+
+### Problems & fixes
+- First GPU check: 13.4 / 16.3 GB used (the other chat's ∇Mimic pilot + keshav's Isaac) → waited for ≥ 8 GB free instead of squeezing in
+- `nice uv` fails on the club PC (uv only on the login PATH) → call `.venv/bin/eval-tracking` directly
+- Shell `pgrep -f "[g]vhmr_run"` still matched commands that mention `gvhmr_run.log`: use the full `gvhmr_run.py --jobs` pattern or PIDs
+- The club PC's repo copy is at `f2da302` (November); fine for `eval-tracking`
+
+### Takeaways
+- The video pipeline works end to end at BEAT2's QC pass rate, and the deployable tracker already survives the clips; the problems are leg quality on tier B, lost contacts and the tracker's training range, not GVHMR's arms
+- Side-by-sides need the source camera's viewpoint, and a reference panel, to tell retarget problems from tracker problems
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike: K1 port built 2026-12-11, pilot next; then the walk + gesture policy) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
 **0. Presenter (`plans/presenter_plan.md`)**
 - **Step 9 has a detailed plan: `plans/presentation_plan.md` (2026-12-11).** Order: 9.0 setup → C3a probe baseline → C1 card + caching → P5 facts → P1 deck → P2 viewer → P3a script + rehearsal → P3b controller → C2 presenter body → P4 Q&A → exit runs; in parallel from week 1, **track G** (openly licensed lecture videos → shot filter → GVHMR → presenter library, gestures, stats) and **track S** (turn / walk clips → tracker trained to step while gesturing on the club PC → moves in the generator; handover fallback). [you] decisions D1–D11, fact-check P5, build the deck (P6)
-- **Track G now (log 2026-12-11):**
-  - [me] **Club PC first:** once SSH works, make sure the pytorch3d build is dead (`pgrep -fa "pytorch3d|install_bmcox2"`), check the other member's Isaac runs survived (`nvidia-smi`, `dmesg | grep -i "killed process"`); [you] tell them what happened. Then, only with ≥ 10 GB RAM free: rerun `~/bmcox2/GVHMR/install_bmcox2.sh` with **`MAX_JOBS=2`** under `nice` (it skips finished steps), download the checkpoints (`gdown --folder` on the Drive folder in GVHMR's `docs/INSTALL.md` → `inputs/checkpoints/{gvhmr,hmr2,vitpose,yolo,dpvo}`), run GVHMR `-s` on `logs/gesture/presenter/gemini/clips/CS106B/L3b.mp4`. Coordinate with the ∇Mimic pilot (W2): one GPU job at a time
-  - [me] Gemini: after the reset, `review` (skips the 12 done; 19 left fit one day's quota), then `rank`
-  - [you] Mark picks on `logs/gesture/presenter/shortlist/index.html` (Gemini line on each card), paste the summary box; confirm the pilot course (bet: CS106B)
-  - [me] G2 tools per `presentation_plan.md` G2: `presenter_shots.py`, `gvhmr_to_smplx.py` (30 fps resample, Y-up → Z-up, betas 16), `presenter_batch.py` + `tools/datasets/presenter_v0.toml`, `presenter_words.py` (faster-whisper → TextGrid); library changes (`--no-jaw-gate`, configurable paths, `GenCfg.mode`); then the pilot
+- **Track G now (pilot done 2026-12-19, log that day):**
+  - [you] **Re-watch the 10 three-panel videos** `~/robotics/data/presenter/build_v0/sidebyside/*.mp4` (lecture | K1 reference | tracker, camera at the lecture camera's angle): is the turning right now? Retarget problems show in the middle panel, tracker problems only on the right
+  - [me] **Leg cleanup** (clean stage): tiers A / B get a fixed standing stance (`generate.foot_lock`-style) under GVHMR's trunk; real turns as a pivot; then rerun from `retarget` and re-render the same 10 for before / after
+  - [me] **Hand-contact pass** after GMR: when her hands are < ~10 cm apart (or a hand on the thigh), pull the K1's hand targets together / onto the thigh (IK on the arm joints); helps BEAT2 too
+  - [me] Check the arm-reach scaling in `smplx_to_k1_torso.json` (#9 reaches short); 6 Hz low-pass in the clean stage; video QC calibration (robust-z flags are batch-relative)
+  - [me] Labels (G2b): self-adaptors (finger counting, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
+  - [me] Gemini loop keeps reviewing every 6 h (`run_daily.log`); then [you] mark picks on `logs/gesture/presenter/shortlist/index.html` and choose the courses to scale to (~33 GPU-hours per 30-lecture course)
+  - [you] tell the club member about the 12-11 hang (if not done)
 - [me] C1 character card (incl. body persona + Cartesia voice / speed; start from `system_prompt` in `speech/config.toml`), C2 presenter style preset over `[context]`, C3 persona probe suite in `speech/bench/`, C4 memory v1 (per-person files via Claude's memory tool, spoken name)
 - [me] P1 deck pipeline (`python-pptx` + LibreOffice headless → `deck.json` + PNGs), P2 slide viewer (browser + HTTP / WebSocket), P3 talk controller (notes as outline, slide tools, time budget), P4 Q&A mode, P5 self-knowledge file from `CLAUDE.md` / log / roadmap; [you] P6 the deck (I draft an outline + notes from the log)
 - [me] V1 frame source (webcam, 544×488 test frames), V2 YOLO-pose + ByteTrack, V3 gaze controller → head offsets (audience mode), V4 screen position, V5 hand raise + questioner, V6 `sim2sim` with held gaze offsets

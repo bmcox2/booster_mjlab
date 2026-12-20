@@ -485,6 +485,13 @@ the picks → artifacts + library.
 - **Tracker check:** `eval-tracking` on the standing parts with `y1r48dhc`. If the clips fail where BEAT2 passes, the
   cleanup isn't good enough yet.
 
+**Pilot result (2026-12-19, CS106B lectures 25 + 26; details in `log.md`):** shot filter kept 36 of 100 min (124
+shots), GVHMR 124/124 at 4.4 s GPU per video second, 236 clips → 196 pass Gate 1 (83%, 21.5 min), `y1r48dhc`
+192/196 (hands 6.0 cm vs 3.8 on BEAT2: presenter motion has a wider range). Tools: `presenter_shots.py`,
+`presenter_batch.py` + `datasets/presenter_v0.toml`, `gvhmr_run.py`, `presenter_words.py`, `presenter_sidebyside.py`.
+Boston's watch review → next: leg cleanup on tiers A / B (near falls come from GVHMR's legs in the reference), a
+hand-contact pass after GMR (hands together / on the thigh), reach scaling, labels for self-adaptors.
+
 #### G2b. Labels: keep everything, mark what each stretch is (1 session) [me], spot-check [you]
 Nothing is thrown away for being "not the default presenter": a speaker holding a clicker, resting a hand on the desk
 or sitting on it is still real presenting, and may be a mode we want. Every G2 segment gets labels, and the modes
