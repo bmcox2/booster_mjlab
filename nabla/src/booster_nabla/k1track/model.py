@@ -83,6 +83,40 @@ def joint_names(m):
     return [m.joint(m.actuator_trnid[i, 0]).name for i in range(m.nu)]
 
 
+# Tracked points that aren't body origins: the hand-end balls, fused into the hand links by the export
+# (fusestatic), are kept as sites; the tracker follows the site as a point on its body (y1r48dhc tracks both the hand
+# link and the hand-end ball, and its hand error is measured at the ball).
+POINTS = {"left_hand_end": "left_hand_end_ball_site", "right_hand_end": "right_hand_end_ball_site"}
+
+
+def tracked(m, names):
+    """(body ids, point offsets in the body frame (n, 3)) of tracked names: a body (offset 0) or a POINTS entry (its
+    site's body and position)."""
+    ids, off = [], []
+    for n in names:
+        if n in POINTS:
+            s = m.site(POINTS[n]).id
+            ids.append(int(m.site_bodyid[s]))
+            off.append(np.asarray(m.site_pos[s], np.float32))
+        else:
+            ids.append(m.body(n).id)
+            off.append(np.zeros(3, np.float32))
+    return np.asarray(ids), np.stack(off)
+
+
+def motor_limits(m, meta):
+    """NablaEngine MotorLimits equal to booster_mjlab's torque-speed limits (robots/booster_k1/torque_speed.py):
+    peak torque up to the knee speed, then linearly to 0 at the speed limit, the same driving and braking. The engine's
+    curve needs knee < limit; the head's knee equals its limit (a step to 0 at 7.85 rad/s), taken as limit - 0.01."""
+    import re
+    from nablaengine.motor import MotorCurve, MotorLimits
+    ts = meta["torque_speed"]
+    curves = []
+    for n, peak, vmax, knee in zip(meta["joint_names"], ts["peak"], ts["velocity_limit"], ts["knee_velocity"]):
+        curves.append((re.escape(n), MotorCurve.unitree(peak, peak, min(knee, vmax - 0.01), vmax)))
+    return MotorLimits(curves=tuple(curves), name="booster_k1")
+
+
 def mirror_maps(m):
     """(perm, sign) of the left-right mirror over the actuated joints: Left_* <-> Right_*, the head onto itself;
     joints about a pitch (y) axis keep their sign, roll and yaw joints flip it."""

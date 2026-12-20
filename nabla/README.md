@@ -58,6 +58,20 @@ All overrides go after one `--set`. 16 GB: `learner.num_envs` well below ∇Mimi
 `run.mem_log` in 0.1.0). The full training set is 5.2 M frames; its reference tables take ~6 GB of GPU memory.
 A checkpoint is 33 MB (actor) / 155 MB (full); the club PC's disk is nearly full, so keep `ckpt_every` sparse.
 
+**Full train-ab run on 16 GB** (2026-12-19, `~/bmcox2/nabla/tools/full_a.sh` on the club PC, tmux `nabla_full`):
+```
+export XLA_PYTHON_CLIENT_ALLOCATOR=platform   # JAX returns freed memory: the engine needs ~5 GB free at its first backward
+nablapo-train k1_native.toml --out ~/bmcox2/nabla/runs/full_native_1219 --set run.seed=0 learner.num_envs=256 \
+    learner.window.remat=true run.updates=100000 run.hours=2.0 eval.every=1000 run.ckpt_every=1000 \
+    run.full_ckpt_every=5000 task.ref_body_dtype=float16
+```
+Memory: NablaEngine reserves ~1.8 GB at its first forward and ~5.1 GB at its first backward (per-thread scratch
+for the whole GPU, the same at 64 or 256 worlds; fewer envs don't help). The rest is JAX: train-ab's reference tables
+(5.0 GB in float32; 3.1 GB with `task.ref_body_dtype=float16`, the body tables halved; no `goal_feat` table: the
+goal features are computed from `ref_qpos` / `ref_qvel`) plus the training buffers. JAX's default pool grows to 75% of
+the GPU and keeps it, so the engine's reservation failed (`k_adjoint launch: out of memory`) until the platform
+allocator; float32 tables still didn't fit. Peak with both: 14.6 GB of 16.3, 0.41–0.47 s per update.
+
 **Body kinematics come from MJX (`task.kinematics = "mjx"`, the default).** NablaEngine 1.0.5's own kinematics
 outputs (`EnginePhysics(kinematics=True)`, what ∇PO's tracking task uses) read at most 3 children per body with a
 stride of 3 (`g1_engine/kinematics.py`, `kin_children`), but the forest engine lays its child table out as wide as the
@@ -73,8 +87,32 @@ python tools/grad_e2e.py configs/lafan1_tracking.toml --set task.engine=forest  
 ```
 Healthy: H = 1 sign agreement 1.00 and relative error ~1e-4; H = 4 about 0.95; every term's correlation near 1.
 
-## Not done yet (see the plan)
-- Torque-speed limits (our tracker trains with them; NablaEngine has `actuators.TorqueSpeed`, ∇PO doesn't pass it yet).
-- Our randomization terms ∇PO's tracking env lacks: pushes, PD-gain scale, command delay.
-- The hand-end points as tracked points (tracked now: the hand links, whose origin is the elbow-yaw joint).
-- Export to our `policy.onnx` format and `eval-tracking --policy-onnx` (plan Phase 5).
+## What the K1 task adds to ∇PO's tracking env (as `y1r48dhc` trains; all on by default, `[task]` in the config)
+| Option | Default | What |
+|---|---|---|
+| `torque_speed` | `"on"` | torque-speed limits from `k1_constants.py` (`MotorCurve.unitree`; the head's knee is softened to 0.01 below its top speed) |
+| `push`, `push_interval`, `push_lin`, `push_ang` | on, 1.5–4 s, (0.14, 0.14, 0.1) m/s, (0.26, 0.26, 0.39) rad/s | velocity kicks added to the Trunk, like mjlab's `push_robot` |
+| `pd_gains`, `pd_gain_range` | on, 0.8–1.2 | per-joint kp and kd scales per episode, folded into the servo target (the engine refuses per-world gains together with torque-speed limits) |
+| `inertia`, `inertia_alpha`, `inertia_t_trunk`, `inertia_t_limbs` | on, 0.05, 0.05 m, 0.025 m | mjlab's `pseudo_inertia`: every body's mass × e^{2α} and inertia, centre of mass + t |
+| `delay`, `delay_lag`, `delay_hold` | on, 2–8 substeps, 0.3 | command delay per 5 ms substep, resampled each substep unless held, as mjlab's actuator delay |
+| `ref_body_dtype` | `"float32"` | `float16` halves the body tables (the full run uses it) |
+| `kinematics` | `"mjx"` | see above |
+
+Delay and gain scaling make the engine run one substep per call (4 calls per control step); the gradient check
+(`tools/grad_e2e.py`) with everything on: H = 1 sign agreement 1.00, correlation 0.999; H = 4 0.95 / 0.905. Plus the
+hand-end balls as tracked points (`model.POINTS`) and friction 0.75–1.25 / encoder bias ±0.015 in `[task.dr]`.
+∇PO's evaluator (`eval_mode`) switches all of them off; the physics build stays the same (one engine per process).
+
+The full run with all of it: `~/bmcox2/nabla/tools/full_a.sh` → `runs/full_native_dr_1219` (2026-12-19, 1.3 h cap):
+the command above with `run.hours=1.3` (the features are defaults), peak 15.0 GB of 16.3, ~0.45 s per update.
+
+## Into our tools (main repo, plan phase 5)
+- `uv run eval-tracking --task Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation --nabla-policy <run>/ckpt/actor_NNNNNN.npz --motion-file <combined.npz>`:
+  the actor (light checkpoint = EMA weights, or a release directory) in mjlab with our referee; the observation
+  (10 history rows, 10 reference frames ahead) is rebuilt by `src/booster_mjlab/nabla/mjlab_obs.py`.
+- `uv run python tools/nabla/to_onnx.py <run>/ckpt/actor_NNNNNN.npz` → `logs/nabla/<run>_<ckpt>/policy.onnx` for
+  `booster_mjlab.deploy.TrackingPolicy` (one input = [history, goal]; setpoint clip in the metadata), plus the release
+  files. The robot-side observation is `src/booster_mjlab/deploy/nabla_observation.py`; `tests/test_nabla.py` checks
+  it against the eval adapter and the ONNX against the torch actor.
+- Not yet: `sim2sim` with this observation (needs the reference's Trunk height and velocity, which the live gesture
+  stream doesn't carry today).

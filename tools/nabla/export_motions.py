@@ -25,41 +25,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-
-def quat_mul(a, b):
-    w1, x1, y1, z1 = np.moveaxis(a, -1, 0)
-    w2, x2, y2, z2 = np.moveaxis(b, -1, 0)
-    return np.stack([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
-                     w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2], -1)
-
-
-def quat_conj(q):
-    return q * np.array([1.0, -1.0, -1.0, -1.0])
-
-
-def quat_log_vec(q):
-    """Rotation vector of unit quaternions (shortest way round)."""
-    q = np.where(q[..., :1] < 0, -q, q)
-    v = q[..., 1:]
-    n = np.linalg.norm(v, axis=-1, keepdims=True)
-    angle = 2.0 * np.arctan2(n, q[..., :1])
-    return np.where(n > 1e-12, v / np.maximum(n, 1e-12) * angle, 2.0 * v)
-
-
-def root_velocity(pos, quat, lengths, dt):
-    """Central-difference root velocities per clip: linear in the world frame, angular in the body frame."""
-    lin = np.empty_like(pos)
-    ang = np.empty_like(pos)
-    start = 0
-    for n in lengths:
-        idx = np.arange(start, start + n)
-        a = np.maximum(idx - 1, start)
-        b = np.minimum(idx + 1, start + n - 1)
-        span = ((b - a) * dt)[:, None]
-        lin[idx] = (pos[b] - pos[a]) / span
-        ang[idx] = quat_log_vec(quat_mul(quat_conj(quat[a]), quat[b])) / span  # q_b = q_a * exp(w_body * span)
-        start += n
-    return lin, ang
+from booster_mjlab.nabla.reference import root_velocity  # the same differences the eval / deploy features use
 
 
 def fk_check(model_dir, meta, qpos, body_pos, frames):

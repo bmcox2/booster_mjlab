@@ -33,22 +33,28 @@ def select_clips(lengths, clip_every=1, max_clips=0):
 
 
 def body_tables(m, qpos, qvel, bodies, chunk=8192):
-    """(pos, quat, lin, ang) of `bodies` for every state: world position, orientation (wxyz), body-origin linear
-    velocity and angular velocity, world frame."""
-    from .model import kinematics_model
+    """(pos, quat, lin, ang) of `bodies` for every state: world position, orientation (wxyz), linear velocity of the
+    point and angular velocity, world frame. A body's point is its origin; a model.POINTS name's is its site (on the
+    site's body, with that body's orientation and angular velocity)."""
+    from mujoco.mjx._src import math as mjm
+
+    from .model import kinematics_model, tracked
     mk, _ = kinematics_model(m)
     mx = mjx.put_model(mk)
     d0 = mjx.make_data(mk)
-    ids = jnp.asarray([m.body(n).id for n in bodies])
-    root = int(m.body_rootid[ids[0]])
+    ids_np, off_np = tracked(m, bodies)
+    ids, off = jnp.asarray(ids_np), jnp.asarray(off_np)
+    root = int(m.body_rootid[ids_np[0]])
 
     def one(q, v):
         dx = mjx.kinematics(mx, d0.replace(qpos=q, qvel=v))
         dx = smooth.com_pos(mx, dx)
         dx = smooth.com_vel(mx, dx)
+        quat = dx.xquat[ids]
+        pos = dx.xpos[ids] + jax.vmap(mjm.rotate)(off, quat)
         ang = dx.cvel[ids, :3]
-        lin = dx.cvel[ids, 3:] - jnp.cross(dx.xpos[ids] - dx.subtree_com[root], ang)
-        return dx.xpos[ids], dx.xquat[ids], lin, ang
+        lin = dx.cvel[ids, 3:] - jnp.cross(pos - dx.subtree_com[root], ang)
+        return pos, quat, lin, ang
 
     fn = jax.jit(jax.vmap(one))
     outs = [[], [], [], []]

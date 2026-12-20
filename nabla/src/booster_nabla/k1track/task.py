@@ -39,11 +39,24 @@ class K1trackTask(TrackingTask):
         return motion.load(motion.data_file(self.cfg.eval_file, "eval"), self._model(), BODIES)
 
     def make_env(self, lib=None, eval_mode=False):
+        """A K1trackEnv; eval_mode: every DR term and noise off, and y1r48dhc's randomization too (pushes, gains,
+        inertia, delay: nominal values; the torque-speed limits stay). The physics it builds is the training env's
+        (the config's switches decide the build; NablaEngine allows one build per process), only the values differ."""
         cfg = self.cfg
         if eval_mode:
             off = {f.name: "off" for f in dataclasses.fields(cfg.dr) if not f.name.endswith("_range")}
             cfg = dataclasses.replace(cfg, dr=dataclasses.replace(cfg.dr, **off))
-        return K1trackEnv(lib if lib is not None else self.library(), cfg, k1.model_dir(cfg.model_dir))
+        env = K1trackEnv(lib if lib is not None else self.library(), cfg, k1.model_dir(cfg.model_dir))
+        if eval_mode:
+            env.k1_push = env.k1_pd = env.k1_inertia = env.k1_delay = False
+        return env
+
+    def eval_env(self, env):
+        """The training env (tables and physics shared) with every randomization off: ∇PO's eval_env, and nominal
+        gains / inertials, no pushes, no delay through the same physics."""
+        e = super().eval_env(env)
+        e.k1_push = e.k1_pd = e.k1_inertia = e.k1_delay = False
+        return e
 
     def attach_physics(self, env, sizes, train=True):
         """∇PO's physics, with the K1's anchor (Trunk) as NablaEngine's COM-offset body (the body the com DR term
@@ -67,18 +80,35 @@ class K1trackTask(TrackingTask):
             capability.COM_BODY = old
 
     def _engine_without_kinematics(self, env, sizes):
-        """nablapo.physics.engine.make with kinematics=False: the step returns (qpos', qvel', warm') and
-        TrackingEnv.batch_step's finish_physics computes the bodies with MJX (env._post) from them."""
+        """nablapo.physics.engine.make with kinematics=False (the step returns (qpos', qvel', warm') and
+        finish_physics computes the bodies with MJX from them), plus what the env's randomization needs: the K1's
+        torque-speed curves (motor_limits), per-world body inertials (params), one physics substep per call when the
+        command delay or the PD-gain scale is on (the target changes within a control step)."""
         import mujoco
         from nablaengine.jax_ffi import EnginePhysics
+        from nablaengine.params import PhysicsParams
         from nablapo.physics import engine
         cfg = self.cfg
         engine.select(env.m, cfg.engine)
         env.m.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_SENSOR)
+        kw = {}
+        if cfg.torque_speed == "on":
+            kw["motor_limits"] = k1.motor_limits(env.m, env.meta)
+        # PD-gain scales are not engine parameters: NablaEngine 1.0.5 refuses per-world actuator gains together with
+        # torque-speed limits; the env folds them into each substep's servo target instead (K1trackEnv.batch_step)
+        fields, pkw = [], {}
+        if cfg.inertia == "on":
+            fields.append("body_inertial")
+            pkw["inertial_bodies"] = env.inertial_bodies
+        if fields:
+            kw["params"] = PhysicsParams(fields=tuple(fields), **pkw)
+        env.phys_substeps = 1 if "on" in (cfg.delay, cfg.pd_gains) else k1.SUBSTEPS
+        env.phys_params = bool(fields)
         env.physics = {b: EnginePhysics(env.m, b, np.asarray(env.foot_pairs), env.torso_id, kinematics=False,
                                         use_model=True, clamp_kv=cfg.engine_clamp_kv, normal=cfg.engine_normal,
-                                        clamp_soft=None) for b in sizes}
-        return {"backend": "engine", "kinematics": "mjx", **engine.info(env.physics[sizes[0]])}
+                                        clamp_soft=None, substeps=env.phys_substeps, **kw) for b in sizes}
+        return {"backend": "engine", "kinematics": "mjx", "substeps_per_call": env.phys_substeps,
+                "params": list(fields), "torque_speed": cfg.torque_speed, **engine.info(env.physics[sizes[0]])}
 
     def evaluator(self, protocol, ctx):
         """The tracking evaluator on the evaluation library (eval_file), whatever library ctx carries."""

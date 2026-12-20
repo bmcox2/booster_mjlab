@@ -16,6 +16,15 @@ obs = "obs122"
 # frame as the origin, which the robot's live stream doesn't guarantee.
 residual_action = false
 
+# Randomization ranges of y1r48dhc where ∇PO has the term (booster_mjlab tasks/tracking/tracking_env_cfg.py): foot
+# friction 0.75-1.25, encoder bias +-0.015 rad. ∇PO's torso CoM term is off: task.inertia moves every body's mass
+# and centre of mass instead (the Trunk's by +-5 cm). Pushes, PD-gain scale, inertia, command delay and the
+# torque-speed limits are K1trackConfig options, on by default (y1r48dhc's values).
+[task.dr]
+friction_range = [0.75, 1.25]
+enc_bias_range = [-0.015, 0.015]
+com = "off"
+
 # ∇Mimic's technique blocks keep per-family defaults; [defaults.tracking] doesn't reach family k1track, so the one
 # such value is repeated here (termination_penalty: margins on the height and tilt tests, same thresholds as the G1).
 [tech.termination_penalty]

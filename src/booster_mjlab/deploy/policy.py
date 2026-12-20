@@ -46,6 +46,9 @@ class TrackingPolicy:
         self.observation_names: list[str] = md["observation_names"].split(",")
         self.observation_dims: list[int] = [int(round(v)) for v in _floats(md["observation_dims"])]
         self.control_dt = float(md["control_dt"])
+        # Setpoint clip (∇PO exports, tools/nabla/to_onnx.py); mjlab exports have none.
+        self.target_low = _floats(md["joint_target_low"]) if "joint_target_low" in md else None
+        self.target_high = _floats(md["joint_target_high"]) if "joint_target_high" in md else None
         # Frames of history per term (0 = current frame only; older exports have no key).
         self.history_length = int(round(float(md.get("observation_history_length", 0))))
         frames = max(1, self.history_length)
@@ -67,4 +70,7 @@ class TrackingPolicy:
         return out[0].astype(np.float64)
 
     def joint_targets(self, action: np.ndarray) -> np.ndarray:
-        return self.default_joint_pos + self.action_scale * action
+        q = self.default_joint_pos + self.action_scale * action
+        if self.target_low is not None:
+            q = np.clip(q, self.target_low, self.target_high)
+        return q

@@ -23,6 +23,9 @@ Usage:
     uv run eval-tracking --wandb-run-path ... --push            # stress test with training pushes
     uv run eval-tracking --checkpoint-file logs/.../model_3000.pt --registry-name <artifact>:v3
     uv run eval-tracking --wandb-run-path ... --clips wave_000508 wave_001104   # some clips only
+    uv run eval-tracking --task Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation \
+        --nabla-policy ~/robotics/data/nabla/runs/<run>/ckpt/actor_005000.npz --motion-file <combined.npz>
+        # a ∇Mimic (∇PO) K1 policy through the same test (src/booster_mjlab/nabla/)
 
 Results print as a table (one row per clip) and are saved to logs/eval/<run>_<motion>[_push].json.
 """
@@ -44,6 +47,7 @@ from mjlab.envs import ManagerBasedRlEnv
 from mjlab.rl import MjlabOnPolicyRunner, RslRlVecEnvWrapper
 from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
 from mjlab.tasks.tracking.mdp import MotionCommandCfg
+from mjlab.tasks.tracking.mdp.rewards import self_collision_cost
 from mjlab.utils.os import get_wandb_checkpoint_path
 
 from booster_mjlab.tasks.tracking.multi_motion_command import MultiMotionCommand, read_clip_table
@@ -76,6 +80,11 @@ class Config:
     """Keep the training-time random pushes (robustness stress test)."""
     settle_s: float = 0.5
     """Seconds at the start excluded from tracking errors (failures still count)."""
+    nabla_policy: str | None = None
+    """A ∇Mimic (∇PO) K1 policy instead of an mjlab checkpoint: a run's light checkpoint ckpt/actor_NNNNNN.npz or a
+    release directory (actor.npz + policy_spec.json). Needs --motion-file or --registry-name; use the deployable task."""
+    nabla_precision: str = "fp32"
+    """fp32 (what an exported ONNX file computes) or bf16x (the matrix products as in ∇PO training)."""
     seed: int = 0
     device: str = "cuda:0" if torch.cuda.is_available() else "cpu"
     out_dir: Path = Path("logs/eval")
@@ -157,6 +166,8 @@ def summarize(rollouts: list[dict], clip_seconds: float) -> dict:
         "height_err_cm_mean": stat("height_err_cm"),
         "final_drift_cm_mean": float(np.mean([r["final_drift_cm"] for r in rollouts if r["success"]] or [float("nan")])),
         "max_foot_tilt_deg": [float(max(r["max_foot_tilt_deg"][j] for r in ok_runs)) for j in range(2)],
+        # Share of steps with a self-contact over 10 N (training's self-collision penalty threshold).
+        "self_collision_frac_mean": stat("self_collision_frac"),
     }
 
 
@@ -185,6 +196,8 @@ def run_batch(env, policy, cmd: MultiMotionCommand, batch: list[int], ctx: dict)
     with torch.inference_mode():
         cmd.clip_ids[:] = assign
         obs, _ = env.reset()  # play mode = "start" sampling: every robot at frame 0 of its own clip
+        if hasattr(policy, "reset"):  # policies that keep their own observation state (∇PO history)
+            policy.reset()
 
     # Steps until each robot reaches its clip's last frame. One more step and it would move on to
     # the next clip (a teleport), so each robot stops counting there.
@@ -196,7 +209,8 @@ def run_batch(env, policy, cmd: MultiMotionCommand, batch: list[int], ctx: dict)
     alive = valid.clone()
     fail_step = torch.full((num_envs,), -1, dtype=torch.long, device=dev)
     fail_reason = [""] * num_envs
-    sums = {k: torch.zeros(num_envs, device=dev) for k in ("body_cm", "hand_cm", "arms", "head", "legs", "height_cm")}
+    sums = {k: torch.zeros(num_envs, device=dev)
+            for k in ("body_cm", "hand_cm", "arms", "head", "legs", "height_cm", "self_coll")}
     max_hand_cm = torch.zeros(num_envs, device=dev)
     max_tilt = torch.zeros(num_envs, 2, device=dev)
     steps_alive = torch.zeros(num_envs, device=dev)
@@ -205,6 +219,8 @@ def run_batch(env, policy, cmd: MultiMotionCommand, batch: list[int], ctx: dict)
     with torch.inference_mode():
         for step in range(num_steps):
             obs, _, dones, _ = env.step(policy(obs))
+            if hasattr(policy, "after_step"):
+                policy.after_step(dones)
             in_clip = step < remaining
             done = dones.bool() & alive & in_clip
             if done.any():
@@ -238,6 +254,8 @@ def run_batch(env, policy, cmd: MultiMotionCommand, batch: list[int], ctx: dict)
             on_floor = cmd.robot_body_pos_w[:, foot_ids, 2] < stance_z
             tilt = foot_tilt_deg(cmd.robot_body_quat_w[:, foot_ids]) * on_floor
             max_tilt = torch.maximum(max_tilt, tilt * a[:, None])
+            if ctx["self_collision"] is not None:
+                sums["self_coll"] += a * (ctx["self_collision"]() > 0).float()
             steps_alive += a
 
     # Per-rollout results (errors are averages over the steps that rollout was alive).
@@ -260,6 +278,7 @@ def run_batch(env, policy, cmd: MultiMotionCommand, batch: list[int], ctx: dict)
             "height_err_cm": float(sums["height_cm"][i] / denom[i]),
             "final_drift_cm": float(drift_cm[i]) if ok else None,
             "max_foot_tilt_deg": [float(v) for v in max_tilt[i]],
+            "self_collision_frac": float(sums["self_coll"][i] / denom[i]),
         })
     ctx["clip_steps"].update({c: int(remaining[assign == c][0]) for c in batch})
     return out
@@ -281,6 +300,7 @@ def print_single(s: dict, rollouts: list[dict]) -> None:
     print(f"  trunk height vs ref    {s['height_err_cm_mean']:+5.1f} cm   (negative = robot lower)")
     print(f"  drift across floor     {s['final_drift_cm_mean']:5.1f} cm at clip end")
     print(f"  max foot tilt on floor L {s['max_foot_tilt_deg'][0]:4.1f} deg   R {s['max_foot_tilt_deg'][1]:4.1f} deg")
+    print(f"  self-contact > 10 N    {s['self_collision_frac_mean']:6.1%} of steps")
 
 
 def print_table(summaries: dict[str, dict], rollouts: dict[str, list[dict]]) -> None:
@@ -300,6 +320,8 @@ def print_table(summaries: dict[str, dict], rollouts: dict[str, list[dict]]) -> 
     k = sum(s["successes"] for s in summaries.values())
     n = sum(s["rollouts"] for s in summaries.values())
     print(f"\nAll clips: {passed}/{len(summaries)} pass ({k}/{n} rollouts played their whole clip with no falls)")
+    coll = np.mean([s["self_collision_frac_mean"] for s in summaries.values()])
+    print(f"Self-contact > 10 N: {coll:.2%} of steps on average")
     for c, s in summaries.items():
         if not s["passed"]:
             print(f"  {c}: {failure_line(rollouts[c])}")
@@ -335,19 +357,37 @@ def main() -> None:
     dt = env_cfg.sim.mujoco.timestep * env_cfg.decimation
     env_cfg.episode_length_s = float(lengths[eval_clips].max()) * dt + 1.0
 
-    ckpt_path, ckpt_label = resolve_checkpoint(cfg, agent_cfg.experiment_name)
+    if cfg.nabla_policy:
+        if not (cfg.motion_file or cfg.registry_name):
+            raise SystemExit("--nabla-policy needs --motion-file or --registry-name")
+        from booster_mjlab.nabla.policy import NablaActor, load_actor
+
+        actor_file = load_actor(cfg.nabla_policy)
+        ckpt_path = actor_file.source
+        run_dir = ckpt_path.parent.parent if ckpt_path.parent.name == "ckpt" else ckpt_path.parent
+        ckpt_label = f"nabla_{run_dir.name}_{ckpt_path.stem}" + ("_bf16x" if cfg.nabla_precision == "bf16x" else "")
+    else:
+        ckpt_path, ckpt_label = resolve_checkpoint(cfg, agent_cfg.experiment_name)
     print(f"[eval] checkpoint {ckpt_path}\n[eval] motion     {motion_label} ({len(names)} clip{'s' * (len(names) > 1)})")
 
     env = RslRlVecEnvWrapper(
         ManagerBasedRlEnv(cfg=env_cfg, device=cfg.device), clip_actions=agent_cfg.clip_actions
     )
-    runner = (load_runner_cls(cfg.task) or MjlabOnPolicyRunner)(env, asdict(agent_cfg), device=cfg.device)
-    runner.load(str(ckpt_path), load_cfg={"actor": True}, strict=True, map_location=cfg.device)
-    policy = runner.get_inference_policy(device=cfg.device)
-
     base = env.unwrapped
     cmd = base.command_manager.get_term("motion")
     assert isinstance(cmd, MultiMotionCommand)
+    if cfg.nabla_policy:
+        from booster_mjlab.nabla.mjlab_obs import NablaMjlabPolicy
+
+        policy = NablaMjlabPolicy(NablaActor(actor_file, cfg.nabla_precision), actor_file.spec, base, cmd, cfg.device)
+        meta = actor_file.meta
+        if meta:
+            print(f"[eval] ∇PO actor: update {meta.get('update')}, {meta.get('wall_s', 0) / 60:.1f} min of training, "
+                  f"{meta.get('actor', '?')} weights, {cfg.nabla_precision} matrix products")
+    else:
+        runner = (load_runner_cls(cfg.task) or MjlabOnPolicyRunner)(env, asdict(agent_cfg), device=cfg.device)
+        runner.load(str(ckpt_path), load_cfg={"actor": True}, strict=True, map_location=cfg.device)
+        policy = runner.get_inference_policy(device=cfg.device)
     terms = base.termination_manager
     joint_names = list(cmd.robot.joint_names)
     foot_ids = [cmd.cfg.body_names.index(f) for f in FEET]
@@ -370,6 +410,8 @@ def main() -> None:
         "foot_ids": foot_ids,
         "stance_z": stance_z,
         "settle_steps": round(cfg.settle_s / base.step_dt),
+        "self_collision": (lambda: self_collision_cost(base, "self_collision", 10.0))
+        if "self_collision" in base.scene.sensors else None,
         "clip_steps": {},
     }
 
