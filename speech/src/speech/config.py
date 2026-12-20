@@ -42,7 +42,16 @@ def load_config() -> dict:
             cfg = _merge(cfg, tomllib.load(f))
         cfg["profile"] = profile
     ctx = cfg.get("context", {})
-    if ctx.get("enabled") and ctx.get("prompt") and "llm" in cfg:
-        # Context gestures (notes/plans/context_gesture_plan.md): the tag vocabulary is part of the system prompt.
-        cfg["llm"]["system_prompt"] = cfg["llm"]["system_prompt"].rstrip() + "\n\n" + ctx["prompt"].strip()
+    # Context gestures (notes/plans/context_gesture_plan.md): the tag vocabulary is part of the system prompt.
+    tags = ctx["prompt"] if ctx.get("enabled") and ctx.get("prompt") else ""
+    if "character" in cfg and "llm" in cfg:
+        # Character card + facts + mode rules + tags (speech/src/speech/character.py, presentation_plan.md C1).
+        from speech.character import apply_voice, assemble
+        cfg["llm"]["system_prompt"], card = assemble(cfg["character"], SPEECH_DIR, tags)
+        apply_voice(cfg.setdefault("tts", {}), card.get("voice", {}))
+        if card["mode"].get("turn_reminder"):
+            cfg["llm"]["turn_reminder"] = card["mode"]["turn_reminder"]
+        cfg["character"]["settings"] = card
+    elif tags and "llm" in cfg:
+        cfg["llm"]["system_prompt"] = cfg["llm"]["system_prompt"].rstrip() + "\n\n" + tags.strip()
     return cfg

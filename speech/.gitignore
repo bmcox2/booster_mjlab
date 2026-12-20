@@ -3,3 +3,4 @@ runs/
 .venv/
 testset/*.wav
 models/
+deck/test/

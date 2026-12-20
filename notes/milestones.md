@@ -20,3 +20,4 @@ One line per real milestone, oldest first. Details in `log.md` / `archive/log_YY
 - 2026-12-08: notes reorganized (`notes/README.md` index); repo left the fork network, default branch `gesture-tracking`, showcase `README.md` with real-K1 + sim clips and paper credits.
 - 2026-12-19: presenter video pilot: 2 CS106B lectures → shot filter → GVHMR → 196 K1 clips passing QC (83%); `y1r48dhc` follows 192/196 (hands 6.0 cm: wider motion range than BEAT2).
 - 2026-12-19: track G clean stage (`presenter-v1`): fixed standing stance + pivots under GVHMR's trunk, hand contacts from the SMPL-X mesh → 212/236 clips pass QC, feet stop sliding, sim2sim heading error on the review clips 5–28° → 2–10°.
+- 2026-12-19: Talos character card + self-knowledge file + persona probe (24 probes, Opus judge): in-character 3.7 → 4.4, contradicted claims 1–3 → 0 per run, over-length replies 56 → 8 of 96; prompt caching on.

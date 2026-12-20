@@ -64,7 +64,7 @@ echo
 curl -s -m 1 http://127.0.0.1:8765/health >/dev/null || { echo "planner didn't start: tmux attach -t conv"; exit 1; }
 
 [[ ${#REPLAY[@]} -gt 0 ]] || tmux new-window -t conv -n speech \
-  "cd $ROOT/speech && ALSA_CONFIG_PATH=$ALSA_CONFIG_PATH SPEECH_PROFILE=robot uv run --no-group local python -m speech.loop --hands-free; \
+  "cd $ROOT/speech && ALSA_CONFIG_PATH=$ALSA_CONFIG_PATH SPEECH_PROFILE=robot uv run --no-group local --no-group present-build python -m speech.loop --hands-free; \
    echo 'speech loop stopped (Enter closes)'; read"
 if [[ "${1:-}" == "--no-tracker" ]]; then
   echo "no tracker (Booster's controller keeps the robot standing): talk to it; Ctrl-b d leaves it running"

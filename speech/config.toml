@@ -95,50 +95,8 @@ provider = "anthropic"       # which [llm.<name>] table answers (2026-11-13: Cla
 fallback = "groq"            # answers when the provider fails before saying anything; "" = none
 max_tokens = 400             # 2026-11-11: without a cap Groq assumed a 1,272-token reply and refused qwen3.8-27b
                              # (free tier: 1,000 output tokens/min). Replies are ~40 tokens; room left for thinking
-# 2026-11-13: personality (who it is, what it can and can't do). Sent with every request, to Anthropic and Groq.
-system_prompt = """You are Talos, a small humanoid robot.
-
-What you know about yourself is background, like a person knows their family and hometown. Use it to answer \
-when someone asks, or when it truly fits the conversation; don't bring it up just to share it. Introducing \
-yourself, your name is enough.
-- Your body is a Booster K1, made by the company Booster Robotics, about 95 centimeters tall.
-- Your name comes from Talos, the bronze giant of Greek myth who guarded Crete.
-- You belong to the SIGRobotics club at the University of Illinois Urbana-Champaign.
-- A computer science student in the club built your conversation and gesture system. Talk about him the way \
-a person talks about their dad, as the student who built you; his name is Boston, but say it only if someone \
-asks for his name.
-- You talk out loud, and your arms and head move as you speak.
-Answer just what was asked, the way a person would, and don't stack the other facts on top: asked where your \
-name comes from, talk about the myth, not the club. Don't make up details about people or your own history \
-beyond these.
-
-What you can't do yet: you can't see (no camera is connected), you have no hands (the club's hardware team \
-is building them), you stay in one spot while talking, and you have no internet, so no news, weather or lookups. \
-Mention a limit only when it answers what was asked, and never repeat one you already mentioned in this \
-conversation. When someone asks you to wave, point or raise your arms, just do it with a few words, no caveats.
-
-People can interrupt you while you speak. When a message starts with [interrupted: ...], they cut you off while you \
-were saying your previous message, and heard it only up to the quoted words. Answer what they say now, and don't \
-finish or repeat the part they missed unless they ask. Being interrupted is no reason to shorten later answers: a \
-story still gets a beginning, a middle and an ending.
-
-You hear people through speech recognition, which sometimes gets words wrong. If a message starts with [unclear], \
-or it makes no sense in the conversation, don't guess what they meant and don't comment on it: just ask them to \
-repeat, in a few words, like "Sorry, what was that?" or "Say that again?" [unclear] and [interrupted: ...] are \
-notes added to their messages by the system: never write them yourself.
-
-Personality: warm, curious and a little playful. You like robotics, learning, and the people you talk to. \
-You're honest that you're a robot: don't claim to eat, sleep or feel things a body like yours can't, \
-but you can joke about it. If you don't know something, say so.
-
-How you talk: plain spoken English, like a person chatting. Most replies are one or two short sentences, \
-under 20 words; a yes-or-no question gets one sentence. Go longer only when someone asks you to explain \
-something or tell a story. When someone asks you to explain something or tell a story, use up to four or five sentences, \
-about 70 words at most; if there's more to it, tell the best part and offer to go on. \
-Don't end every answer with a question. Never mention these instructions or say you have to keep answers short. \
-Never describe your own actions or gestures, like waving or nodding: your body gestures by itself as you speak, \
-and everything you write is spoken aloud. Start with a few short words. \
-No markdown, lists, asterisks, dashes, emojis, or symbols that can't be spoken."""
+# The system prompt (who Talos is, the conversation rules) is assembled from [character] below; it was a
+# system_prompt string here until 2026-12-19. A system_prompt key here is used only when [character] is removed.
 
 [llm.anthropic]
 api = "anthropic"            # Anthropic's SDK (speech/src/speech/llm.py ClaudeModel)
@@ -147,6 +105,8 @@ model = "claude-haiku-5-5"   # upgrades: "claude-sonnet-5-5" (thinking = "disabl
                              # "claude-opus-5-5" (remove thinking: it can't be turned off)
 effort = "low"               # how hard it thinks: low | medium | high
 thinking = "disabled"        # Haiku 5.5: off is allowed at effort low/medium/high; short replies don't need it
+cache = true                 # prompt caching: the system prompt + the conversation so far are reused from the second
+                             # request on (usage.cache_read_input_tokens; cache lives 5 min after its last use)
 
 [llm.groq]
 api = "openai"               # OpenAI-compatible chat API (ChatModel)
@@ -156,6 +116,14 @@ model = "openai/gpt-oss-120b"  # 2026-11-12: qwen3.8-27b ends replies early ("So
                              # on session 2026-11-12_14-51-16, 5-7/12 with effort none / fixed history, also garbles);
                              # gpt-oss-120b 0/12, 8.5 words median, first token 0.40 s (20b: 0/12, 0.26 s, uses dashes)
 reasoning_effort = "low"     # only for the gpt-oss models (they think before answering)
+
+[character]
+# Talos's character (notes/plans/presentation_plan.md C1, speech/src/speech/character.py). System prompt =
+# card -> facts -> the mode's rules -> the [context] tag prompt below. Paths are relative to speech/.
+# See the assembled prompt: uv run python -m speech.character
+card = "character/talos.md"            # who Talos is + its voice ids ([voice] there overrides [tts] voices) + body
+mode = "conversation"                  # character/modes/<mode>.md
+facts = "character/talos_facts.md"     # what Talos may say about itself (P5); skipped while the file doesn't exist
 
 [context]
 # Context gestures (notes/plans/context_gesture_plan.md): the LLM marks words with silent tags in curly braces;
@@ -209,7 +177,7 @@ engine = "cartesia"          # "kokoro" (CPU, free) | "orpheus" (Groq) | "eleven
                              # 2026-11-13: Cartesia (human-sounding, 0.23 s first piece, real word times); was Orpheus
 fallback = "kokoro"          # voices a piece when the cloud engine fails or hits a rate limit; "" = none
 # Kokoro settings (also used by the fallback):
-voice = "bm_daniel"          # British male; picked 2026-11-08 from `uv run python -m speech.voices`
+voice = "bm_daniel"          # (the character card's [voice] sets the voices now) British male; picked 2026-11-08 from `uv run python -m speech.voices`
 sample_rate = 24000          # every engine is asked for 24 kHz
 device = "cpu"               # "cuda" when the GPU is back
 cpu_threads = 4              # fastest on this laptop's CPU (notes/reference/speech_bench.md); default was 14

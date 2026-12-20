@@ -30,8 +30,14 @@ local = [
     "silero-vad>=6.2.3",  # only for its model file (speech/src/speech/vad.py runs it without the package)
 ]
 
+# Presentation mode, laptop only (notes/plans/presentation_plan.md P1): reads the deck (.pptx) and makes the test deck.
+# The robot only gets the built deck.json + PNGs, so it skips this group like `local`.
+present-build = [
+    "python-pptx",
+]
+
 [tool.uv]
-default-groups = ["local"]
+default-groups = ["local", "present-build"]
 
 [build-system]
 requires = ["hatchling"]

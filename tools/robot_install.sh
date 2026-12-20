@@ -70,7 +70,7 @@ echo "== planner environment (p2venv)"
 [ -d p2venv ] || uv venv -q --python 3.12 p2venv
 VIRTUAL_ENV=$PWD/p2venv uv pip install -q numpy scipy mujoco onnxruntime tyro
 echo "== speech environment (no local models, no torch)"
-(cd speech && uv sync -q --no-group local)
+(cd speech && uv sync -q --no-group local --no-group present-build)
 if ! ldconfig -p 2>/dev/null | grep -q libportaudio; then
   echo "!! libportaudio2 is missing: the speech loop cannot open the mic or speaker. Install it once:"
   echo "!!   sudo apt install libportaudio2"

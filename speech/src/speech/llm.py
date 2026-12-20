@@ -92,8 +92,13 @@ class StreamingModel:
         self.stop_reason: str | None = None
 
     def build_messages(self, history: list[dict], user_text: str) -> list[dict]:
-        return ([{"role": "system", "content": self.cfg["system_prompt"]}]
-                + history + [{"role": "user", "content": user_text}])
+        messages = ([{"role": "system", "content": self.cfg["system_prompt"]}]
+                    + history + [{"role": "user", "content": user_text}])
+        if self.cfg.get("turn_reminder"):
+            # The mode's one-line reminder (e.g. reply length), right after what the person said: models follow
+            # the most recent instruction best. Not kept in the history (that is rebuilt from the turns).
+            messages.append({"role": "system", "content": self.cfg["turn_reminder"]})
+        return messages
 
     NUDGE = {"role": "system", "content": "Always say something short out loud in reply, "
                                           "even just a brief reaction. Never stay silent."}
@@ -159,7 +164,12 @@ class StreamingModel:
             # Seen 2026-11-11 with qwen3.8-27b: after a statement that needs no answer, it sometimes
             # ends its reply at once (1 token, no text) and the robot just stays silent. Ask once
             # more with a nudge; timings then count from the first attempt.
-            retry = self.reply(messages + [self.NUDGE], on_text, _start=start, cancel=cancel)
+            if messages[-1]["role"] == "system":  # one system message at the end: merge the nudge into it
+                nudged = messages[:-1] + [{"role": "system",
+                                           "content": messages[-1]["content"] + " " + self.NUDGE["content"]}]
+            else:
+                nudged = messages + [self.NUDGE]
+            retry = self.reply(nudged, on_text, _start=start, cancel=cancel)
             return {**retry, "retried_empty": True}
 
         result = {
@@ -223,6 +233,20 @@ class ClaudeModel(StreamingModel):
                   "messages": messages[1:] if system is not None else messages}
         if system is not None:
             params["system"] = system
+            if self.cfg.get("cache"):
+                # Prompt caching (presentation_plan.md C1): a breakpoint on the system prompt (stable all session),
+                # plus the automatic one that moves with the conversation, so each turn reuses the turns before it.
+                params["system"] = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+        if self.cfg.get("cache"):
+            params["cache_control"] = {"type": "ephemeral"}
+            msgs = params["messages"]
+            if len(msgs) >= 2 and msgs[-1]["role"] == "system" and msgs[-2]["role"] == "user" \
+                    and isinstance(msgs[-2]["content"], str):
+                # A turn reminder ends the request but isn't kept in the history, so the automatic breakpoint (on
+                # the reminder) would never be reused: also mark what the person said, which the next turn repeats.
+                params["messages"] = msgs[:-2] + [
+                    {"role": "user", "content": [{"type": "text", "text": msgs[-2]["content"],
+                                                  "cache_control": {"type": "ephemeral"}}]}, msgs[-1]]
         if "effort" in self.cfg:
             params["output_config"] = {"effort": self.cfg["effort"]}
         if "thinking" in self.cfg:
@@ -232,7 +256,9 @@ class ClaudeModel(StreamingModel):
         with self.client.messages.stream(**params) as stream:
             yield from stream.text_stream
             final = stream.get_final_message()
-        self.usage = {"input_tokens": final.usage.input_tokens, "output_tokens": final.usage.output_tokens}
+        self.usage = {"input_tokens": final.usage.input_tokens, "output_tokens": final.usage.output_tokens,
+                      "cache_read_input_tokens": final.usage.cache_read_input_tokens or 0,
+                      "cache_creation_input_tokens": final.usage.cache_creation_input_tokens or 0}
         self.stop_reason = final.stop_reason
 
 

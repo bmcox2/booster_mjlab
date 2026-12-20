@@ -411,6 +411,43 @@ Diagnosis (with GVHMR's in-camera orientation and a reference panel):
 - Contacts are a small correction on top of GMR; where GMR's arm is wrong (behind the body) they can't help, so fixing GMR's IK-start bug is still worth it (helps BEAT2 too)
 - The reach gap (#9) is the tracker's training range, not retargeting: training on presenter clips is the fix
 
+## 2026-12-19 (evening): presentation mode starts: 9.0 setup, persona probe (C3a), character card (C1), facts file (P5), reply length
+
+### Built
+- **9.0:** `python-pptx` in a new `present-build` dependency group of the speech project (default on the laptop; `tools/robot_install.sh` / `robot_conversation.sh` add `--no-group present-build`). Test deck: `cd speech && uv run python -m speech.present.testdeck --check` → `speech/deck/test/talk.pptx` + `talk.pdf` (5 slides, speaker notes with `@time` / `@point` / `@optional` / `@video`; PDF drawn with Pillow; `--check` renders it with `pdftoppm`: 5 PNGs, 1920×1080). Gitignored (regenerable). No LibreOffice needed
+- **C3a persona probe** `speech/bench/persona_probe.py`: 24 probes in 6 groups (`persona_probes.toml`: identity, history, limits, honesty, style, pressure; each with expect / forbid), conditions turn1 and after30 (`persona_filler.json`: 30 frozen turns of session `2026-12-08_17-08-19`, probe topics left out, `--make-filler`), 2 repeats. Code checks (word limit 25 / 85, markdown, emoji, stage directions, unknown tags, markers) + Opus 5.5 judge (effort medium, structured output, all answers to one probe in one blind call, server-side refusal fallback): in-character 1–5, claims supported / unsupported / contradicted, forbid hits, honesty. Options `--no-judge` (Haiku only, ~1 cent), `--judge-only`, `--baseline`, `--set key=value`, `--system-file`, `--dry-run`. Output `speech/bench/persona_runs/<date>_<label>/summary.md`
+- **C1 character:** `speech/character/talos.md` (card: `+++` TOML with voice ids + body settings, then the prompt; `<!-- -->` notes stripped, `\` joins lines), `speech/character/modes/conversation.md` (the conversation rules + `turn_reminder`), `speech/src/speech/character.py` (`uv run python -m speech.character` prints the assembled prompt). `[character]` in `config.toml` replaces `[llm] system_prompt`; order card → facts → mode → `[context]` tags. Card `[voice]` overrides the `[tts]` voices; `[body]` isn't read yet (C2)
+- **Prompt caching** (`[llm.anthropic] cache = true`): breakpoint on the system prompt + the automatic one, + one on the user turn when a turn reminder follows it
+- **P5 facts:** `speech/character/talos_facts.md` (body, how I learned to move / choose gestures / talk, milestones, what's next, credits, "you don't know" list; plain + "for engineers" wording; sources in comments). Also the judge's reference now (`bench/persona_reference.md` kept for the first two runs)
+- **Turn reminder:** the mode's `turn_reminder` is sent as a system message after each user message (`llm.py build_messages`; the empty-reply nudge merges into it). Groq accepts it
+- Tests: `speech/tests/test_persona_probe.py`, `test_character.py` (57 speech tests pass)
+
+### Results (persona probe, Haiku 5.5 effort low; 24 probes × 2 conditions × 2 repeats)
+| run | in-char turn1 / after30 | contradicted per run | over word limit | note |
+|---|---|---|---|---|
+| `21-34_baseline` (old `system_prompt`) | 3.71 / 3.85 | 1–3 | 56 / 96 (median 29 words) | invented history ("the student taught me", "not trained by RL"), names Boston unasked ×2, "knee high" |
+| `21-42_card_v1` (card + caching) | 4.19 / 4.50 | 0 | 38 / 96 | history probes 5/5 ("I don't know the details") |
+| `21-54_facts_v1` | 4.04 / 4.31 | 1–2 | – | facts misread: "four gestures", "learned to walk", "I pick my gestures" |
+| `21-57_facts_v2` | 4.14 / 4.29 | **0** | 45 / 96 (median 26.5) | P5 check passed (history + limits: 0 contradictions) |
+| `22-17_length_final` | **4.42 / 4.27** | 0 | **8 / 96 (median 17)** | one run passes every check |
+
+- No drift after 30 turns in any run. Judge runs cost $0.76–1.05 each (Haiku ~1 cent); session total ≈ $6.80
+- Caching: reads confirmed (each turn reuses all but ~45–75 new tokens); first token unchanged (0.6–1.2 s either way at ~3.5–5k tokens)
+- Length: `--no-judge` runs `len_v1` → `len_v3_reminder3`; `effort = medium` changed neither length nor speed
+
+### Problems & fixes
+- Judge marked "good to hear from you again" after 30 turns as false memory (it didn't know some answers follow a long chat) → judge prompt says so, still blind to which
+- Facts' end-of-line comments ate the newline, merging bullets into run-on lines (since P5) → `COMMENT_LINE` / `COMMENT` split, test
+- Card's quoted builder phrase was echoed ("He's the student who built me") → reworded
+- "Start with a few short words" made nearly every reply two sentences (short opener + full sentence) → total word count rule ("8 to 15 words in total, never more than 20, counting your opening words"); one-sentence samples; "robot running a language model" only when asked how it thinks; "not an assistant"
+- Turn reminder v1 cut stories / explanations short; v2 ("40 to 60 words") spilled into self-questions → v3 names the exception without a number
+- Shared iterator in a test fake made a test pass alone and fail in the suite → fresh iterator per fake
+
+### Takeaways
+- The facts file is only as safe as its wording: anything implicit ("how you learned to move") gets extended ("to walk"); say the negatives explicitly
+- Haiku treats sentence limits as targets; a total word count plus a short reminder after the user's message works
+- Remaining: after30 in-character 4.25–4.29 (bar 4.3), "I can compare candidates' positions" (no internet), body facts stacked on "who are you" now and then
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike: K1 port built 2026-12-11, pilot next; then the walk + gesture policy) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
@@ -424,8 +461,12 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
   - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic, once it is the training default** (Boston 12-19: no new mjlab GPU training): BEAT2 + `presenter-v1` + more courses
   - [me] Gemini loop (`logs/gesture/presenter/gemini/loop.sh`, restarted 12-19, log `run_daily.log`) reviews every 6 h until all 31 courses are done; then [you] mark picks on `logs/gesture/presenter/shortlist/index.html` and choose the courses to scale to (~33 GPU-hours per 30-lecture course)
   - [you] tell the club member about the 12-11 hang (if not done)
-- [me] C1 character card (incl. body persona + Cartesia voice / speed; start from `system_prompt` in `speech/config.toml`), C2 presenter style preset over `[context]`, C3 persona probe suite in `speech/bench/`, C4 memory v1 (per-person files via Claude's memory tool, spoken name)
-- [me] P1 deck pipeline (`python-pptx` + LibreOffice headless → `deck.json` + PNGs), P2 slide viewer (browser + HTTP / WebSocket), P3 talk controller (notes as outline, slide tools, time budget), P4 Q&A mode, P5 self-knowledge file from `CLAUDE.md` / log / roadmap; [you] P6 the deck (I draft an outline + notes from the log)
+- **Step 9 progress (2026-12-19 evening entry):** 9.0, C3a, C1, P5 draft and the length round done. Next:
+  - [you] **5-minute live chat** (`cd speech && uv run python -m speech.loop --hands-free`): natural, not clipped? stories still stories? (closes C1)
+  - [you] **fact-check `speech/character/talos_facts.md` line by line** (battery, "started October 2026", "the student ran your training", credits) and sign off (closes P5)
+  - [me] **P1 deck pipeline** (`python-pptx` + PDF → `deck.json` + PNGs, `@` directives; test deck `speech/deck/test/`), then P2 viewer, P3a script + rehearsal, P3b controller, C2 presenter body (card `[body]` → `gesture live /style`), P4 Q&A (+ `modes/qa.md`, `presenter.md`)
+  - [me] small persona fixes, then a judged probe: "can compare candidates' positions" (no internet), "who are you" stacking, after30 in-character 4.25–4.29; Cartesia voice speed in the card (check the API)
+  - [you] P6 the deck (I draft an outline + notes from the log); C4 memory stays in the companion track (D7)
 - [me] V1 frame source (webcam, 544×488 test frames), V2 YOLO-pose + ByteTrack, V3 gaze controller → head offsets (audience mode), V4 screen position, V5 hand raise + questioner, V6 `sim2sim` with held gaze offsets
 - **W2 ∇Mimic (`plans/nablamimic_plan.md`, `nabla/README.md`)**: pilots of both arms pass 194/194 heldout-val in ∇PO's evaluator (2026-12-19, after the engine-kinematics fix)
   - [me] **full train-ab run of Arm A** (`k1_native`, 256 envs, remat): memory with ~6 GB of reference tables, speed, ∇PO's heldout-val score over time (feasibility run, not the comparison run)
