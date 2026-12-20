@@ -16,6 +16,7 @@ to `notes/` unless they start with `notes/`.
 ## Top level
 - `log.md`: the run log for this month (newest entry last) and **"Next"** at the bottom. Older months: `archive/log_2026-10.md`, `archive/log_2026-11.md`.
 - `roadmap.md`: steps 1–12, tracker exit criteria, what "done" means.
+- `milestones.md`: one line per real milestone (moved out of `CLAUDE.md`).
 
 ## `plans/`
 | File | What | Status (2026-12-08) |
@@ -36,6 +37,7 @@ to `notes/` unless they start with `notes/`.
 - `wandb-guide.md`: reading training charts (learning, done, stuck, broken).
 - `multi-clip.md`: `MultiMotionCommand`, many clips per policy, the safety harness.
 - `glossary.md`: RL terms.
+- `code_map.md`: full code map, module by module, plus tool details too long for `CLAUDE.md`.
 - `laptop_gpu.md`: laptop driver / dGPU dropout fixes.
 - `live_test_script.md`: the standard 3-minute live conversation (`tools/live_test.sh`).
 - `barge_in_test_script.md`: the 15-minute headset session for barge-in.
@@ -60,4 +62,4 @@ to `notes/` unless they start with `notes/`.
 
 ## Housekeeping
 - At the start of a new month, move the previous month's log entries to `archive/log_YYYY-MM.md` (keep "Next" in `log.md`).
-- When a plan is finished, move it to `archive/` and update this index, `CLAUDE.md`'s notes map and any `notes/...` paths in code (`grep -rn "notes/<name>"`).
+- When a plan is finished, move it to `archive/` and update this index, any plan links in `CLAUDE.md` and any `notes/...` paths in code (`grep -rn "notes/<name>"`).
