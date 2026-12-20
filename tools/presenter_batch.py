@@ -10,7 +10,10 @@ Stages (each cached by file times; `--stages X` runs up to and including X):
   segment   beat2_segments.segment_take on each take: tier A (feet still) / B (foot shifts), 4–20 s clips
   convert   beat2_to_gmr.convert per clip (trim, Z-up, start at the origin)
   retarget  GMR + tools/ik_configs/smplx_to_k1_torso.json (beat2_batch.retarget)
-  ground    ground_clip (beat2_batch.ground)
+  clean     tools/presenter_clean.py (spec [clean]): legs on one fixed stance under GVHMR's trunk, turns past the
+            hips' twist as a pivot (two steps); her hand contacts (hands together, on a thigh, on the torso) from
+            the SMPL-X mesh pulled onto the K1 by arm IK. k1/<clip>.pkl -> k1/<clip>_clean.pkl (+ .json)
+  ground    ground_clip (beat2_batch.ground) on the clean clip
   qc        Gate 1 (beat2_batch.qc → clip_qc), limits from the spec's [qc]; writes <out_dir>/qc.json + report
   combine   <out_dir>/combined/<name>-{train,heldout}.npz via combine-motions (speaker-based leakage check);
             --upload also makes W&B artifacts
@@ -44,7 +47,7 @@ import beat2_batch as bb  # noqa: E402
 import beat2_segments as bs  # noqa: E402
 import beat2_to_gmr as b2g  # noqa: E402
 
-STAGES = ("cut", "hmr", "takes", "segment", "convert", "retarget", "ground", "qc", "combine")
+STAGES = ("cut", "hmr", "takes", "segment", "convert", "retarget", "clean", "ground", "qc", "combine")
 FPS = 30.0
 
 
@@ -233,7 +236,7 @@ def segment(takes: list[dict], spec: dict, args) -> list[dict]:
             c.update(framing=m["framing"], course=m["course"], lecture=m["lecture"], set=m["set"],
                      lecture_start=m["start"] + c["start"],
                      smplx=out / "smplx" / f"{c['name']}.npz", k1=out / "k1" / f"{c['name']}.pkl",
-                     grounded=out / "k1" / f"{c['name']}_grounded.pkl")
+                     clean=out / "k1" / f"{c['name']}_clean.pkl", grounded=out / "k1" / f"{c['name']}_grounded.pkl")
             clips.append(c)
     (out / "segments.json").write_text(json.dumps(dict(takes=res), indent=1, default=str))
     a = sum(c["end"] - c["start"] for c in clips if c["tier"] == "A") / 60
@@ -259,6 +262,63 @@ def convert(clips: list[dict], spec: dict, args) -> None:
     if todo:
         bs.pool_map(convert_one, todo, args.workers)
     print(f"[convert] {len(clips)} clips ({len(todo)} converted now)")
+
+
+# ---------------------------------------------------------------------------------------- clean
+
+_CLEAN: dict = {}  # per worker process: grounder, arm IK, config
+
+
+def _init_clean(cfg_kw: dict, legs: bool, contacts: bool) -> None:
+    import presenter_clean as pc
+    from ground_clip import DEFAULT_GMR_XML, DEFAULT_ROBOT_XML, Grounder
+    g = Grounder(DEFAULT_GMR_XML, DEFAULT_ROBOT_XML)
+    _CLEAN.update(pc=pc, g=g, ik=pc.ArmIK(g), cfg=pc.CleanCfg(**cfg_kw), legs=legs, contacts=contacts)
+
+
+def clean_one(c: dict) -> dict:
+    k = _CLEAN
+    try:
+        info = k["pc"].clean_clip(c["k1"], c["clean"], c["smplx"], c["_model_dir"], k["g"], k["cfg"],
+                                  legs=k["legs"] and c["tier"] in c["_tiers"], contacts=k["contacts"], ik=k["ik"])
+    except Exception as e:  # noqa: BLE001  one bad clip must not stop the batch; it falls out at QC
+        return dict(name=c["name"], error=repr(e)[:300])
+    return dict(name=c["name"], **info)
+
+
+def clean(clips: list[dict], spec: dict, args) -> None:
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    cs = spec.get("clean", {})
+    legs, contacts = cs.get("legs", True), cs.get("contacts", True)
+    tiers = cs.get("legs_tiers", ["A", "B"])
+    cfg_kw = {k: (tuple(v) if isinstance(v, list) else v) for k, v in cs.get("cfg", {}).items()}
+    todo = [{**c, "_model_dir": spec["model_dir"]} for c in clips
+            if args.force or not (bb.newer(c["clean"], c["k1"]) and bb.newer(c["clean"], c["smplx"])
+                                  and c["clean"].with_suffix(".json").exists())]
+    if todo:
+        ctx = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(max(1, min(args.workers, len(todo))), mp_context=ctx, initializer=_init_clean,
+                                 initargs=(cfg_kw, legs, contacts)) as pool:
+            res = list(pool.map(clean_one, [{**c, "_tiers": tiers} for c in todo], chunksize=2))
+        bad = [r for r in res if "error" in r]
+        for r in bad[:10]:
+            print(f"[clean] {r['name']}: {r['error']}")
+    # summary over all clips (from the .json next to each clean clip)
+    infos = []
+    for c in clips:
+        j = c["clean"].with_suffix(".json")
+        if j.exists():
+            infos.append(json.loads(j.read_text()))
+    piv = sum(len(i.get("legs", {}).get("pivots", [])) for i in infos)
+    held = sum(i.get("legs", {}).get("leg_ik_held", 0) > 0 for i in infos)
+    con = {}
+    for i in infos:
+        for side in ("left", "right"):
+            for span in i.get("hands", {}).get("contacts", {}).get(side, []):
+                con[span.split()[0]] = con.get(span.split()[0], 0) + 1
+    print(f"[clean] {len(clips)} clips ({len(todo)} cleaned now): {piv} pivots, leg IK held frames in {held} clips; "
+          f"hand contacts (per hand) " + ", ".join(f"{k} {v}" for k, v in sorted(con.items())))
 
 
 # ---------------------------------------------------------------------------------------- combine
@@ -317,35 +377,46 @@ def main() -> None:
     ap.add_argument("--spec", type=Path, required=True)
     ap.add_argument("--stages", choices=STAGES, default=STAGES[-1], help="run up to and including this stage")
     ap.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 1))
-    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--force", action="store_true", help="redo every stage (incl. cut and GVHMR on the club PC)")
+    ap.add_argument("--redo-from", choices=STAGES, default=None, help="redo this stage and the ones after it only")
     ap.add_argument("--upload", action="store_true")
     ap.add_argument("--exclude", default=None, help="none / severe / flagged (default: the spec's [qc] exclude)")
     args = ap.parse_args()
     spec = load_spec(args.spec)
     spec["out_dir"].mkdir(parents=True, exist_ok=True)
     stop = STAGES.index(args.stages)
-    takes = cut(spec, args)
+    redo = STAGES.index(args.redo_from) if args.redo_from else len(STAGES)
+    forced = SimpleNamespace(**{**vars(args), "force": True})
+
+    def a(stage: str):  # the args a stage runs with: --redo-from forces it from that stage on
+        return forced if STAGES.index(stage) >= redo else args
+
+    takes = cut(spec, a("cut"))
     if stop >= STAGES.index("hmr"):
-        hmr(takes, spec, args)
+        hmr(takes, spec, a("hmr"))
     if stop < STAGES.index("takes"):
         return
-    takes = takes_stage(takes, spec, args)
+    takes = takes_stage(takes, spec, a("takes"))
     if stop < STAGES.index("segment"):
         return
-    clips = segment(takes, spec, args)
+    clips = segment(takes, spec, a("segment"))
     if stop >= STAGES.index("convert"):
-        convert(clips, spec, args)
+        convert(clips, spec, a("convert"))
     if stop >= STAGES.index("retarget"):
-        bb.retarget(clips, spec, args)
+        bb.retarget(clips, spec, a("retarget"))
+    if stop >= STAGES.index("clean"):
+        clean(clips, spec, a("clean"))
+        for c in clips:  # ground_clip reads the clean clip
+            c["k1"] = c["clean"]
     if stop >= STAGES.index("ground"):
-        bb.ground(clips, args)
+        bb.ground(clips, a("ground"))
     if stop < STAGES.index("qc"):
         return
-    rows = bb.qc(clips, spec, args)
+    rows = bb.qc(clips, spec, a("qc"))
     (spec["out_dir"] / "qc.json").write_text(json.dumps(dict(limits=spec["qc"], clips=rows), indent=1, default=str))
     report(rows, clips, takes, spec)
     if stop >= STAGES.index("combine"):
-        combine(rows, clips, spec, args)
+        combine(rows, clips, spec, a("combine"))
 
 
 if __name__ == "__main__":

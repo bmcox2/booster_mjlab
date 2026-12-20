@@ -1,0 +1,35 @@
+# Presenter motion from openly licensed lecture video (track G, notes/plans/presentation_plan.md G2).
+# Built by: uv run python tools/presenter_batch.py --spec tools/datasets/presenter_v1.toml
+# v1 (2026-12-19) = v0 + the clean stage (tools/presenter_clean.py): fixed standing stance with pivots, hand contacts.
+# Same pilot as v0: 2 lectures of Stanford CS106B (Julie Zelenski), CC BY-NC-SA 4.0 (Stanford Engineering Everywhere).
+# build_v1 reuses build_v0's cut / audio / hmr / takes / smplx folders (symlinks) and its GMR clips (copied with
+# their file times, so the retarget stage sees them as current: same GMR inputs and config as v0).
+name = "presenter-v1"
+data_dir = "~/robotics/data/presenter"
+out_dir = "~/robotics/data/presenter/build_v1"
+ik_config = "tools/ik_configs/smplx_to_k1_torso.json"
+
+[club]
+host = "booster@10.193.169.55"
+gvhmr_dir = "bmcox2/GVHMR"
+work_dir = "bmcox2/presenter_hmr"
+min_free_ram_gb = 8
+min_free_gpu_gb = 8
+
+[[speaker]]
+id = "101_zelenski"
+course = "CS106B"
+lectures = ["CS106B-lecture25.mp4", "CS106B-lecture26.mp4"]
+set = "train"
+license = "CC BY-NC-SA 4.0, Stanford Engineering Everywhere (see.stanford.edu/Course/CS106B)"
+
+[segments]
+
+[clean]                 # tools/presenter_clean.py
+legs = true             # fixed standing stance + pivots
+legs_tiers = ["A", "B"]
+contacts = true         # hand-hand / hand-thigh / hand-torso contacts
+[clean.cfg]             # presenter_clean.CleanCfg overrides (defaults there)
+
+[qc]
+exclude = "severe"

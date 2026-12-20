@@ -369,18 +369,60 @@ Diagnosis (with GVHMR's in-camera orientation and a reference panel):
 - The video pipeline works end to end at BEAT2's QC pass rate, and the deployable tracker already survives the clips; the problems are leg quality on tier B, lost contacts and the tracker's training range, not GVHMR's arms
 - Side-by-sides need the source camera's viewpoint, and a reference panel, to tell retarget problems from tracker problems
 
+## 2026-12-19 (later): track G clean stage: fixed stance + pivots, hand contacts → `presenter-v1` 212/236 clips; feet stop sliding
+
+### Setup
+- Watched the three-panel videos (watch plugin, frames at 2 fps) of #1, #2, #9, #10. Diagnosis checked: turning now reads right in both reference and tracker; #1 near-trip = reference legs widen and crouch mid-turn (2.5 s), tracker flings an arm; #10 = reference scissor-steps at 5.5–6.5 s while side-on; #2 = her hands clasped the whole clip, the K1's ~25 cm apart. **Correction: #9's short reach is the tracker's** (the reference reaches full length, the tracker bends its elbow); her hand on the chest there isn't in GVHMR's output either (hand 18–26 cm from the mesh), so no cleanup can bring it back
+- Measured on the 236 GMR clips: trunk heading range per clip median 38° (A) / 43° (B); GMR's feet turn and wander with it (stance heading range median 36° on B, foot travel 9 cm A / 18 cm B per clip); K1 hip yaw ±57°, hip roll adducts only 0.38 rad
+
+### Built
+- **`tools/presenter_clean.py`**, new stage `clean` in `presenter_batch.py` (retarget → **clean** → ground), spec `[clean]`:
+  - legs (tiers A / B): one fixed stance (width from GMR clamped 16–24 cm, stagger ≤ 4 cm, toe-out ≤ 15°) under GVHMR's trunk; trunk keeps heading / lean, sway relative to GMR's smoothed stance clamped (5 / 7 cm), height lightly smoothed and lowered only where a foot would be out of reach. Stance heading = the fewest stances keeping the smoothed trunk within ±25° of twist; between stances a **pivot**: two steps over ≥ 0.5 s, turning-side foot first (`ground_clip` lifts them on its usual step arc). A first IK pass moves the trunk toward the stance centre where hip / ankle roll would sit within 0.04 rad of a limit (else `ground_clip`'s exact leg IK failed on those frames). Leg IK = `generate._solve_leg_soft` with extra starts for the first frames
+  - hand contacts: her SMPL-X mesh skinned from GVHMR's pose (numpy LBS, closest-vertex distances: hand–hand, hand–each thigh, hand–torso), contact when < 2.5 cm (exit 5 cm, ≥ 0.2 s), one kind per span. K1 end ball → the matching surface (other hand, in front of the chest; thigh axis + radius; trunk box) with a 1.2 cm gap for the self-collision check; damped IK on the 4 arm joints near GMR's pose; correction low-passed 0.25 s (arm speed unchanged: median 4.3 rad/s before and after); spans needing a hand move > 15 cm skipped (GMR's arm-behind-body clips: IK swung the arm through the trunk, 35 such spans)
+  - `--redo-from <stage>` in `presenter_batch.py` (`--force` redoes cut + GVHMR too, wrong for a build that symlinks another); `tests/test_presenter_clean.py` (4 CPU tests)
+- Spec `tools/datasets/presenter_v1.toml` → `build_v1/` (symlinks `build_v0`'s cut / audio / hmr / takes / smplx / textgrid; GMR clips copied with their times: same inputs and IK config, so GMR wasn't rerun). Build 4 min on 20 cores
+
+### Results
+| | v0 | v1 |
+|---|---|---|
+| Pass Gate 1 | 196 / 236 | **212 / 236** (16 more, none newly failing) |
+| Severe flags | ground IK 18, arm behind 14, feet 6 | ground IK 4, feet 1 (arm behind 14 unchanged: GMR bug; self-collision 1, a broken clip) |
+| Foot travel per clip (median / 90%) | A 9 / 18 cm, B 18 / 31 cm | A 0 / 0.2, B 0 / 6 cm (pivots) |
+| Leg joint speed max (median, B) | 2.7 rad/s | 1.0 rad/s |
+| Pivots / contacts | – | 54 pivots in 45 clips; contact spans per hand: hands 325, thigh 98, torso 48 |
+
+- sim2sim `y1r48dhc` on the same 10 clips, v0 → v1: **foot slip 1.7–8.8 → 1.0–1.5 cm, heading error 5–28° → 2–10° (#10 28 → 5°, #1 16 → 4°)**, hand error unchanged (~4 cm), all 10 OK both times
+- Watched v1 #1, #2, #10 + pivot example `L25_s031_t28-32_shift`: #1 stance stays normal through the turn (no crouch, small arm swing), #10 no scissor step, #2 hands meet in front of the belly in reference and tracker; the 43° pivot turns her back toward the screen with her, the tracker stays up but swings its arms during the 0.5 s two-step
+- Videos: `build_v1/sidebyside/` (same 10 names as `build_v0/sidebyside/` + the pivot example)
+- **Boston's review of v1:** references look good now, tracker mostly accurate. Rough only on the pivot example (`L25_s031_t28-32_shift`, the one clip with pivot steps: `y1r48dhc` has hardly seen turning steps). In other clips she takes small steps while turning that the K1 leaves out (turns under ±25° stay a hip twist); still looks natural, kept
+- Decision (Boston): **no new mjlab GPU training**; tracker-range fixes (reach, pivot steps) get trained in ∇Mimic once it is the training default
+- `eval-tracking y1r48dhc` on `presenter-v1-train` (212 clips, 50 rollouts): club GPU busy (the other chat's ∇Mimic full run, 14.5 / 16.3 GB), laptop dGPU dropped out again → running on the laptop CPU (`logs/eval/presenter-v1_cpu.log`, ~4–5 h). Data also copied to the club PC (`~/bmcox2/presenter_eval/presenter-v1-train.npz`) for a GPU rerun
+
+### Problems & fixes
+- First run: arm joints spiked to 16 rad/s at contact edges (kind flipping thigh ↔ torso frame to frame, short contacts) → one kind per span + low-passed correction
+- Leg IK missed by 0.6 m on first frames (started from GMR's far-off legs) → extra starts + chained solves
+- 2 clips newly failed on `ground_clip` IK: hip roll at its 0.38 rad adduction limit (lean + sway) → roll-margin pass
+- Hands-together on GMR's arm-behind clips put the left hand 8 cm inside the trunk → skip spans needing > 15 cm moves
+- `--force` on the v1 build was blocked (would redo cut through the symlinks and GVHMR on the club PC) → `--redo-from`
+- The Gemini loop had died with the last session's shell (log ended 19:35, round 2, 12/31) → `logs/gesture/presenter/gemini/loop.sh` under `setsid` (pid 102390), first round 2026-12-20 02:05 (after the free tier's reset), then every 6 h until "0 courses to review"
+
+### Takeaways
+- Legs from video don't need GVHMR's feet at all for standing clips: GVHMR's trunk + a planned stance is cleaner, and the tracker's heading error halves because the reference stops spinning its feet
+- Contacts are a small correction on top of GMR; where GMR's arm is wrong (behind the body) they can't help, so fixing GMR's IK-start bug is still worth it (helps BEAT2 too)
+- The reach gap (#9) is the tracker's training range, not retargeting: training on presenter clips is the fix
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike: K1 port built 2026-12-11, pilot next; then the walk + gesture policy) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
 **0. Presenter (`plans/presenter_plan.md`)**
 - **Step 9 has a detailed plan: `plans/presentation_plan.md` (2026-12-11).** Order: 9.0 setup → C3a probe baseline → C1 card + caching → P5 facts → P1 deck → P2 viewer → P3a script + rehearsal → P3b controller → C2 presenter body → P4 Q&A → exit runs; in parallel from week 1, **track G** (openly licensed lecture videos → shot filter → GVHMR → presenter library, gestures, stats) and **track S** (turn / walk clips → tracker trained to step while gesturing on the club PC → moves in the generator; handover fallback). [you] decisions D1–D11, fact-check P5, build the deck (P6)
-- **Track G now (pilot done 2026-12-19, log that day):**
-  - [you] **Re-watch the 10 three-panel videos** `~/robotics/data/presenter/build_v0/sidebyside/*.mp4` (lecture | K1 reference | tracker, camera at the lecture camera's angle): is the turning right now? Retarget problems show in the middle panel, tracker problems only on the right
-  - [me] **Leg cleanup** (clean stage): tiers A / B get a fixed standing stance (`generate.foot_lock`-style) under GVHMR's trunk; real turns as a pivot; then rerun from `retarget` and re-render the same 10 for before / after
-  - [me] **Hand-contact pass** after GMR: when her hands are < ~10 cm apart (or a hand on the thigh), pull the K1's hand targets together / onto the thigh (IK on the arm joints); helps BEAT2 too
-  - [me] Check the arm-reach scaling in `smplx_to_k1_torso.json` (#9 reaches short); 6 Hz low-pass in the clean stage; video QC calibration (robust-z flags are batch-relative)
-  - [me] Labels (G2b): self-adaptors (finger counting, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
-  - [me] Gemini loop keeps reviewing every 6 h (`run_daily.log`); then [you] mark picks on `logs/gesture/presenter/shortlist/index.html` and choose the courses to scale to (~33 GPU-hours per 30-lecture course)
+- **Track G now (pilot + clean stage done 2026-12-19, log entries that day):**
+  - [me] Read the v1 eval when it finishes (`logs/eval/y1r48dhc_model_5999_presenter-v1-train.json`, laptop CPU) and compare per clip with v0's; if pivot clips fail, slower pivots. Optional GPU rerun on the club PC when it's free (data in `~/bmcox2/presenter_eval/`)
+  - [me] GMR's arm-behind-the-body IK-start bug (14 severe clips here, 84 in BEAT2): fix in `gmr_retarget.py` (seed / reject the flipped solution); contacts on those spans come back once the arm is in front
+  - [me] 6 Hz low-pass on head + arms in the clean stage; video QC calibration (robust-z flags are batch-relative)
+  - [me] Labels (G2b): self-adaptors (finger counting shows up as hand–hand contact, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
+  - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic, once it is the training default** (Boston 12-19: no new mjlab GPU training): BEAT2 + `presenter-v1` + more courses
+  - [me] Gemini loop (`logs/gesture/presenter/gemini/loop.sh`, restarted 12-19, log `run_daily.log`) reviews every 6 h until all 31 courses are done; then [you] mark picks on `logs/gesture/presenter/shortlist/index.html` and choose the courses to scale to (~33 GPU-hours per 30-lecture course)
   - [you] tell the club member about the 12-11 hang (if not done)
 - [me] C1 character card (incl. body persona + Cartesia voice / speed; start from `system_prompt` in `speech/config.toml`), C2 presenter style preset over `[context]`, C3 persona probe suite in `speech/bench/`, C4 memory v1 (per-person files via Claude's memory tool, spoken name)
 - [me] P1 deck pipeline (`python-pptx` + LibreOffice headless → `deck.json` + PNGs), P2 slide viewer (browser + HTTP / WebSocket), P3 talk controller (notes as outline, slide tools, time budget), P4 Q&A mode, P5 self-knowledge file from `CLAUDE.md` / log / roadmap; [you] P6 the deck (I draft an outline + notes from the log)

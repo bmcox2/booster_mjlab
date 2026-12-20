@@ -207,7 +207,7 @@ def qc(clips: list[dict], spec: dict, args) -> list[dict]:
     wrists = bs.pool_map(human_wrist_forward, [(c["smplx"], spec["model_dir"]) for c in clips], args.workers)
     rows = []
     for c, r, w in zip(clips, k1, wrists):
-        r.update({k: v for k, v in c.items() if k not in ("smplx", "k1", "grounded")},
+        r.update({k: v for k, v in c.items() if k not in ("smplx", "k1", "clean", "grounded")},
                  hand_fwd_human_m=w, ik_fail_frames=ik_failures(c["grounded"].with_suffix(".txt")),
                  foot_gap_mm=foot_gap_mm(c["grounded"].with_suffix(".txt")),
                  max_foot_move_cm=cfg.tier_a_cm if c["tier"] == "A" else cfg.tier_b_cm)

@@ -459,7 +459,7 @@ built like `beat2_batch.py` (cached stages, `--stages`, `--workers`, `build.json
 | convert | GVHMR → AMASS-style npz (`tools/gvhmr_to_smplx.py`): betas padded to 16, neutral, Y-up → Z-up, **resampled to exactly 30 fps** (GMR's `int(src/30)` frame skip mislabels 29.97 / 25 fps) |
 | segment | tiers from the ankle signals as in `beat2_segments`: A still, B foot shifts, new **W** walks / turns (full-framing shots only, for track S); `segments.json` in the BEAT2 schema |
 | retarget | `gmr_retarget.py` + `smplx_to_k1_torso.json`, unchanged |
-| clean | 6 Hz zero-phase low-pass on head + arms (`clip_pack_lowpass` made a function); legs from `generate.foot_lock` for A / B and every non-full-framing shot (GVHMR's feet are noisy, invented when out of frame); W keeps GVHMR's legs, then `ground_clip` |
+| clean | **built 2026-12-19 (`tools/presenter_clean.py`, spec `[clean]`, between retarget and ground):** tiers A / B get one fixed standing stance under GVHMR's trunk (heading, lean, sway kept; not `foot_lock`, which removes real turns); a turn past ±25° of hip twist becomes a **pivot** (two quick steps, turning-side foot first); hip roll kept off its 0.38 rad limit; her **hand contacts** (hands together, hand on a thigh / the torso) from the skinned SMPL-X mesh → K1 end ball onto the matching surface by arm IK (1.2 cm gap for self-collision). Left: 6 Hz low-pass on head + arms; W keeps GVHMR's legs |
 | qc | `clip_qc` with video limits in the spec's `[qc]`, calibrated on the pilot |
 | audio + words | 16 kHz wav per take; faster-whisper large-v3 word timestamps → TextGrid files, so `textgrid.py` / `labels.py` work unchanged |
 | labels | pose-based posture / hand resting / facing away / framing per clip (G2b); Gemini for props later |
@@ -491,6 +491,10 @@ shots), GVHMR 124/124 at 4.4 s GPU per video second, 236 clips → 196 pass Gate
 `presenter_batch.py` + `datasets/presenter_v0.toml`, `gvhmr_run.py`, `presenter_words.py`, `presenter_sidebyside.py`.
 Boston's watch review → next: leg cleanup on tiers A / B (near falls come from GVHMR's legs in the reference), a
 hand-contact pass after GMR (hands together / on the thigh), reach scaling, labels for self-adaptors.
+**Clean stage (2026-12-19, `presenter-v1`):** fixed stance + pivots and hand contacts → 212/236 pass Gate 1 (ground-IK
+flags 18 → 4), feet stop sliding (median travel 9–18 → 0 cm), sim2sim heading error on the 10 review clips 5–28° → 2–10°.
+#9's short reach turned out to be the tracker's (the reference reaches fully), so reach scaling is dropped; training on
+presenter clips is the fix.
 
 #### G2b. Labels: keep everything, mark what each stretch is (1 session) [me], spot-check [you]
 Nothing is thrown away for being "not the default presenter": a speaker holding a clicker, resting a hand on the desk
