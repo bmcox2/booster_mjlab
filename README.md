@@ -24,6 +24,10 @@ controller that keeps a 0.95 m, 22-joint humanoid balanced on its feet.
 - **One RL policy tracks thousands of human gestures.** Trained on **10,776 clips (28.8 h)** of motion capture from
   the BEAT2 co-speech dataset, retargeted to the K1. On speakers it never saw in training it plays **193 of 194
   clips without falling**, with hands **3.8 cm** from the target on average.
+- **Retrained in minutes with simulator gradients.** The same tracker trained with [∇Mimic](https://arxiv.org/abs/2610.41654)
+  (policy gradients through a differentiable simulator) matches the PPO policy's quality after **~7 minutes** instead of
+  ~2.8 hours on the same GPU, and ends with hands **1.6 cm** from the target (193 of 194 held-out clips; all 194
+  played from standing in plain MuJoCo with 40 ms sensor delay and pushes). Same inputs, so it drops into the robot code.
 - **It runs on the real robot.** The deployable policy uses only the K1's onboard sensors (no motion capture, no
   state estimator). First hardware session: **4 floor runs, no falls**.
 - **Gestures generated from speech, live.** A retrieval generator picks real motion from a **7.8 h, 20,500-unit**
@@ -84,6 +88,7 @@ end to end on a simulated robot.
 | ✅ Gesture tracking on the real K1 | 4 floor runs, no falls (Nov 2026) |
 | ✅ Speech-driven gestures, live, in simulation | 10-minute conversations without a fall |
 | ✅ Spoken conversation with interruption | laptop; robot setup ready |
+| ✅ Tracker trained with ∇Mimic, in simulation | hands 1.6 cm vs 3.8 cm, ~7 min vs ~2.8 h to PPO's quality; robot test next session |
 | ⏳ Full conversation on the robot | built and rehearsed; waits for robot time (spring 2027) |
 | 🔜 **Talos the presenter** | gives a talk from a PowerPoint deck about how it was made: drives the slides, looks around the audience, points at the screen, takes questions, walks a few steps |
 | 🔭 Long term | a companion that remembers people and calls skills (walk to, look at, point, wave) |
@@ -135,6 +140,8 @@ Built by **Boston Cox** (UIUC Computer Science) with SIGRobotics at the Universi
   K1 model, velocity and AMP tasks this repo started from (its original README: [`docs/booster_mjlab.md`](docs/booster_mjlab.md)).
 - [**mjlab**](https://github.com/mujocolab/mjlab) (GPU simulation + RL tasks) and [**rsl_rl**](https://github.com/leggedrobotics/rsl_rl) (PPO).
 - [**GMR**](https://github.com/YanjieZe/GMR): human → robot motion retargeting.
+- [**∇PO**](https://github.com/sailab-ai/NablaPO) and NablaEngine (SAI Lab): ∇Mimic's differentiable-physics policy
+  training, which trains the newest tracker (K1 task in [`nabla/`](nabla/README.md)).
 - [**BEAT2**](https://pantomatrix.github.io/EMAGE/): the co-speech motion capture, audio and transcripts behind both
   the tracker's training data and the gesture library.
 - Speech: [Silero VAD](https://github.com/snakers4/silero-vad), [Smart Turn](https://github.com/pipecat-ai/smart-turn)
@@ -153,6 +160,8 @@ Built by **Boston Cox** (UIUC Computer Science) with SIGRobotics at the Universi
   reference clip: the imitation reward, starting episodes at random points in the clip, ending them on a fall.
 - Liao et al., *BeyondMimic*, 2025 ([arXiv 2508.08241](https://arxiv.org/abs/2508.08241)). The motion-tracking
   formulation and sim-to-real recipe behind mjlab's tracking task, which this tracker extends to thousands of clips.
+- SAI Lab, *∇Mimic*, 2026 ([arXiv 2610.41654](https://arxiv.org/abs/2610.41654)). Motion tracking learned from
+  exact simulator gradients instead of PPO; the K1 tracker trained this way beat the PPO one in a fraction of the time.
 - Peng et al., *AMP: Adversarial Motion Priors*, SIGGRAPH 2021 ([arXiv 2104.02180](https://arxiv.org/abs/2104.02180)).
   The learned style reward in the walking (velocity) baseline.
 - Amadio et al., *What Matters in Humanoid General Motion Tracking?*, 2026

@@ -499,7 +499,7 @@ Diagnosis (with GVHMR's in-camera orientation and a reference panel):
 - `tools/nabla/wandb_upload.py`: ∇PO run → W&B project `mjlab` (training curves from `log.jsonl`, ∇PO evals as `eval/*`, our referee + sim2sim results in the summary, policy.onnx / release / final checkpoint / configs, uses `train-ab:v0`). **Arm B = `rx07jnc3` "12-19 nabla-k1-obs122"**, Arm A = `46z8liev` "12-19 nabla-k1-native" (tags `nablamimic`, `keep`); `sim2sim --wandb-run-path .../rx07jnc3` works
 
 ### Problems & fixes
-- **Arm B's targets froze on the fake robot** (dry run: the first target held for 589 steps). Cause: `booster_deploy`'s `CpuOnnxRunner` (Booster's original code) wraps the first call's output and keeps returning it when the ONNX output shape isn't fixed; my export had a dynamic batch. Fix on our side: `to_onnx.py` exports a fixed batch of 1 like mjlab's (`--dynamic-batch` to opt in), test asserts the shapes; W&B files replaced. The runner bug is still there for any future dynamic-shape file (worth a one-line fix or a note to the club)
+- **Arm B's targets froze on the fake robot** (dry run: the first target held for 589 steps). Cause: `booster_deploy`'s `CpuOnnxRunner` (Booster's original code) wraps the first call's output and keeps returning it when the ONNX output shape isn't fixed; my export had a dynamic batch. Fix on our side: `to_onnx.py` exports a fixed batch of 1 like mjlab's (`--dynamic-batch` to opt in), test asserts the shapes; W&B files replaced. The runner is shared club code: left as is (Boston 12-20); our exports avoid it
 
 ### Results (booster_deploy, `checkpoints/nabla_obs122.onnx`, not in git)
 - `tests/test_gesture_tracking.py` 2 passed; golden file regenerated = identical (Arm B uses `y1r48dhc`'s observation unchanged)
@@ -528,7 +528,7 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
   - [me] GMR's arm-behind-the-body IK-start bug (14 severe clips here, 84 in BEAT2): fix in `gmr_retarget.py` (seed / reject the flipped solution); contacts on those spans come back once the arm is in front
   - [me] 6 Hz low-pass on head + arms in the clean stage; video QC calibration (robust-z flags are batch-relative)
   - [me] Labels (G2b): self-adaptors (finger counting shows up as hand–hand contact, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
-  - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic, once it is the training default** (Boston 12-19: no new mjlab GPU training): BEAT2 + `presenter-v1` + more courses
+  - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic** (the training default since 12-20: no new mjlab GPU training): BEAT2 + `presenter-v1` + more courses
   - [me] Gemini loop (`logs/gesture/presenter/gemini/loop.sh`, restarted 12-19, log `run_daily.log`) reviews every 6 h until all 31 courses are done; then [you] mark picks on `logs/gesture/presenter/shortlist/index.html` and choose the courses to scale to (~33 GPU-hours per 30-lecture course)
   - [you] tell the club member about the 12-11 hang (if not done)
 - **Step 9 progress (2026-12-19 evening entry):** 9.0, C3a, C1, P5 draft and the length round done. Next:
@@ -539,7 +539,7 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
   - [you] P6 the deck (I draft an outline + notes from the log); C4 memory stays in the companion track (D7)
 - [me] V1 frame source (webcam, 544×488 test frames), V2 YOLO-pose + ByteTrack, V3 gaze controller → head offsets (audience mode), V4 screen position, V5 hand raise + questioner, V6 `sim2sim` with held gaze offsets
 - **W2 ∇Mimic (`plans/nablamimic_plan.md`, `nabla/README.md`): done 2026-12-20, both arms pass the gate** (log 2026-12-19 night: Arm B = our 122 inputs, hands 1.56 vs 3.82 cm, sim2sim with delay 194/194, `y1r48dhc`'s quality in ~7 min vs 169)
-  - **Arm B ready for the robot** (2026-12-20: W&B `rx07jnc3`, `booster_deploy` checks + fake-robot rehearsals pass): `robot_session_plan.md` stage 9 at the next robot time. [me] optional: fix `booster_deploy`'s `CpuOnnxRunner` dynamic-shape bug (or tell the club)
+  - **Arm B ready for the robot** (2026-12-20: W&B `rx07jnc3`, `booster_deploy` checks + fake-robot rehearsals pass): `robot_session_plan.md` stage 9 at the next robot time.
   - [me] optional: a hand-to-hand gap (1–2 cm) in the K1 task's self-contact, if hands touching on clasped gestures is unwanted on the robot; Arm A deploy needs the live stream 0.2 s ahead + Trunk height / velocity (own plan); G1 Gate 0 run
   - [you] optional: report the NablaEngine 1.0.5 kinematics bug (3-children stride in `g1_engine/kinematics.py`) to its authors; I can draft the issue
 - [me] W1 Walking-mode handover rehearsed on `scripts/fake_robot.py`
