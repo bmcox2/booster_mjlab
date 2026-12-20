@@ -518,18 +518,47 @@ Diagnosis (with GVHMR's in-camera orientation and a reference panel):
 - Arm B runs in `booster_deploy` unchanged once the ONNX has fixed shapes; on the fake robot it tracks 2–3× tighter with the same stability. Watch on the robot: the first second (0.32 rad first target) and the ankles (higher ankle-roll torque)
 - A dry run catches what eval / sim2sim can't (the deploy runner's own code): always do one before calling a policy ready
 
+## 2026-12-20 (later): track G scale-up: `presenter-v2` picked (12 speakers, 58 lectures); download, shot filter and GVHMR queue running
+
+### Setup
+- Status check: the `presenter-v1` eval with `y1r48dhc` never finished (laptop dGPU down again → CPU run; `logs/eval/presenter-v1_cpu.log` stops after setup, no JSON)
+- **How many speakers** (Boston asked): ~10–12 for a working system. The tracker needs range of motion more than people (BEAT2 has 30), a fair test needs 2–3 unseen speakers, G3 stats ~8–10, a learned generator / paper 15–30. Boston: start with 10–12, he watches the videos later
+- **Course review by Claude:** one contact sheet per course (15 frames: 3 lectures × 5, 30 s apart) from the Gemini review clips → `logs/gesture/presenter/sheets/<course>.png` (31 courses). Good: 15.S12 Gensler, 6.0002 Guttag, 6.0001 Bell, 3.091 Grossman, 14.01 Gruber, Yale PLSC 114 Smith, CS106B; more speakers: STS.050, 15.401 Lo, MAS.S62 Dryja, 15.S50, 15.031J; special use: 24.900 (walking only), 6.849 (pointing only), 15.S21, Yale Shiller, 14.73; no: chalkboard-heavy (3.091SC, 5.95J, 6.034, 6.S095, 7.012, 7.016), slides-only / tiny (1.258J, 16.412, 16.687, 6.S897), CMS.611, HS Leadership, IDS.333, Yale Death (sits on the desk)
+- **Who teaches which lecture** (5 frames per lecture pulled straight from archive.org with ffmpeg seeks): 6.0001 = Bell 1–5, 7–9, Guttag 6, 10–12; 6.0002 = all Guttag; MAS.S62 = Dryja except 1, 4, 7, 8, 24 (Narula / guests); 15.S50 = ~5 speakers (A: 1, 3–5; B: 2; 6; C: 7; 8)
+- **`tools/datasets/presenter_v2.toml`**: 9 train speakers × 6 lectures (`101_zelenski` pilot + 4, `102_gensler`, `103_guttag`, `104_bell`, `105_grossman`, `106_gruber`, `107_smith`, `108_lo`, `109_dryja`) + held out **all of 15.S50** (`110_pokera` 4–5, `111_pokerb` 2, `112_pokerc` 7). **`max_kept_min = 75`** per speaker (Boston, to finish sooner). Licenses per speaker (CC BY-NC-SA 3.0 / 4.0)
+- New tools: `tools/presenter_fetch.py` (spec `source_url` pattern or `sources` list → `raw/<course>/<course>-lectureNN.mp4`, renamed because `lecture_id` takes the last number in the name, + `SHA256SUMS`, `SOURCES.tsv`); `tools/presenter_shots_all.py` (shot filter over a spec, waits for downloads, `--workers 3 --threads 6`); `tools/presenter_hmr_queue.py` (per speaker: wait for its shot lists → `presenter_batch.py --speakers <id> --stages takes`, retries if the club PC has no room). `presenter_batch.py`: `--speakers`, spec `max_kept_min` (`select_shots`: shots with a GVHMR result first, then one per lecture in turn); tests `tests/test_presenter_batch.py` (3 pass)
+- `build_v2/hmr/` seeded with copies of the pilot's 124 GVHMR results (L25 / L26)
+- All started detached (no tmux on the laptop): `bash logs/gesture/presenter/v2/run.sh`; logs `logs/gesture/presenter/v2/{fetch,shots,hmr}.log`
+
+### Results (so far)
+- Downloads: 58/58 lectures (~12 GB, archive.org 360p, Stanford 480p ~5 MB/s per file)
+- Shot filter: 3 lectures at a time ≈ 2 min of video per minute (~810 s per 8.9 video-min per worker) → ~53 h of video ≈ 26–28 h, ETA ~Dec 21 evening. GVHMR (club PC) from ~Zelenski's shot lists on: ~35–50 GPU-h with the cap; `presenter-v2` ETA ~Dec 22–23
+
+### Problems & fixes
+- **Laptop on Power Saver** (CPU ~600 MHz at 44 °C): the shot filter ran 3× slower than the pilot. Boston switched to Balanced (~2.7–2.9 GHz, ~80 °C)
+- The first preview of the shot filter on all 186 Gemini clips (6–10 h) was stopped, and a background run died with the previous session: long jobs now run under `setsid nohup` and resume when restarted
+- ffmpeg in a `while read` loop swallowed the list on stdin: `-nostdin`
+- Club PC: another member's Isaac jobs use 4 GB / 64% of the GPU; **disk 99% full (18 GB free)**. Room for GVHMR (thresholds 8 GB RAM / 8 GB GPU); our shot videos are deleted after each run
+- Gemini review loop stopped with a laptop reboot (15/31 reviewed); not needed now that v2 is picked
+
+### Takeaways
+- GVHMR on the shared club PC is the bottleneck, not downloads or the laptop: capping kept minutes per speaker is the cheap lever (about halves the GPU time)
+- Hold out whole courses, not single lectures: speaker identity in multi-lecturer courses is uncertain, a course boundary can't leak
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W3 (walk + gesture policy, trained in ∇Mimic: W2 passed its gate 2026-12-20) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
 **0. Presenter (`plans/presenter_plan.md`)**
 - **Step 9 has a detailed plan: `plans/presentation_plan.md` (2026-12-11).** Order: 9.0 setup → C3a probe baseline → C1 card + caching → P5 facts → P1 deck → P2 viewer → P3a script + rehearsal → P3b controller → C2 presenter body → P4 Q&A → exit runs; in parallel from week 1, **track G** (openly licensed lecture videos → shot filter → GVHMR → presenter library, gestures, stats) and **track S** (turn / walk clips → tracker trained to step while gesturing on the club PC → moves in the generator; handover fallback). [you] decisions D1–D11, fact-check P5, build the deck (P6)
-- **Track G now (pilot + clean stage done 2026-12-19, log entries that day):**
-  - [me] Read the v1 eval when it finishes (`logs/eval/y1r48dhc_model_5999_presenter-v1-train.json`, laptop CPU) and compare per clip with v0's; if pivot clips fail, slower pivots. Optional GPU rerun on the club PC when it's free (data in `~/bmcox2/presenter_eval/`)
+- **Track G now (pilot + clean stage 2026-12-19; `presenter-v2` started 2026-12-20, log entries those days):**
+  - [me] Score presenter clips on the club PC GPU (the laptop CPU run of v1 died): `y1r48dhc` vs ∇Mimic Arm B `rx07jnc3` on `presenter-v1` now, on `presenter-v2` train + heldout once built; if pivot clips fail, slower pivots
   - [me] GMR's arm-behind-the-body IK-start bug (14 severe clips here, 84 in BEAT2): fix in `gmr_retarget.py` (seed / reject the flipped solution); contacts on those spans come back once the arm is in front
   - [me] 6 Hz low-pass on head + arms in the clean stage; video QC calibration (robust-z flags are batch-relative)
   - [me] Labels (G2b): self-adaptors (finger counting shows up as hand–hand contact, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
-  - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic** (the training default since 12-20: no new mjlab GPU training): BEAT2 + `presenter-v1` + more courses
-  - [me] Gemini loop (`logs/gesture/presenter/gemini/loop.sh`, restarted 12-19, log `run_daily.log`) reviews every 6 h until all 31 courses are done; then [you] mark picks on `logs/gesture/presenter/shortlist/index.html` and choose the courses to scale to (~33 GPU-hours per 30-lecture course)
+  - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic** (the training default since 12-20: no new mjlab GPU training): BEAT2 + `presenter-v2` (12 speakers, being built)
+  - **`presenter-v2` running** (shot filter ~Dec 21 evening, GVHMR ~Dec 22–23): [me] watch `logs/gesture/presenter/v2/{shots,hmr}.log`; if anything stopped, `bash logs/gesture/presenter/v2/run.sh` resumes. Keep the laptop on Balanced + plugged in. After Zelenski's shot lists: check the kept fraction and revise the GVHMR ETA
+  - [me] When `hmr.log` says "queue finished": `uv run python tools/presenter_batch.py --spec tools/datasets/presenter_v2.toml` over all speakers (segment → … → combine), QC report, then the ∇Mimic pilot on BEAT2 + `presenter-v2` (held out = the 15.S50 speakers)
+  - [you] watch the picked courses when convenient (`logs/gesture/presenter/sheets/`, clips `logs/gesture/presenter/gemini/clips/<course>/`); a dropped speaker is just removed from the spec before the final batch run
   - [you] tell the club member about the 12-11 hang (if not done)
 - **Step 9 progress (2026-12-19 evening entry):** 9.0, C3a, C1, P5 draft and the length round done. Next:
   - [you] **5-minute live chat** (`cd speech && uv run python -m speech.loop --hands-free`): natural, not clipped? stories still stories? (closes C1)

@@ -432,6 +432,19 @@ All in `gesture live`, sent once at the start with `POST /style {"name": "presen
   Gemini watching 6 × 3-min clips per course: `tools/presenter_gemini_review.py` (`clips` → `review` → `rank`, prompt
   `tools/prompts/presenter_review.md`, output `logs/gesture/presenter/gemini/ranking.md`). The Internet Archive copies
   are **360p only** (Stanford 480p), so medium framings beat tiny full-body wide shots.
+- **Picks for `presenter-v2` (2026-12-20; Boston: start with 10–12 speakers, check the videos later):** how many speakers
+  is enough depends on the use. The tracker needs range of motion more than people (BEAT2 already has 30), the test
+  needs 2–3 unseen speakers, G3 stats ~8–10, a learned generator / paper 15–30. So **12 speakers: 9 train × 6 lectures
+  + 3 held out**, **capped at 75 min of kept shots per speaker** (spec `max_kept_min`; shots with GVHMR results
+  first, then one per lecture in turn; ~halves the GPU time), ≥ 15 speakers later only for the paper angle.
+  Train: Zelenski (CS106B, pilot + 4), Gensler (15.S12), Guttag (6.0002), Bell (6.0001 lectures 1–5, 8), Grossman
+  (3.091), Gruber (14.01), Smith (Yale PLSC 114), Lo (15.401), Dryja (MAS.S62). Held out: **all of 15.S50** (poker;
+  three different speakers, lectures 2, 4–5, 7), so no held-out footage can leak. Who teaches which lecture was checked
+  from frames (6.0001: Guttag teaches 6, 10–12; MAS.S62: Narula / guests 1, 4, 7, 8, 24). Left out for now: STS.050 /
+  15.031J (several unnamed speakers), 15.S21 (tight close-ups), 24.900 (too small; track S only), 6.849 (pointing
+  only). Contact sheets `logs/gesture/presenter/sheets/<course>.png` (15 frames / course). Spec
+  `tools/datasets/presenter_v2.toml`; download `tools/presenter_fetch.py`, shot filter `tools/presenter_shots_all.py`,
+  GVHMR per speaker `tools/presenter_hmr_queue.py`, all three started by `logs/gesture/presenter/v2/run.sh`.
 - **Filter** (`tools/presenter_shots.py`, automatic): scene cuts (PySceneDetect) → person detection + 2D pose
   (YOLO-pose, which step 10 needs anyway) → keep shots that are **≥ 5 s long, show one main person ≥ ~40% of the
   frame height, with no zoom or cut**. Slow panning is fine (GVHMR estimates the camera's rotation); zooms are not.

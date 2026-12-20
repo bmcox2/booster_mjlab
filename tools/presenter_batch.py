@@ -2,7 +2,8 @@
 
 Stages (each cached by file times; `--stages X` runs up to and including X):
   cut       kept shots (tools/presenter_shots.py output in <data_dir>/shots/<course>/L<nn>.json) → one mp4 per shot
-            (= one "take") + 16 kHz mono wav, under <out_dir>/cut, <out_dir>/audio; index <out_dir>/takes.json
+            (= one "take") + 16 kHz mono wav, under <out_dir>/cut, <out_dir>/audio; index <out_dir>/takes.json.
+            Spec `max_kept_min` caps each speaker's shots (select_shots: GVHMR-done first, then round robin)
   hmr       GVHMR on the club PC (tools/gvhmr_run.py in GVHMR's venv): copy shots over, check free RAM / GPU first,
             run at low priority, copy results back to <out_dir>/hmr/<take>/, remove our shot videos there
   takes     GVHMR's smpl_params_global → AMASS-style npz per take (Y-up as GVHMR writes it; beat2_to_gmr's up-axis
@@ -79,31 +80,72 @@ def probe_fps(video: Path) -> float:
 
 # ---------------------------------------------------------------------------------------- cut
 
+def select_shots(cands: list[tuple], sp: dict, out: Path, cap_s: float) -> list[tuple]:
+    """Pick a speaker's shots up to cap_s seconds (spec `max_kept_min`): shots whose GVHMR result already exists
+    first (free), then one shot from each lecture in turn (round robin, each lecture in time order), so every lecture
+    contributes. Returns them in the original (lecture, time) order. A shot that would pass the cap still goes in:
+    the total ends at most one shot over."""
+    def take_of(c):
+        return f"{sp['id']}_{lecture_id(c[0])}_{c[2]['shot']}"
+
+    done = [c for c in cands if (out / "hmr" / take_of(c) / "hmr4d_results.pt").exists()]
+    done_ids = {id(c) for c in done}
+    queues: dict[str, list] = {}
+    for c in cands:
+        if id(c) not in done_ids:
+            queues.setdefault(c[0], []).append(c)
+    order = done[:]
+    while any(queues.values()):
+        for lec in list(queues):
+            if queues[lec]:
+                order.append(queues[lec].pop(0))
+    chosen, total = [], 0.0
+    for c in order:
+        if total >= cap_s:
+            break
+        chosen.append(c)
+        total += c[2]["dur"]
+    rank = {id(c): i for i, c in enumerate(cands)}
+    return sorted(chosen, key=lambda c: rank[id(c)])
+
+
 def cut(spec: dict, args) -> list[dict]:
     out = spec["out_dir"]
     (out / "cut").mkdir(parents=True, exist_ok=True)
     (out / "audio").mkdir(parents=True, exist_ok=True)
     takes = []
+    cap = spec.get("max_kept_min")
     for sp in spec["speaker"]:
+        cands = []  # (lecture file, shot list path, shot)
         for lec in sp["lectures"]:
             raw = spec["data_dir"] / "raw" / sp["course"] / lec
             shots_json = spec["data_dir"] / "shots" / sp["course"] / f"{lecture_id(lec)}.json"
             if not shots_json.exists():
                 sys.exit(f"[cut] no shot list {shots_json}: run tools/presenter_shots.py on {raw} first")
-            fps = probe_fps(raw)
-            for s in json.loads(shots_json.read_text())["shots"]:
-                take = f"{sp['id']}_{lecture_id(lec)}_{s['shot']}"
-                mp4, wav = out / "cut" / f"{take}.mp4", out / "audio" / f"{take}.wav"
-                if args.force or not bb.newer(mp4, shots_json):
-                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['start']:.3f}", "-i", str(raw),
-                                    "-t", f"{s['dur']:.3f}", "-an", "-c:v", "libx264", "-crf", "18", "-preset", "fast",
-                                    str(mp4)], check=True)
-                if args.force or not bb.newer(wav, shots_json):
-                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['start']:.3f}", "-i", str(raw),
-                                    "-t", f"{s['dur']:.3f}", "-vn", "-ac", "1", "-ar", "16000", str(wav)], check=True)
-                takes.append(dict(take=take, speaker=sp["id"], set=sp["set"], course=sp["course"], lecture=lec,
-                                  start=s["start"], end=s["end"], framing=s["framing"], static=s["static"],
-                                  person_h=s["person_h"], src_fps=fps))
+            cands += [(lec, shots_json, s) for s in json.loads(shots_json.read_text())["shots"]]
+        if cap:
+            chosen = select_shots(cands, sp, out, cap * 60)
+            total = sum(s["dur"] for _, _, s in cands) / 60
+            print(f"[cut] {sp['id']}: {sum(s['dur'] for _, _, s in chosen) / 60:.1f} of {total:.1f} kept min "
+                  f"(cap {cap})")
+            cands = chosen
+        fps_of = {}
+        for lec, shots_json, s in cands:
+            raw = spec["data_dir"] / "raw" / sp["course"] / lec
+            if lec not in fps_of:
+                fps_of[lec] = probe_fps(raw)
+            take = f"{sp['id']}_{lecture_id(lec)}_{s['shot']}"
+            mp4, wav = out / "cut" / f"{take}.mp4", out / "audio" / f"{take}.wav"
+            if args.force or not bb.newer(mp4, shots_json):
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['start']:.3f}", "-i", str(raw),
+                                "-t", f"{s['dur']:.3f}", "-an", "-c:v", "libx264", "-crf", "18", "-preset", "fast",
+                                str(mp4)], check=True)
+            if args.force or not bb.newer(wav, shots_json):
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['start']:.3f}", "-i", str(raw),
+                                "-t", f"{s['dur']:.3f}", "-vn", "-ac", "1", "-ar", "16000", str(wav)], check=True)
+            takes.append(dict(take=take, speaker=sp["id"], set=sp["set"], course=sp["course"], lecture=lec,
+                              start=s["start"], end=s["end"], framing=s["framing"], static=s["static"],
+                              person_h=s["person_h"], src_fps=fps_of[lec]))
     (out / "takes.json").write_text(json.dumps(takes, indent=1))
     mins = sum(t["end"] - t["start"] for t in takes) / 60
     print(f"[cut] {len(takes)} takes, {mins:.1f} min")
@@ -381,8 +423,16 @@ def main() -> None:
     ap.add_argument("--redo-from", choices=STAGES, default=None, help="redo this stage and the ones after it only")
     ap.add_argument("--upload", action="store_true")
     ap.add_argument("--exclude", default=None, help="none / severe / flagged (default: the spec's [qc] exclude)")
+    ap.add_argument("--speakers", nargs="+", default=None,
+                    help="only these speaker ids (e.g. to start GVHMR on speakers whose shot lists are done); "
+                         "takes.json / qc / combine then cover only them, so finish with a run over all speakers")
     args = ap.parse_args()
     spec = load_spec(args.spec)
+    if args.speakers:
+        unknown = set(args.speakers) - {sp["id"] for sp in spec["speaker"]}
+        if unknown:
+            sys.exit(f"--speakers: not in the spec: {sorted(unknown)}")
+        spec["speaker"] = [sp for sp in spec["speaker"] if sp["id"] in args.speakers]
     spec["out_dir"].mkdir(parents=True, exist_ok=True)
     stop = STAGES.index(args.stages)
     redo = STAGES.index(args.redo_from) if args.redo_from else len(STAGES)
