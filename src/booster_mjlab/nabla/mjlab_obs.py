@@ -9,6 +9,9 @@ The policy saw, in ∇PO (nablapo ``tasks/tracking/env.py``; booster_nabla ``k1t
 - goal: reference features of the current frame and the next 9 (``reference.py``) + the reference Trunk orientation
   in the robot Trunk frame (6).
 
+Arm B (``obs = "obs122"``, our deployable tracker's information) is the same with one history row and one reference
+frame of [joint angles - default pose, joint velocities x 0.2] (44).
+
 "Current frame" lines up with mjlab: after each step ``MotionCommand.time_steps`` is the reference frame the robot is
 scored against, as ∇PO's ``state.index``. The clips are known in advance in eval, so the look-ahead reads the motion
 file. Actions become setpoints clip(default + scale * action, ctrl range) and are handed to mjlab's joint-position
@@ -25,7 +28,6 @@ from mjlab.utils.lab_api.math import matrix_from_quat, quat_conjugate, quat_mul
 from booster_mjlab.nabla.policy import Control, NablaActor
 from booster_mjlab.nabla.reference import FUTURE, clip_features, last_frames
 
-HIST = 10
 JOINT_VEL_SCALE = 0.2
 ANG_VEL_SCALE = 0.5
 
@@ -36,8 +38,11 @@ class NablaMjlabPolicy:
 
     def __init__(self, actor: NablaActor, spec: dict, env, cmd, device: str):
         obs = spec["observation"]
-        if spec.get("task", {}).get("obs") != "native" or int(obs.get("history_len", 0)) != HIST:
-            raise ValueError(f"only the native K1 observation is supported, got {spec.get('task')}")
+        self.variant = spec.get("task", {}).get("obs")
+        if self.variant not in ("native", "obs122"):
+            raise ValueError(f"unknown K1 observation variant in {spec.get('task')}")
+        self.hist_n = int(obs["history_len"])
+        self.future = FUTURE if self.variant == "native" else 1
         self.actor = actor.to(device).eval()
         self.env, self.cmd, self.device = env, cmd, device
         self.robot = cmd.robot
@@ -69,13 +74,18 @@ class NablaMjlabPolicy:
         jp = m.joint_pos[:, self.from_robot].cpu().numpy()
         jv = m.joint_vel[:, self.from_robot].cpu().numpy()
         k = cmd.motion_anchor_body_index
-        feat = clip_features(jp, jv, m.body_pos_w[:, k].cpu().numpy(), m.body_quat_w[:, k].cpu().numpy(),
-                             cmd.clip_lengths.cpu().numpy(), q0=self.q0.cpu().numpy(), dt=env.step_dt)
+        if self.variant == "native":
+            feat = clip_features(jp, jv, m.body_pos_w[:, k].cpu().numpy(), m.body_quat_w[:, k].cpu().numpy(),
+                                 cmd.clip_lengths.cpu().numpy(), q0=self.q0.cpu().numpy(), dt=env.step_dt)
+        else:
+            feat = np.concatenate([jp - self.q0.cpu().numpy(), jv * JOINT_VEL_SCALE], 1).astype(np.float32)
+        if self.future * feat.shape[1] + 6 != int(obs["goal_dim"]):
+            raise ValueError(f"goal size {obs['goal_dim']} != {self.future} frames x {feat.shape[1]} + 6")
         self.feat = torch.from_numpy(feat).to(device)
         self.last = torch.from_numpy(last_frames(cmd.clip_lengths.cpu().numpy())).to(device)
-        self.ahead = torch.arange(FUTURE, device=device)
+        self.ahead = torch.arange(self.future, device=device)
         n = cmd.num_envs
-        self.hist = torch.zeros(n, HIST, int(obs["hist_dim"]) // HIST, device=device)
+        self.hist = torch.zeros(n, self.hist_n, int(obs["hist_dim"]) // self.hist_n, device=device)
         self.applied = torch.zeros(n, len(names), device=device)
 
     # ------------------------------------------------------------------ observation
@@ -99,7 +109,7 @@ class NablaMjlabPolicy:
             env_ids = torch.arange(self.cmd.num_envs, device=self.device)
         self.applied[env_ids] = 0.0
         p0 = self.proprio(self.applied)[env_ids]
-        self.hist[env_ids] = p0[:, None, :].expand(-1, HIST, -1)
+        self.hist[env_ids] = p0[:, None, :].expand(-1, self.hist_n, -1)
 
     def after_step(self, dones: torch.Tensor) -> None:
         p = self.proprio(self.applied)

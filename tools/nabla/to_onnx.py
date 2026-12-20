@@ -14,6 +14,10 @@ directory from ``nablapo-export-policy``. Output directory (default ``logs/nabla
 
 The ONNX network is checked against the torch module on random inputs before it is written out.
 
+Arm B policies (``obs = "obs122"``) export with y1r48dhc's exact input instead: the 122 terms in its order and names
+(observation_format = mjlab-obs122), ∇PO's rescaling and setpoint clip inside the network, output = the applied action
+(target = default + scale * action). booster_deploy's k1_gesture_* tasks and sim2sim run it like y1r48dhc's file.
+
     uv run python tools/nabla/to_onnx.py ~/robotics/data/nabla/runs/full_native_dr_1219/ckpt/actor_005000.npz
 """
 
@@ -30,7 +34,7 @@ import onnxruntime as ort
 import torch
 
 from booster_mjlab.deploy.policy import TrackingPolicy
-from booster_mjlab.nabla.policy import Control, FlatObsActor, NablaActor, load_actor
+from booster_mjlab.nabla.policy import OBS122_TERMS, Control, FlatObsActor, NablaActor, Obs122Actor, load_actor
 
 
 def attach_metadata(path: Path, metadata: dict) -> None:
@@ -61,12 +65,17 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     spec = af.spec
     obs, robot = spec["observation"], spec["robot"]
-    if spec.get("task", {}).get("obs") != "native":
-        raise SystemExit(f"observation {spec.get('task')}: only the native K1 observation is exported for now")
+    variant = spec.get("task", {}).get("obs")
+    if variant not in ("native", "obs122"):
+        raise SystemExit(f"unknown observation variant {spec.get('task')}")
     ctl = Control.from_spec(spec)
 
-    net = FlatObsActor(NablaActor(af, "fp32")).eval()
-    dim = int(obs["hist_dim"]) + int(obs["goal_dim"])
+    if variant == "native":
+        net = FlatObsActor(NablaActor(af, "fp32")).eval()
+        dim = int(obs["hist_dim"]) + int(obs["goal_dim"])
+    else:
+        net = Obs122Actor(NablaActor(af, "fp32"), spec).eval()
+        dim = sum(d for _, d in OBS122_TERMS)
     onnx_path = out / "policy.onnx"
     torch.onnx.export(net, (torch.zeros(1, dim),), str(onnx_path), input_names=["obs"], output_names=["actions"],
                       dynamic_axes={"obs": {0: "batch"}, "actions": {0: "batch"}}, opset_version=17, dynamo=False)
@@ -98,6 +107,16 @@ def main() -> None:
         "nabla_wall_s": float(af.meta.get("wall_s", -1)),
         "nabla_actor": str(af.meta.get("actor", "unknown")),
     }
+    if variant == "obs122":  # y1r48dhc's input layout; the clip is inside the network
+        for k in ("nabla_history_terms", "nabla_history_length", "nabla_future_frames"):
+            meta.pop(k)
+        meta.update({
+            "observation_format": "mjlab-obs122",
+            "policy_outputs": "actions (joint target = default_joint_pos + action_scale * action; ∇PO's setpoint clip "
+                              "is applied inside the network)",
+            "observation_names": [n for n, _ in OBS122_TERMS],
+            "observation_dims": [float(d) for _, d in OBS122_TERMS],
+        })
     attach_metadata(onnx_path, meta)
 
     # The ONNX file computes what the torch module does.

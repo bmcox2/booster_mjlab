@@ -194,3 +194,57 @@ class Control:
         f = lambda v: np.broadcast_to(np.asarray(v, np.float64), (n,)).copy()  # noqa: E731
         return cls(list(spec["robot"]["joint_names"]), f(c["action_origin"]), f(c["action_scale"]), f(lo), f(hi),
                    float(c.get("dt", 0.02)))
+
+
+# y1r48dhc's 122 inputs (Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation, deploy/observation.py), in its order.
+OBS122_TERMS = (("command", 44), ("motion_anchor_ori_b", 6), ("base_ang_vel", 3), ("joint_pos", 22),
+                ("joint_vel", 22), ("actions", 22), ("projected_gravity", 3))
+# motion_anchor_ori_b stores columns 0-1 of the rotation row by row (r00 r01 r10 r11 r20 r21); ∇PO column by column.
+ROW_TO_COLUMN = (0, 2, 4, 1, 3, 5)
+
+
+class Obs122Actor(nn.Module):
+    """An Arm B (``obs = "obs122"``) actor behind y1r48dhc's exact input: ``forward(obs122) -> action``.
+
+    Inside: ∇PO's history row [joint_pos, joint_vel x 0.2, base_ang_vel x 0.5, projected_gravity, actions] and goal
+    [command joints - default pose, command velocities x 0.2, anchor orientation column by column]; then ∇PO's setpoint
+    clip, returned as the action that reaches it ((clip(q0 + s a) - q0) / s). So an mjlab-style consumer
+    (target = default + scale * action; last action = this output) applies exactly what the policy trained with, and
+    ``actions`` in the next input is ∇PO's previous applied action.
+    """
+
+    def __init__(self, actor: NablaActor, spec: dict):
+        super().__init__()
+        if spec.get("task", {}).get("obs") != "obs122":
+            raise ValueError(f"not an obs122 policy: {spec.get('task')}")
+        nu = len(spec["robot"]["joint_names"])
+        if nu != 22 or actor.hist_dim != 3 * nu + 6 or actor.goal_dim != 2 * nu + 6:
+            raise ValueError(f"unexpected sizes: {nu} joints, history {actor.hist_dim}, goal {actor.goal_dim}")
+        self.actor = actor
+        ctl = Control.from_spec(spec)
+        f = lambda v: torch.tensor(np.asarray(v), dtype=torch.float32)  # noqa: E731
+        self.register_buffer("q0", f(spec["robot"]["default_pose"]))
+        self.register_buffer("origin", f(ctl.origin))
+        self.register_buffer("scale", f(ctl.scale))
+        self.register_buffer("lo", f(ctl.lo))
+        self.register_buffer("hi", f(ctl.hi))
+        self.register_buffer("perm", torch.tensor(ROW_TO_COLUMN))
+        self.nu = nu
+
+    def split(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """obs122 -> (∇PO history row, ∇PO goal)."""
+        n = self.nu
+        cmd_q, cmd_v = x[..., :n], x[..., n : 2 * n]
+        ori = x[..., 2 * n : 2 * n + 6]
+        o = 2 * n + 6
+        ang, jp = x[..., o : o + 3], x[..., o + 3 : o + 3 + n]
+        jv, act = x[..., o + 3 + n : o + 3 + 2 * n], x[..., o + 3 + 2 * n : o + 3 + 3 * n]
+        grav = x[..., o + 3 + 3 * n : o + 6 + 3 * n]
+        hist = torch.cat([jp, jv * 0.2, ang * 0.5, grav, act], -1)
+        goal = torch.cat([cmd_q - self.q0, cmd_v * 0.2, ori[..., self.perm]], -1)
+        return hist, goal
+
+    def forward(self, obs: torch.Tensor) -> torch.Tensor:
+        a = self.actor(*self.split(obs))
+        target = torch.minimum(torch.maximum(self.origin + self.scale * a, self.lo), self.hi)
+        return (target - self.origin) / self.scale

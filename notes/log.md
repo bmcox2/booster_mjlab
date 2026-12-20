@@ -448,6 +448,31 @@ Diagnosis (with GVHMR's in-camera orientation and a reference panel):
 - Haiku treats sentence limits as targets; a total word count plus a short reminder after the user's message works
 - Remaining: after30 in-character 4.25–4.29 (bar 4.3), "I can compare candidates' positions" (no internet), body facts stacked on "who are you" now and then
 
+## 2026-12-19 (night): ∇Mimic full run with y1r48dhc's randomization; phase 5 tools; phase 6 comparison
+
+### Setup
+- Run `~/bmcox2/nabla/runs/full_native_dr_1219` (club PC, Arm A = ∇PO's own inputs, 256 envs, everything `y1r48dhc` trains with: torque-speed limits, pushes, PD-gain scale, pseudo-inertia, command delay, friction, encoder bias, hand-end points): 10,676 updates in 78 min (1.3 h cap), peak 15.0 GB; ∇PO's evaluator 194/194 heldout-val (0.994)
+- Phase 5 (commit `1166f3a`): `eval-tracking --nabla-policy`, `tools/nabla/to_onnx.py`, `deploy/nabla_observation.py`, `tests/test_nabla.py`; phase 6 by `tools/nabla/phase6_eval.sh` (~15 min on the 5070 Ti)
+
+### Results (our referee: mjlab, randomized robots, 50 rollouts per clip; final checkpoint vs `y1r48dhc` rerun)
+| | ∇PO (78 min) | `y1r48dhc` (~78 min PPO) |
+|---|---|---|
+| heldout-val clips passing | 193/194 (9699/9700) | 193/194 (9699/9700) |
+| hands cm / body cm | **0.97** / 0.84 | 3.82 / 1.05 |
+| arm / head / leg joints deg | **0.94 / 1.15** / 2.15 | 4.54 / 4.50 / 2.18 |
+| drift cm | 3.6 | 3.4 |
+| heldout-val with pushes | 193/194 (9699/9700) | 194/194 (9700/9700) |
+| val:v1 | **470/472**, hands 1.08 | 467/472, hands 4.57 |
+| self-contact (any) | 0.14% of steps (one clip `ayana_0_12_12_t35-49` 27%; 20/472 val:v1 clips any) | 0.00% |
+
+- Curve (heldout-val, 10 rollouts): 7.5 min 193/194 hands 1.55 · 15 min 191/194 1.14 · 22 min **194/194** 1.15 · 44 min 194/194 0.99 · 78 min 193/194 0.98; legs 3.7 → 2.1 deg
+- Same shared failure clip on heldout-val (`kieks_0_9_9_t19-38`, 1 of 50 rollouts each)
+
+### Takeaways
+- **Gate:** better = yes on clips, hands, val:v1 and pushes (same rollout count). Self-contact checked (`tools/nabla/contact_video.py` → `logs/nabla/videos/ayana_0_12_12_t35-49_contacts.mp4`, reference | ∇PO | `y1r48dhc`): **all 217 contact steps are the two hand-end balls touching** while the speaker clasps her hands in front of her chest (the reference's hands touch on 1 step; `y1r48dhc` keeps them a few cm apart); nothing goes into the torso. `sim2sim` with delay isn't wired for Arm A yet.
+- **Arm B full run started** 22:38 (`runs/full_obs122_dr_1219`, `~/bmcox2/nabla/tools/full_b.sh`, tmux `nabla_b`, same settings / 1.3 h cap) Efficient = yes: `y1r48dhc`'s level within 7.5–22 min vs ~78 min
+- The hands are ~4× tighter. Likely the 0.2 s look-ahead (no lag behind the reference): deploying Arm A means the live stream must run 0.2 s ahead and carry the Trunk height / velocity
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike: K1 port built 2026-12-11, pilot next; then the walk + gesture policy) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 

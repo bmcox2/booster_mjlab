@@ -24,15 +24,17 @@ NU = 22
 HIST_DIM, GOAL_DIM = 10 * (3 * NU + 6), 10 * 54 + 6
 
 
-def _spec(hidden=(16, 8), latent=4, tail=6, q0=None, scale=None, names=None):
+def _spec(hidden=(16, 8), latent=4, tail=6, q0=None, scale=None, names=None, variant="native"):
     names = names or [f"j{i}" for i in range(NU)]
     q0 = np.zeros(NU) if q0 is None else q0
     scale = np.full(NU, 0.3) if scale is None else scale
     return {
-        "format": "nablapo.policy/1", "task": {"name": "k1track", "obs": "native"},
+        "format": "nablapo.policy/1", "task": {"name": "k1track", "obs": variant},
         "robot": {"joint_names": list(names), "default_pose": [float(v) for v in q0], "kp": [20.0] * NU,
                   "kd": [2.0] * NU},
-        "observation": {"history_len": 10, "hist_dim": HIST_DIM, "goal_dim": GOAL_DIM, "decoder_tail": tail,
+        "observation": {"history_len": 10 if variant == "native" else 1,
+                        "hist_dim": HIST_DIM if variant == "native" else 3 * NU + 6,
+                        "goal_dim": GOAL_DIM if variant == "native" else 2 * NU + 6, "decoder_tail": tail,
                         "history": [], "goal": [{"name": "ref_frames", "dim": 540}, {"name": "anchor_ori", "dim": 6}]},
         "network": {"family": "enc_dec", "hidden": list(hidden), "latent": latent, "decoder_tail": tail,
                     "activation": "silu", "norm": "ln1p", "input_norm": False},
@@ -45,8 +47,9 @@ def _params(spec, seed=0):
     rng = np.random.default_rng(seed)
     net = spec["network"]
     hid, lat, tail = net["hidden"], net["latent"], net["decoder_tail"]
+    hd, gd = spec["observation"]["hist_dim"], spec["observation"]["goal_dim"]
     p = {}
-    for part, sizes in (("enc", [GOAL_DIM - tail, *hid, lat]), ("dec", [lat + HIST_DIM + tail, *hid, NU])):
+    for part, sizes in (("enc", [gd - tail, *hid, lat]), ("dec", [lat + hd + tail, *hid, NU])):
         for i, (a, b) in enumerate(zip(sizes[:-1], sizes[1:])):
             p[f"{part}/{i}/w"] = rng.normal(0, 1 / np.sqrt(a), (a, b)).astype(np.float32)
             p[f"{part}/{i}/b"] = rng.normal(0, 0.1, b).astype(np.float32)
@@ -208,5 +211,51 @@ def test_deploy_observation_matches_mjlab_adapter(tmp_path):
                 policy.after_step(dones)
                 for i in range(env.num_envs):
                     deploy[i].push(state(i), raw[i])
+    finally:
+        env.close()
+
+
+@pytest.mark.skipif(not MOTION.exists(), reason=f"needs {MOTION}")
+def test_obs122_actor_matches_mjlab_adapter(tmp_path):
+    """Arm B: the ONNX network (Obs122Actor) fed mjlab's own 122-input observation = the eval adapter's actions."""
+    import booster_mjlab.tasks  # noqa: F401
+    from mjlab.envs import ManagerBasedRlEnv
+    from mjlab.tasks.registry import load_env_cfg
+
+    from booster_mjlab.nabla.mjlab_obs import NablaMjlabPolicy
+    from booster_mjlab.nabla.policy import OBS122_TERMS, Obs122Actor
+
+    cfg = load_env_cfg("Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation", play=True)
+    cfg.scene.num_envs = 2
+    cfg.commands["motion"].motion_file = str(MOTION)
+    env = ManagerBasedRlEnv(cfg=cfg, device="cpu")
+    try:
+        mgr = env.observation_manager
+        assert list(mgr.active_terms["actor"]) == [n for n, _ in OBS122_TERMS]
+        robot = env.scene["robot"]
+        term = env.action_manager.get_term("joint_pos")
+        scale = term.scale[0].numpy() if isinstance(term.scale, torch.Tensor) else np.full(NU, term.scale)
+        q0 = robot.data.default_joint_pos[0].numpy()
+        spec = _spec(q0=q0, scale=scale, names=list(robot.joint_names), variant="obs122")
+        spec["control"]["control_range"] = [(q0 - 0.3).tolist(), (q0 + 0.3).tolist()]  # tight, so the clip is exercised
+        p = _params(spec, seed=5)
+        last_w = [k for k in p if k.startswith("dec/") and k.endswith("/w")][-1]
+        p[last_w] *= 3.0  # actions past the tight setpoint range on some joints
+        af = load_actor(_write_release(tmp_path / "rel", spec, p))
+        adapter = NablaMjlabPolicy(NablaActor(af), spec, env, env.command_manager.get_term("motion"), "cpu")
+        onnx_net = Obs122Actor(NablaActor(af), spec).eval()
+        clipped = 0
+        with torch.inference_mode():
+            env.reset()
+            adapter.reset()
+            for step in range(6):
+                obs122 = mgr.compute_group("actor")
+                want = adapter()
+                got = onnx_net(obs122)
+                np.testing.assert_allclose(got.numpy(), want.numpy(), atol=2e-5, err_msg=f"step {step}")
+                clipped += int(((got - onnx_net.actor(*onnx_net.split(obs122))).abs() > 1e-6).sum())
+                _, _, terminated, truncated, _ = env.step(want)
+                adapter.after_step(terminated | truncated)
+        assert clipped > 0, "the setpoint clip never applied: the test doesn't cover it"
     finally:
         env.close()

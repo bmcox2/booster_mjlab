@@ -166,7 +166,7 @@ def summarize(rollouts: list[dict], clip_seconds: float) -> dict:
         "height_err_cm_mean": stat("height_err_cm"),
         "final_drift_cm_mean": float(np.mean([r["final_drift_cm"] for r in rollouts if r["success"]] or [float("nan")])),
         "max_foot_tilt_deg": [float(max(r["max_foot_tilt_deg"][j] for r in ok_runs)) for j in range(2)],
-        # Share of steps with a self-contact over 10 N (training's self-collision penalty threshold).
+        # Share of steps with a robot-robot contact (the self_collision sensor: K1 reports contacts found, not forces).
         "self_collision_frac_mean": stat("self_collision_frac"),
     }
 
@@ -300,7 +300,7 @@ def print_single(s: dict, rollouts: list[dict]) -> None:
     print(f"  trunk height vs ref    {s['height_err_cm_mean']:+5.1f} cm   (negative = robot lower)")
     print(f"  drift across floor     {s['final_drift_cm_mean']:5.1f} cm at clip end")
     print(f"  max foot tilt on floor L {s['max_foot_tilt_deg'][0]:4.1f} deg   R {s['max_foot_tilt_deg'][1]:4.1f} deg")
-    print(f"  self-contact > 10 N    {s['self_collision_frac_mean']:6.1%} of steps")
+    print(f"  self-contact (any)     {s['self_collision_frac_mean']:6.1%} of steps")
 
 
 def print_table(summaries: dict[str, dict], rollouts: dict[str, list[dict]]) -> None:
@@ -321,7 +321,7 @@ def print_table(summaries: dict[str, dict], rollouts: dict[str, list[dict]]) -> 
     n = sum(s["rollouts"] for s in summaries.values())
     print(f"\nAll clips: {passed}/{len(summaries)} pass ({k}/{n} rollouts played their whole clip with no falls)")
     coll = np.mean([s["self_collision_frac_mean"] for s in summaries.values()])
-    print(f"Self-contact > 10 N: {coll:.2%} of steps on average")
+    print(f"Self-contact (any robot-robot contact): {coll:.2%} of steps on average")
     for c, s in summaries.items():
         if not s["passed"]:
             print(f"  {c}: {failure_line(rollouts[c])}")
