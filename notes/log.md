@@ -304,6 +304,25 @@ data. Laptop + club PC; no training, no robot.
 - **Club PC is shared:** check `free -g` and `nvidia-smi` before anything heavy; source builds with `MAX_JOBS=2`
   under `nice`; never assume the RAM is ours
 
+## 2026-12-19: ∇Mimic pilot diverged → NablaEngine kinematics bug found and worked around; both K1 pilots pass heldout-val
+
+### Done
+- Club PC back. First K1 pilot (`k1_native`, 216 clips, 256 envs) **diverged**: reward 0.59 → −0.49 by update 240, actions thrashing, NaN; stopped.
+- Diagnosis, one variable at a time: G1 at 256 envs learns (tree and forest engine) → not the batch or the engine; K1 with residual actions fails the same → not absolute actions; NablaEngine `robot_check.py grad64` on the K1: qpos / qvel gradients exact (median rel. error 1e-6) → not the model export.
+- New `nabla/tools/grad_e2e.py`: gradient of the rewards w.r.t. the actions vs finite differences, per term, through the whole env. G1: every term exact. K1: joint / root terms exact, **body terms uncorrelated** (body_lin_vel corr ≈ 0), NaN in 19/64 worlds over 4 steps.
+- Cause: NablaEngine 1.0.5's kinematics outputs (body poses ∇PO's tracking rewards use) read at most 3 children per body with a stride of 3; the forest engine lays the K1's child table out 5 wide (Trunk: head, arms, hips). The model check doesn't test it.
+- Fix: `task.kinematics = "mjx"` (default): engine built without kinematics outputs, MJX computes the bodies from qpos / qvel; engine kinematics refused for > 3 children (test added). K1 gradients now match the G1's.
+- Pilots after the fix (600 updates ≈ 5 min, 0.42 s/update, GPU shared): **Arm A 194/194 heldout-val, return 0.977; Arm B (122 inputs) 194/194, 0.977** in ∇PO's evaluator (no pushes / delay / DR, no hand cm: not the referee).
+
+### Problems & fixes
+- `run_g1_lafan1.sh` passed `run.mem_log` (no such key in 0.1.0) and wrote its log into a missing folder: fixed on the club PC.
+- `pkill -f <pattern>` over ssh matched its own ssh command and killed the session: kill by PID instead.
+- Club PC disk 99% full (other users): deleted my test checkpoints (full checkpoints 155 MB each); keep `ckpt_every` sparse.
+
+### Takeaways
+- On a new robot, check the gradient of the reward end to end (`grad_e2e.py`) before a pilot: per-step physics checks passed while the reward gradient was garbage.
+- With correct gradients ∇Mimic tracks held-out BEAT2 clips after ~5 min on 216 clips; the real test is the full run plus our `eval-tracking`.
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike: K1 port built 2026-12-11, pilot next; then the walk + gesture policy) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
@@ -317,12 +336,12 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
 - [me] C1 character card (incl. body persona + Cartesia voice / speed; start from `system_prompt` in `speech/config.toml`), C2 presenter style preset over `[context]`, C3 persona probe suite in `speech/bench/`, C4 memory v1 (per-person files via Claude's memory tool, spoken name)
 - [me] P1 deck pipeline (`python-pptx` + LibreOffice headless → `deck.json` + PNGs), P2 slide viewer (browser + HTTP / WebSocket), P3 talk controller (notes as outline, slide tools, time budget), P4 Q&A mode, P5 self-knowledge file from `CLAUDE.md` / log / roadmap; [you] P6 the deck (I draft an outline + notes from the log)
 - [me] V1 frame source (webcam, 544×488 test frames), V2 YOLO-pose + ByteTrack, V3 gaze controller → head offsets (audience mode), V4 screen position, V5 hand raise + questioner, V6 `sim2sim` with held gaze offsets
-- **W2 ∇Mimic (`plans/nablamimic_plan.md`; K1 port built 2026-12-11, `nabla/README.md`)**. When the club PC is reachable (it hung 2026-12-11 evening from the GVHMR pytorch3d build, see that entry):
-  - [me] copy `~/robotics/data/nabla/` + `nabla/` over, `pip install -e` into `~/bmcox2/nabla/NablaMimic/.venv`, first GPU run of the K1 env (NablaEngine builds its CUDA library on first use)
-  - [me] **pilot** `k1_native` (`task.clip_every=50`, `learner.num_envs=256`, `remat=true`, `run.mem_log=true`), then `k1_obs122`; settle `num_envs` and whether train-ab's ~6 GB of tables fit
-  - [me] Phase 0 G1 check when the GPU is free (`run_g1_lafan1.sh 512`; gate return ≥ 0.85 within ~1 h)
-  - [me] before the full runs: torque-speed limits (`actuators.TorqueSpeed` through ∇PO's `engine.make`), pushes / PD-gain scale / command delay in the K1 env, hand-end points as tracked points (now the hand links)
+- **W2 ∇Mimic (`plans/nablamimic_plan.md`, `nabla/README.md`)**: pilots of both arms pass 194/194 heldout-val in ∇PO's evaluator (2026-12-19, after the engine-kinematics fix)
+  - [me] **full train-ab run of Arm A** (`k1_native`, 256 envs, remat): memory with ~6 GB of reference tables, speed, ∇PO's heldout-val score over time (feasibility run, not the comparison run)
+  - [me] Phase 0 G1 Gate 0 (`run_g1_lafan1.sh 512`; return ≥ 0.85 within ~1 h) when the GPU is free
+  - [me] before the runs that count: torque-speed limits (`actuators.TorqueSpeed` through ∇PO's `engine.make`), pushes / PD-gain scale / command delay in the K1 env, hand-end points as tracked points (now the hand links); rerun `nabla/tools/grad_e2e.py` after each
   - [me] Phase 5: `tools/nabla_to_onnx.py`, `eval-tracking --policy-onnx` (prove it on `y1r48dhc`'s ONNX first), `NablaObservation` for `sim2sim`; Phase 6 comparison + decision
+  - [you] optional: report the NablaEngine 1.0.5 kinematics bug (3-children stride in `g1_engine/kinematics.py`) to its authors; I can draft the issue
 - [me] W1 Walking-mode handover rehearsed on `scripts/fake_robot.py`
 
 **1. Robot**

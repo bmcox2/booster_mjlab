@@ -29,3 +29,9 @@ class K1trackConfig(TrackingConfig):
                    bitwise=True)
     engine: str = opt("forest", "NablaEngine's engine: the K1 needs forest (the tree engine is built for the G1: "
                                 "torso_link, unlimited servos)", choices=("forest", "tree"), bitwise=True)
+    kinematics: str = opt("mjx", "where the body poses and velocities of the reward come from: mjx = MJX from the "
+                                 "engine's qpos / qvel (differentiable JAX); engine = the engine's kinematics outputs, "
+                                 "whose CUDA kernels (nablaengine 1.0.5, g1_engine/kinematics.py) read at most 3 "
+                                 "children per body with a stride of 3, so on the K1 (Trunk: 5 children) their "
+                                 "gradients are wrong; refused for such models", choices=("mjx", "engine"),
+                          bitwise=True)

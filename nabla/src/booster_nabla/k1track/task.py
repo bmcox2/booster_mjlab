@@ -14,6 +14,11 @@ from .config import K1trackConfig
 from .env import BODIES, K1trackEnv
 
 
+def max_children(m):
+    """The most child bodies of any body after the world (the K1: the Trunk's 5)."""
+    return int(np.bincount(m.body_parentid[2:], minlength=m.nbody)[1:].max())
+
+
 class K1trackTask(TrackingTask):
     name = "k1track"
     Config = K1trackConfig
@@ -39,6 +44,41 @@ class K1trackTask(TrackingTask):
             off = {f.name: "off" for f in dataclasses.fields(cfg.dr) if not f.name.endswith("_range")}
             cfg = dataclasses.replace(cfg, dr=dataclasses.replace(cfg.dr, **off))
         return K1trackEnv(lib if lib is not None else self.library(), cfg, k1.model_dir(cfg.model_dir))
+
+    def attach_physics(self, env, sizes, train=True):
+        """∇PO's physics, with the K1's anchor (Trunk) as NablaEngine's COM-offset body (the body the com DR term
+        moves). For a G1-class model (one free tree, one hinge per body) the engine takes capability.COM_BODY, the
+        G1's "torso_link", whenever no name is given, and EnginePhysics passes none; the default is pointed at the
+        Trunk while the physics is built, then restored."""
+        if not (self.cfg.physics == "engine" and train):
+            return super().attach_physics(env, sizes, train)
+        from nablaengine.model import capability
+        old = capability.COM_BODY
+        capability.COM_BODY = env.m.body(env.torso_id).name
+        try:
+            if self.cfg.kinematics == "engine":
+                if max_children(env.m) > 3:
+                    raise ValueError(f"task.kinematics = engine: a body of this model has {max_children(env.m)} "
+                                     "children, and the engine's kinematics kernels read at most 3 (wrong gradients); "
+                                     "use task.kinematics = mjx")
+                return super().attach_physics(env, sizes, train)
+            return self._engine_without_kinematics(env, sizes)
+        finally:
+            capability.COM_BODY = old
+
+    def _engine_without_kinematics(self, env, sizes):
+        """nablapo.physics.engine.make with kinematics=False: the step returns (qpos', qvel', warm') and
+        TrackingEnv.batch_step's finish_physics computes the bodies with MJX (env._post) from them."""
+        import mujoco
+        from nablaengine.jax_ffi import EnginePhysics
+        from nablapo.physics import engine
+        cfg = self.cfg
+        engine.select(env.m, cfg.engine)
+        env.m.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_SENSOR)
+        env.physics = {b: EnginePhysics(env.m, b, np.asarray(env.foot_pairs), env.torso_id, kinematics=False,
+                                        use_model=True, clamp_kv=cfg.engine_clamp_kv, normal=cfg.engine_normal,
+                                        clamp_soft=None) for b in sizes}
+        return {"backend": "engine", "kinematics": "mjx", **engine.info(env.physics[sizes[0]])}
 
     def evaluator(self, protocol, ctx):
         """The tracking evaluator on the evaluation library (eval_file), whatever library ctx carries."""

@@ -48,6 +48,28 @@ def test_registry_configs_protocol():
     assert p["family"] == "tracking" and p["physics"] == "engine"
 
 
+def test_engine_kinematics_refused():
+    """NablaEngine 1.0.5's kinematics outputs read at most 3 children per body (stride 3): on the K1 (Trunk: 5) their
+    gradients were wrong and the 2026-12-19 pilot diverged. The configs default to MJX kinematics, and asking for the
+    engine's is refused before any CUDA build."""
+    from booster_nabla.k1track import model as k1
+    from booster_nabla.k1track.task import max_children
+    from nablapo.config.loader import resolve
+    for obs in ("native", "obs122"):
+        assert resolve(CONFIGS / f"k1_{obs}.toml").config.task.kinematics == "mjx"
+    m, _ = k1.build_model(MODEL, 10)
+    assert max_children(m) == 5
+    task = make_task("native")
+    task.cfg = __import__("dataclasses").replace(task.cfg, physics="engine", kinematics="engine")
+
+    class FakeEnv:
+        pass
+    env = FakeEnv()
+    env.m, env.torso_id = m, m.body("Trunk").id
+    with pytest.raises(ValueError, match="children"):
+        task.attach_physics(env, (8,), train=True)
+
+
 @pytest.fixture(scope="module")
 def native():
     import os as _os

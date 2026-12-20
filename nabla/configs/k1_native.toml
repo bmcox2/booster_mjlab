@@ -16,6 +16,12 @@ obs = "native"
 # frame as the origin, which the robot's live stream doesn't guarantee.
 residual_action = false
 
+# ∇Mimic's technique blocks keep per-family defaults; [defaults.tracking] doesn't reach family k1track, so the one
+# such value is repeated here (termination_penalty: margins on the height and tilt tests, same thresholds as the G1).
+[tech.termination_penalty]
+offsets = [0.08, 0.10]
+
 [eval]
 protocol = "eval/k1_heldout_val.toml"
 extra_protocols = []
+every = 250   # heldout-val score every 250 updates: the quality-vs-time curve of the plan
