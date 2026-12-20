@@ -468,13 +468,32 @@ Diagnosis (with GVHMR's in-camera orientation and a reference panel):
 - Curve (heldout-val, 10 rollouts): 7.5 min 193/194 hands 1.55 · 15 min 191/194 1.14 · 22 min **194/194** 1.15 · 44 min 194/194 0.99 · 78 min 193/194 0.98; legs 3.7 → 2.1 deg
 - Same shared failure clip on heldout-val (`kieks_0_9_9_t19-38`, 1 of 50 rollouts each)
 
+### Overnight: Arm B (our 122 deployable inputs) and the rest of phase 6
+- Arm B run `runs/full_obs122_dr_1219` (22:38–23:59, 11,238 updates in 78 min, same settings as Arm A); comparison queued by `~/bmcox2/nabla/tools/start_phase6_b.sh` (`tools/nabla/phase6_eval.sh <run> allnabla`), done 00:34
+- Arm B support (commit `7376d8a`): eval adapter for `obs122`; `Obs122Actor` / `to_onnx.py` export with `y1r48dhc`'s exact input (term names, order, 122 numbers; ∇PO's rescaling, anchor column order and setpoint clip inside the network, output = applied action) so `booster_deploy` and `sim2sim` run it unchanged; test: ONNX network on mjlab's own observation = the eval adapter's actions, clip exercised; `tools/nabla/sim2sim_batch.py`
+- `y1r48dhc`'s W&B wall time is **169 min** (not ~1.3 h as noted before): 500 iterations in 5.7 min, then ~15 min per 500 (shared GPU or a resume; the curve uses the measured times)
+
+| | Arm A (look-ahead) | **Arm B (deployable)** | `y1r48dhc` |
+|---|---|---|---|
+| heldout-val (50 rollouts) | 193/194, hands 0.97 cm | 193/194, hands **1.56 cm** | 193/194, hands 3.82 cm |
+| arm / head / leg joints deg | 0.94 / 1.15 / 2.15 | 1.78 / 1.48 / 2.06 | 4.54 / 4.50 / 2.18 |
+| with pushes | 9699/9700 | 9699/9700 | 9700/9700 |
+| val:v1 | 470/472, hands 1.08 | 470/472, hands 1.54 | 467/472, hands 4.57 |
+| sim2sim from standing, 194 clips, delay 20 / 40 ms + pushes | not wired | **194/194 both**, hands 1.05 cm, heading 2.0° | 194/194 both, hands 3.0 cm, heading 5.6° |
+| self-contact (any) | 0.14% | 0.14% | 0% |
+| training time to beat `y1r48dhc`'s final hands | 7.5 min (1.55 cm) | 7.1 min (2.57 cm) | 169 min (3.80 cm) |
+
+- Curves (heldout-val, 10 rollouts, hands cm by training minutes): Arm A 1.55 @ 7 → 0.98 @ 78; Arm B 2.57 @ 7 → 1.71 @ 28 → 1.56 @ 78; `y1r48dhc` 9.19 @ 6 → 6.02 @ 21 → 4.71 @ 51 → 3.88 @ 110 → 3.80 @ 169. Every checkpoint of all three passes 191–194 clips
+- The single failing rollout is shared: the same clip (`kieks_0_9_9_t19-38`) fails once in 50 for all three; with pushes `ayana_0_13_13_t46-51_shift` once in 50 for both ∇PO arms
+- Result files (laptop, not in git): `logs/eval/` (quality), `logs/eval/curve/`, `logs/eval/sim2sim/`, `logs/eval/phase6{,_b}.log`; Arm B's ONNX `logs/nabla/full_obs122_dr_1219_actor_011238/policy.onnx`
+
 ### Takeaways
-- **Gate:** better = yes on clips, hands, val:v1 and pushes (same rollout count). Self-contact checked (`tools/nabla/contact_video.py` → `logs/nabla/videos/ayana_0_12_12_t35-49_contacts.mp4`, reference | ∇PO | `y1r48dhc`): **all 217 contact steps are the two hand-end balls touching** while the speaker clasps her hands in front of her chest (the reference's hands touch on 1 step; `y1r48dhc` keeps them a few cm apart); nothing goes into the torso. `sim2sim` with delay isn't wired for Arm A yet.
-- **Arm B full run started** 22:38 (`runs/full_obs122_dr_1219`, `~/bmcox2/nabla/tools/full_b.sh`, tmux `nabla_b`, same settings / 1.3 h cap) Efficient = yes: `y1r48dhc`'s level within 7.5–22 min vs ~78 min
-- The hands are ~4× tighter. Likely the 0.2 s look-ahead (no lag behind the reference): deploying Arm A means the live stream must run 0.2 s ahead and carry the Trunk height / velocity
+- **Decision gate: both arms pass "better" and "efficient".** Better: clips equal, pushes equal (one rollout in 9700), val:v1 +3 clips, hands 2.5× (Arm B) to 4× (Arm A) tighter, sim2sim with delay 194/194. The self-contact is the two hand balls touching on hands-clasped gestures (checked on video for Arm A: `tools/nabla/contact_video.py` → `logs/nabla/videos/ayana_0_12_12_t35-49_contacts.mp4`; nothing goes into the torso). Efficient: `y1r48dhc`'s final quality in ~7 min vs 169 min
+- By the plan, both arms winning means ∇Mimic becomes the training engine, and **Arm B is a drop-in tracker candidate** for the next robot session (gantry first). Before the robot: `booster_deploy`'s torch port of the observation (golden file), a fake-robot rehearsal, and a W&B home for the run (these runs only live on the club PC)
+- Arm A's extra precision comes from the 0.2 s look-ahead; deploying it needs the live stream to run 0.2 s ahead and carry Trunk height / velocity, a plan of its own
 
 ## Next
-Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W2 → W3 (∇Mimic spike: K1 port built 2026-12-11, pilot next; then the walk + gesture policy) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
+Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W3 (walk + gesture policy, trained in ∇Mimic: W2 passed its gate 2026-12-20) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
 **0. Presenter (`plans/presenter_plan.md`)**
 - **Step 9 has a detailed plan: `plans/presentation_plan.md` (2026-12-11).** Order: 9.0 setup → C3a probe baseline → C1 card + caching → P5 facts → P1 deck → P2 viewer → P3a script + rehearsal → P3b controller → C2 presenter body → P4 Q&A → exit runs; in parallel from week 1, **track G** (openly licensed lecture videos → shot filter → GVHMR → presenter library, gestures, stats) and **track S** (turn / walk clips → tracker trained to step while gesturing on the club PC → moves in the generator; handover fallback). [you] decisions D1–D11, fact-check P5, build the deck (P6)
@@ -493,11 +512,10 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
   - [me] small persona fixes, then a judged probe: "can compare candidates' positions" (no internet), "who are you" stacking, after30 in-character 4.25–4.29; Cartesia voice speed in the card (check the API)
   - [you] P6 the deck (I draft an outline + notes from the log); C4 memory stays in the companion track (D7)
 - [me] V1 frame source (webcam, 544×488 test frames), V2 YOLO-pose + ByteTrack, V3 gaze controller → head offsets (audience mode), V4 screen position, V5 hand raise + questioner, V6 `sim2sim` with held gaze offsets
-- **W2 ∇Mimic (`plans/nablamimic_plan.md`, `nabla/README.md`)**: pilots of both arms pass 194/194 heldout-val in ∇PO's evaluator (2026-12-19, after the engine-kinematics fix)
-  - [me] **full train-ab run of Arm A** (`k1_native`, 256 envs, remat): memory with ~6 GB of reference tables, speed, ∇PO's heldout-val score over time (feasibility run, not the comparison run)
-  - [me] Phase 0 G1 Gate 0 (`run_g1_lafan1.sh 512`; return ≥ 0.85 within ~1 h) when the GPU is free
-  - [me] before the runs that count: torque-speed limits (`actuators.TorqueSpeed` through ∇PO's `engine.make`), pushes / PD-gain scale / command delay in the K1 env, hand-end points as tracked points (now the hand links); rerun `nabla/tools/grad_e2e.py` after each
-  - [me] Phase 5: `tools/nabla_to_onnx.py`, `eval-tracking --policy-onnx` (prove it on `y1r48dhc`'s ONNX first), `NablaObservation` for `sim2sim`; Phase 6 comparison + decision
+- **W2 ∇Mimic (`plans/nablamimic_plan.md`, `nabla/README.md`): done 2026-12-20, both arms pass the gate** (log 2026-12-19 night: Arm B = our 122 inputs, hands 1.56 vs 3.82 cm, sim2sim with delay 194/194, `y1r48dhc`'s quality in ~7 min vs 169)
+  - [you] confirm the gate's outcome: ∇Mimic becomes the training engine (W3 walk + gesture, presenter clips), Arm B becomes the next robot session's tracker candidate
+  - [me] Arm B to the robot: W&B upload of the run + ONNX, `booster_deploy` golden-file check (`tools/make_deploy_golden.py`) and `scripts/fake_robot.py` rehearsal with `logs/nabla/full_obs122_dr_1219_actor_011238/policy.onnx`, then `robot_session_plan.md` (gantry first)
+  - [me] optional: a hand-to-hand gap (1–2 cm) in the K1 task's self-contact, if hands touching on clasped gestures is unwanted on the robot; Arm A deploy needs the live stream 0.2 s ahead + Trunk height / velocity (own plan); G1 Gate 0 run
   - [you] optional: report the NablaEngine 1.0.5 kinematics bug (3-children stride in `g1_engine/kinematics.py`) to its authors; I can draft the issue
 - [me] W1 Walking-mode handover rehearsed on `scripts/fake_robot.py`
 
