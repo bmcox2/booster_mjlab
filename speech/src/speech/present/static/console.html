@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg: #14171c; --panel: #1f242c; --text: #eceff3; --dim: #97a1ae; --line: #343c48;
+          --good: #4cc38a; --warn: #f0b429; --bad: #ff6b5e; --accent: #5b9dff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+         font: 16px/1.45 system-ui, sans-serif; max-width: 1200px; margin-inline: auto; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: baseline; margin-bottom: 12px; }
+  #state { font-size: 22px; font-weight: 700; }
+  .clock { font-variant-numeric: tabular-nums; }
+  .clock b { font-size: 22px; }
+  .dim, .label { color: var(--dim); }
+  .label { font-size: 13px; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  #link { margin-left: auto; }
+  .slides { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+  figure { margin: 0; }
+  figcaption { margin-bottom: 4px; }
+  img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border: 1px solid var(--line); border-radius: 6px; }
+  img:not([src]) { visibility: hidden; }
+  .text { background: var(--panel); border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  #line { font-size: 20px; min-height: 1.45em; }
+  #notes { white-space: pre-wrap; }
+  .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 16px; }
+  button { font: inherit; font-weight: 600; min-height: 56px; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--text); cursor: pointer; touch-action: manipulation; }
+  button small { display: block; font-weight: 400; color: var(--dim); }
+  button:hover:enabled { border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: .35; cursor: default; }
+  button.armed { background: var(--bad); color: #14171c; } button.armed small { color: inherit; }
+  @media (max-width: 640px) {  /* phone: every button reachable without scrolling, notes last */
+    body { display: flex; flex-direction: column; padding: 12px; }
+    .slides { grid-template-columns: 2fr 1fr; gap: 8px; }
+    .buttons { grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+    .text:has(#notes) { order: 1; }
+    #link { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span id="state">Connecting…</span>
+  <span class="clock"><span class="label">Talk</span> <b id="talk">0:00</b> <span id="total" class="dim"></span></span>
+  <span class="clock"><span class="label">Slide</span> <b id="slide">0:00</b> <span id="budget" class="dim"></span></span>
+  <span id="lateness"></span>
+  <span id="link" role="status"></span>
+</header>
+<div class="slides">
+  <figure><figcaption id="nowTitle"></figcaption><img id="now" alt=""></figure>
+  <figure><figcaption id="nextTitle" class="dim"></figcaption><img id="next" alt=""></figure>
+</div>
+<div class="text"><div class="label">Saying</div><div id="line"></div></div>
+<div class="text"><div class="label">Notes</div><div id="notes"></div></div>
+<div class="buttons" id="buttons"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const auth = location.search;  // ?key=... when opened from another device
+const NAMES = { ready: "Ready", opening: "Opening", slide: "Talking", closing_talk: "Closing the talk", qa: "Q&A",
+                closing: "Closing", done: "Finished", paused: "Paused", aside: "Question from the audience" };
+const RUNNING = ["opening", "slide", "closing_talk"];
+// command, label, keys (PageDown / PageUp: what presentation remotes send), when it can be pressed
+const BUTTONS = [
+  ["start", "Start", ["Enter"], s => s === "ready" || s === "done"],
+  ["pause", "Pause", [" "], s => RUNNING.includes(s)],
+  ["resume", "Resume", [" "], s => s === "paused" || s === "aside"],
+  ["back", "Back", ["ArrowLeft", "PageUp"], () => true],
+  ["next", "Next", ["ArrowRight", "PageDown"], () => true],
+  ["hand_up", "Hand up", ["h"], s => s === "slide" || s === "paused"],
+  ["qa", "Start Q&A", ["q"], s => RUNNING.includes(s) || s === "paused" || s === "aside"],
+  ["end", "End", ["e"], s => s !== "ready" && s !== "done"],
+];
+const KEY_NAMES = { " ": "Space", ArrowLeft: "←", ArrowRight: "→" };
+let deck, status, offset = 0, online = false, serverId = null, armed = null;
+
+const clock = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const serverNow = () => performance.now() / 1000 + offset;
+
+async function send(command) {
+  if (command === "end" && !armed) {  // a slip of the finger shouldn't end the talk
+    armed = setTimeout(() => { armed = null; draw(); }, 3000);
+    return draw();
+  }
+  clearTimeout(armed);
+  armed = null;
+  try {
+    const r = await fetch("/console/command" + auth, { method: "POST", headers: { "Content-Type": "application/json" },
+                                                       body: JSON.stringify({ command }) });
+    if (!r.ok) throw new Error();
+  } catch { online = false; }
+  draw();
+}
+
+for (const [command, label, keys] of BUTTONS) {
+  const b = document.createElement("button");
+  b.id = "b_" + command;
+  b.append(label, document.createElement("small"));
+  b.lastChild.textContent = KEY_NAMES[keys[0]] ?? (keys[0].length === 1 ? keys[0].toUpperCase() : keys[0]);
+  b.onclick = () => { b.blur(); send(command); };
+  $("buttons").append(b);
+}
+document.addEventListener("keydown", e => {
+  if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+  if ((e.key === "Enter" || e.key === " ") && document.activeElement?.tagName === "BUTTON") return;  // presses that button
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const hit = BUTTONS.find(([command, , keys]) => keys.includes(key) && !$("b_" + command).disabled);
+  if (!hit) return;
+  e.preventDefault();
+  send(hit[0]);
+});
+
+function picture(img, title, slide, prefix) {
+  title.textContent = slide ? `${prefix} ${slide.n} · ${slide.title}` : "";
+  if (slide) { if (img.dataset.n !== String(slide.n)) { img.src = "/" + slide.image; img.dataset.n = slide.n; } }
+  else { img.removeAttribute("src"); delete img.dataset.n; }
+}
+
+function draw() {
+  if (!deck || !status) return;
+  const { state, slide: n } = status, slide = deck.slides[n - 1];
+  $("state").textContent = NAMES[state] ?? state;
+  picture($("now"), $("nowTitle"), slide, "Now:");
+  if (!slide) $("nowTitle").textContent = "Black screen";
+  picture($("next"), $("nextTitle"), slide && deck.slides[n], "Next:");
+  $("line").textContent = status.line;
+  $("notes").textContent = slide?.notes ?? "";
+  for (const [command, , , when] of BUTTONS) $("b_" + command).disabled = !online || !when(state);
+  $("b_end").classList.toggle("armed", !!armed);
+  $("b_end").firstChild.textContent = armed ? "Press again to end" : "End";
+  $("link").textContent = !online ? "Connection lost, retrying…" : status.screens ? `Screens: ${status.screens}` : "No screen connected";
+  $("link").className = !online || !status.screens ? "bad" : "good";
+  tick();
+}
+
+function tick() {
+  if (!deck || !status) return;
+  const slide = deck.slides[status.slide - 1], end = status.ended_at ?? serverNow();
+  $("talk").textContent = clock(status.started_at === null ? 0 : end - status.started_at);
+  $("total").textContent = `/ ${clock(deck.budget_s)}`;
+  const timed = slide && status.started_at !== null && ["opening", "slide", "paused", "aside"].includes(status.state);
+  const spent = timed ? end - status.slide_at : 0;
+  $("slide").textContent = clock(spent);
+  $("budget").textContent = slide ? `/ ${clock(slide.budget_s)}` : "";
+  // red = past the ±40% a slide may be off (exit criterion E2)
+  $("slide").className = !timed ? "" : spent <= slide.budget_s ? "good" : spent <= 1.4 * slide.budget_s ? "warn" : "bad";
+  let late = "", level = "";
+  if (timed) {  // against the plan: when this slide began, plus what it has run over since
+    const planned = deck.slides.slice(0, status.slide - 1).reduce((sum, s) => sum + s.budget_s, 0);
+    const by = status.slide_at - status.started_at - planned + Math.max(0, spent - slide.budget_s);
+    late = Math.abs(by) < 5 ? "On time" : by > 0 ? `${clock(by)} behind` : `${clock(-by)} ahead`;
+    level = by < 5 ? "good" : by <= 0.1 * deck.budget_s ? "warn" : "bad";
+  }
+  $("lateness").textContent = late;
+  $("lateness").className = level;
+}
+setInterval(tick, 250);
+
+async function syncClock() {
+  let best = Infinity, found;
+  for (let i = 0; i < 4; i++) {
+    const t0 = performance.now();
+    const { t } = await (await fetch("/time", { cache: "no-store" })).json();
+    const t1 = performance.now();
+    if (t1 - t0 < best) { best = t1 - t0; found = t - (t0 + t1) / 2000; }
+  }
+  offset = found;
+}
+
+function listen() {
+  const events = new EventSource("/console/events" + auth);
+  events.addEventListener("hello", e => {
+    const { id } = JSON.parse(e.data);
+    if (serverId && serverId !== id) location.reload();
+    serverId = id;
+    online = true;
+    syncClock().catch(() => {}).then(draw);
+  });
+  events.addEventListener("status", e => { status = JSON.parse(e.data); draw(); });
+  events.onerror = () => {
+    online = false;
+    draw();
+    if (events.readyState === EventSource.CLOSED) setTimeout(listen, 1000);
+  };
+}
+
+(async () => {
+  while (!deck) {
+    try { deck = await (await fetch("/console/deck.json" + auth)).json(); }
+    catch { await new Promise(r => setTimeout(r, 1000)); }
+  }
+  document.title = `Console · ${deck.title}`;
+  listen();
+})();
+</script>
+</body>
+</html>

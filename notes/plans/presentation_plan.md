@@ -305,6 +305,14 @@ counts as 45 s with a warning, and a failed build leaves the last good one in pl
 - Tests (`speech/tests/test_deck.py`): a fixture `.pptx` made with `python-pptx` → expected `deck.json`; directive parsing.
 
 ### P2. Slide viewer + operator console (1 session) [me]
+**Done 2026-12-21** (`speech/src/speech/present/viewer.py` + `static/{viewer,console}.html`, `tests/test_viewer.py`;
+by hand: `uv run python -m speech.present.viewer deck/test [--lan]`). For P3b: `SlideServer.show(n, at)`, `.cancel()`,
+`.update(state, line)`, `.commands`, `TalkLog` (= `talk.jsonl`). Measured in headless Chrome on the laptop: 40 timed flips,
+1.6 ms late (median), 15 ms at most; the browser reports each one to the log (`flip`, `late_ms`). Different from below: a
+change is sent 200 ms early, not 50 (Wi-Fi, image decoding); videos are loaded whole at the start; `--lan` is off by default,
+and from other devices the console needs the key in its printed link; End asks for a second press; Resume also ends an
+aside. Left: the flip against the *spoken* word (needs P3b), a real projector, and Wi-Fi with the viewer on another machine.
+
 - **Viewer** `GET /`: full-screen page, black background, all slides preloaded; SSE `/events` sends
   `{"slide": n, "at": t}`. A `@video` slide plays its video muted (Talos talks over it). Reconnects by itself and asks
   for the current slide, so a browser reload mid-talk is harmless.

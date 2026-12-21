@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slides</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body.idle { cursor: none; }
+  .layer { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; visibility: hidden; }
+  .layer.on { visibility: visible; }
+</style>
+</head>
+<body>
+<script>
+"use strict";
+// Keeps showing the current slide whatever happens to the connection: the audience never sees an error.
+const slides = {};   // n -> {image, video (element), blob}
+let shown = null, timers = [], serverId = null;
+
+// --- clock: server time (seconds, time.monotonic()) = performance.now() / 1000 + offset
+let offset = null;
+async function syncClock() {
+  let best = Infinity, found;
+  for (let i = 0; i < 8; i++) {
+    try {
+      const t0 = performance.now();
+      const { t } = await (await fetch("/time", { cache: "no-store" })).json();
+      const t1 = performance.now();
+      if (t1 - t0 < best) { best = t1 - t0; found = t - (t0 + t1) / 2000; }  // the quickest answer is the most exact
+    } catch { return; }
+  }
+  offset = found;
+}
+const serverNow = () => performance.now() / 1000 + offset;
+
+// --- slides
+function layer(tag) {
+  const el = document.createElement(tag);
+  el.className = "layer";
+  document.body.append(el);
+  return el;
+}
+async function load(slide) {
+  const s = slides[slide.n] = { image: layer("img") };
+  s.image.src = "/" + slide.image;
+  if (slide.video) {
+    const isImage = /\.(gif|webp)$/i.test(slide.video);
+    s.video = layer(isImage ? "img" : "video");
+    if (!isImage) Object.assign(s.video, { muted: true, playsInline: true, preload: "auto" });
+    s.blob = await (await fetch("/" + slide.video)).blob();  // whole file in memory: no network needed on the day
+    if (!isImage) s.video.src = URL.createObjectURL(s.blob);
+    if (shown === slide.n) startVideo(s);
+  }
+}
+async function startVideo(s) {
+  if (!s.video || !s.blob) return;
+  if (s.video.tagName === "VIDEO") {
+    s.video.currentTime = 0;
+    s.video.play().catch(() => {});
+  } else {  // a new address restarts an animated image from its first frame
+    URL.revokeObjectURL(s.video.src);
+    s.video.src = URL.createObjectURL(s.blob);
+    await s.video.decode().catch(() => {});
+  }
+  if (slides[shown] === s) s.video.classList.add("on");
+}
+function flip(n, at) {
+  if (n !== shown) {
+    const old = slides[shown], next = slides[n];
+    shown = n;
+    next?.image.classList.add("on");
+    old?.image.classList.remove("on");
+    old?.video?.classList.remove("on");
+    if (old?.video?.tagName === "VIDEO") old.video.pause();
+    if (next) startVideo(next);
+    slides[n + 1]?.image.decode().catch(() => {});
+  }
+  if (at && offset !== null) {
+    requestAnimationFrame(() => setTimeout(() => {  // right after the frame with the new slide was drawn
+      fetch("/shown", { method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ slide: n, at, shown_at: serverNow() }) }).catch(() => {});
+    }));
+  }
+}
+
+// --- messages from the talk
+function listen() {
+  const events = new EventSource("/events");
+  events.addEventListener("hello", e => {
+    const { id } = JSON.parse(e.data);
+    if (serverId && serverId !== id) location.reload();  // the talk was restarted, maybe with another deck
+    serverId = id;
+    timers.forEach(clearTimeout);
+    timers = [];
+    syncClock();
+  });
+  events.addEventListener("slide", e => {
+    const { slide, at } = JSON.parse(e.data);
+    slides[slide]?.image.decode().catch(() => {});
+    const wait = at && offset !== null ? (at - serverNow()) * 1000 : 0;
+    if (wait <= 0) flip(slide, at);
+    else timers.push(setTimeout(() => flip(slide, at), wait));
+  });
+  events.addEventListener("cancel", () => { timers.forEach(clearTimeout); timers = []; });
+  events.onerror = () => {
+    if (events.readyState === EventSource.CLOSED) setTimeout(listen, 1000);  // else it reconnects by itself
+  };
+}
+
+// --- full screen, no cursor, screen stays awake
+const fullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+document.addEventListener("click", () => fullscreen().catch(() => {}));
+document.addEventListener("keydown", e => { if (e.key === "f" && !e.repeat) fullscreen().catch(() => {}); });
+let idle;
+function moved() {
+  document.body.classList.remove("idle");
+  clearTimeout(idle);
+  idle = setTimeout(() => document.body.classList.add("idle"), 2000);
+}
+document.addEventListener("mousemove", moved);
+moved();
+const stayAwake = () => navigator.wakeLock?.request("screen").catch(() => {});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) stayAwake(); });
+stayAwake();
+
+(async () => {
+  let deck;
+  while (!deck) {
+    try { deck = await (await fetch("/deck.json")).json(); }
+    catch { await new Promise(r => setTimeout(r, 1000)); }
+  }
+  document.title = deck.title;
+  deck.slides.forEach(s => load(s).catch(() => {}));
+  await syncClock();
+  setInterval(syncClock, 30000);
+  listen();
+})();
+</script>
+</body>
+</html>
