@@ -30,6 +30,7 @@ from speech import context
 # A place where speech can pause: sentence end or comma/semicolon/colon, followed by a space.
 # (Requiring the space means "3.5" or "e.g.x" never split, and we wait for the next token.)
 BOUNDARY = re.compile(r"[.!?,;:](?=\s)")
+HARD_BREAK = "\f"  # ends a piece right here, however short (a talk's script lines: speech/present/script.py)
 
 
 class Chunker:
@@ -44,6 +45,11 @@ class Chunker:
         return self.first_min_words if self.count == 0 else self.min_words
 
     def feed(self, piece: str) -> list[str]:
+        *lines, piece = piece.split(HARD_BREAK)
+        out = [chunk for line in lines for chunk in self._feed(line) + self.flush()]
+        return out + self._feed(piece)
+
+    def _feed(self, piece: str) -> list[str]:
         self.buffer += piece
         out = []
         while True:
@@ -278,6 +284,19 @@ def pause_after(text: str, cfg: dict) -> float:
     return 0.05
 
 
+def finish_piece(text: str, audio: np.ndarray, info: dict, sample_rate: int, cfg: dict) -> tuple[np.ndarray, dict]:
+    """A voiced piece as it will play: the engine's padding cut, word times moved to match, the natural pause added.
+
+    The pause goes at the END of the piece: it plays while the next piece is still being voiced, which hides that wait
+    (at the start of the next piece it would only play after the wait, making the pause longer)."""
+    audio, trimmed = trim_silence(audio, sample_rate)
+    pause = pause_after(text, cfg)
+    audio = np.concatenate([audio, np.zeros(int(pause * sample_rate), np.float32)])
+    return audio, {**info, "words": [{**w, "start": round(max(0.0, w["start"] - trimmed), 3),
+                                      "end": round(max(0.0, w["end"] - trimmed), 3)} for w in info["words"]],
+                   "trimmed_s": round(trimmed, 3), "pause_s": pause}
+
+
 def simulate_playback(ready: list[float], durations: list[float]) -> tuple[list[float], float]:
     """Without a speaker (test-set replay): when would each chunk start, and how much silence
     would there be between chunks? ready = time each chunk's audio was ready."""
@@ -375,16 +394,7 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
                 audio, info = tts.synthesize(text)
                 if cancelled():
                     continue  # voiced while the cut happened: thrown away
-                audio, trimmed = trim_silence(audio, sample_rate)
-                # The natural pause goes at the END of this piece: it plays while the next piece
-                # is still being voiced, which hides that wait (at the start of the next piece it
-                # would only play after the wait, making the pause longer).
-                pause = pause_after(text, chunk_cfg)
-                audio = np.concatenate([audio, np.zeros(int(pause * sample_rate), np.float32)])
-                info = {**info, "words": [{**w, "start": round(max(0.0, w["start"] - trimmed), 3),
-                                           "end": round(max(0.0, w["end"] - trimmed), 3)}
-                                          for w in info["words"]],
-                        "trimmed_s": round(trimmed, 3), "pause_s": pause}
+                audio, info = finish_piece(text, audio, info, sample_rate, chunk_cfg)
                 tags = context.timed(tags, text, info["words"])
                 ready = time.monotonic()
                 if index == 0:

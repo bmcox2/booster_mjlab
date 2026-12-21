@@ -13,22 +13,24 @@ its whole reply (2026-12-08: "[unclear]" was spoken as "unclear"). They are remo
 
 Known tags (anything else is dropped and logged): ``mood:<name>`` (whole reply, first thing in it),
 ``emph`` (the next word is the key word), ``wave`` (quick), ``wave:long``, ``point:you``, ``point:me``, ``big``,
-``arms_up``, ``nod``, ``shake``.
+``arms_up``, ``nod``, ``shake``. A talk's script (speech/present/script.py) also uses the stage tags: ``slide:next``,
+``slide:<n>``, ``look:screen`` / ``look:audience``, ``point:screen``, ``turn:screen`` / ``turn:audience``, ``walk:<mark>``.
 """
 
 from __future__ import annotations
 
 import re
 
-TAG = re.compile(r"\{\s*([A-Za-z_]+(?::[A-Za-z_]+)?)\s*\}")
+TAG = re.compile(r"\{\s*([A-Za-z_]+(?::[A-Za-z0-9_]+)?)\s*\}")
 MARKER = re.compile(r"\[\s*(?:unclear|interrupted\b[^\]]*)\]", re.I)  # the loop's notes to the LLM: never spoken
 OPEN_TAIL = re.compile(r"\{[^{}]{0,20}$")  # a tag still being written at the end of the stream
 NAMES = {"emph", "wave", "wave:long", "point:you", "point:me", "big", "arms_up", "nod", "shake"}
 MOODS = {"happy", "sad", "excited", "calm", "neutral"}
+STAGE = re.compile(r"slide:(?:next|[1-9]\d?)|(?:look|turn):(?:screen|audience)|point:screen|walk:[a-z]")
 
 
 def known(tag: str) -> bool:
-    return tag in NAMES or (tag.startswith("mood:") and tag[5:] in MOODS)
+    return tag in NAMES or (tag.startswith("mood:") and tag[5:] in MOODS) or STAGE.fullmatch(tag) is not None
 
 
 def extract(text: str) -> tuple[str, list[dict]]:

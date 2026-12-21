@@ -8,3 +8,7 @@ deck/test/
 deck/*/deck.json
 deck/*/slides/
 deck/*/media/
+# made by speech.present.write / rehearse (script.md itself is worth keeping)
+deck/*/script_backups/
+deck/*/tts_cache/
+deck/*/rehearsal.*

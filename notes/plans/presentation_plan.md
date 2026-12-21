@@ -326,6 +326,18 @@ aside. Left: the flip against the *spoken* word (needs P3b), a real projector, a
   the screen + audio once, count frames).
 
 ### P3a. Script writer + rehearsal (1–2 sessions) [me], editing [you]
+**Built 2026-12-21** (`speech/src/speech/present/{script,write,rehearse,voice,claude}.py`, `character/modes/presenter.md`,
+`tests/test_script.py`). Test deck: written for $0.24 in 1.5 min, all 5 slides within 6% of their word count; rehearsed with
+Kokoro 3:00 vs 3:15 planned; one-slide rewrite $0.07; fact check $0.03. For P3b: `script.parse`, `play_text(lines)` +
+`stream_config(cfg)` for `stream_reply` (one line = one piece, hard break `\f` in the Chunker), `CachedTTS`, `rehearsal.json`
+(start + length of every line, `flip_at`). Different from below: a line is one voiced piece, so dropping an `(opt)` line
+changes no other piece; the script has a `## Closing` (after Q&A); gesture rules checked are the per-time ones C2 must build
+(1 named gesture per 8 s, the same one per 10–20 s); `--slide N --hint "..."`, `--engine kokoro` for free drafts, `--no-voice`.
+Stage tags (`{turn:}`, `{walk:}`, `{look:}`, `{point:screen}`) are written but nothing moves on them until C2 / S4.
+**Cartesia's free credit (20,000 characters a month) ran out on 2026-12-21**, 34 of the test deck's 50 lines voiced: a 9-minute talk is
+~8,000 characters, so edit with Kokoro and voice the final script once; needs a paid month or the reset before the real talk.
+Left: [you] fact-check `talos_facts.md`, then the real deck (P6) through the same two commands.
+
 - **Writer** `python -m speech.present.write deck/<name>` (Opus 5.5, effort high): input = card + presenter mode + tag
   prompt (incl. slide / screen tags) + facts + **all slides** (notes, text, images) + per-slide word targets
   (budget × measured words per second for the voice, ~2.6–2.8). Writing the whole talk in one call gives it callbacks and
