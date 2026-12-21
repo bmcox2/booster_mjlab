@@ -545,18 +545,42 @@ Diagnosis (with GVHMR's in-camera orientation and a reference panel):
 - GVHMR on the shared club PC is the bottleneck, not downloads or the laptop: capping kept minutes per speaker is the cheap lever (about halves the GPU time)
 - Hold out whole courses, not single lectures: speaker identity in multi-lecturer courses is uncertain, a course boundary can't leak
 
+## 2026-12-21: track G: GVHMR in pairs of speakers with a room check, VPN drops survived; laptop cycles Performance / Balanced
+
+### Setup
+- `presenter-v2` kept running overnight; the laptop was shut down ~02:45 and restarted ~03:02 (jobs stopped first, all 26 shot lists checked), then `bash logs/gesture/presenter/v2/run.sh`. Laptop off campus now: the club PC needs the VPN (Cisco Secure Client)
+- **GVHMR two speakers per run** (Boston: two at a time in case the VPN drops, still a check in between): new `tools/gvhmr_queue.sh` runs on the club PC, one job list per speaker; the GVHMR process ends between speakers and the next starts only with ≥ 8 GB RAM and ≥ 8 GB GPU free, else it looks again every 5 min (gives up after 24 h). `presenter_hmr_queue.py --batch 2 --retry-min 5 --max-tries 300` takes the next speakers whose shot lists are ready. `presenter_batch.py` `hmr`: first copies back what already finished there, and an unreachable club PC no longer counts as "run stopped"
+- **`tools/laptop_build_governor.sh` can use Performance**: `LEVELS="power-saver balanced performance"`, own limits for the fastest profile (`TOP_CORE_HOT=90` for 20 s, `TOP_CHASSIS_HOT=60`), `REST_S=60`; defaults unchanged. Started by `run.sh`, log `logs/gesture/presenter/v2/governor.log`
+- Tests: `tests/test_presenter_hmr_queue.py` (4, with a fake club PC: the second speaker waits for room); 11 presenter tests pass
+
+### Results (12:00)
+- Shot filter: 44 / 58 lectures, 0 failures, ETA this evening. Kept: Zelenski 6–12 of ~45 min per lecture, Gensler ~50 of 77, Smith 40 of 45, Lo ~49 of 74
+- GVHMR: Zelenski done (39 new min in 9,940 s), Guttag done (75.3 min, 282 shots in 19,188 s = 5.3 h). Gensler + Bell = the first pair, results of Guttag copying back / clips uploading when this was written. `presenter-v2` ETA ~Dec 23
+- Laptop: Performance ~3.6 GHz vs Balanced ~2.9 (mean over all threads), on ~15–25% of the time; an estimated 5–10% faster shot filter, no effect on the ETA (GVHMR is the bottleneck)
+
+### Problems & fixes
+- **Gensler skipped overnight:** the other member's job left 7.0 GB GPU free (< 8), the queue gave up after 12 tries (4 h) and went on to Guttag. Now 300 tries
+- **VPN down ~03:44–11:39:** Guttag finished on the club PC at 07:15, then it sat idle ~4.5 h. It dropped again at 11:43 when the home Wi-Fi reconnected and hung on "Reconnecting": DNS went through the dead tunnel (IPs reachable, names not), so it didn't recover alone. Fix: Disconnect, then Connect in Cisco Secure Client
+- Performance alone reaches 97–100 °C within 10 s. First governor settings (one shared 60 °C chassis limit) dropped to Power Saver for ~1 min after each burst, slower than plain Balanced; hence the separate `TOP_*` limits
+- Laptop dGPU still not detected (`lspci` shows no NVIDIA device; `notes/guides/laptop_gpu.md`)
+
+### Takeaways
+- Work on the shared PC should be queued there, not driven from the laptop: the connection is then needed only at the start and end of a run
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W3 (walk + gesture policy, trained in ∇Mimic: W2 passed its gate 2026-12-20) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
 **0. Presenter (`plans/presenter_plan.md`)**
 - **Step 9 has a detailed plan: `plans/presentation_plan.md` (2026-12-11).** Order: 9.0 setup → C3a probe baseline → C1 card + caching → P5 facts → P1 deck → P2 viewer → P3a script + rehearsal → P3b controller → C2 presenter body → P4 Q&A → exit runs; in parallel from week 1, **track G** (openly licensed lecture videos → shot filter → GVHMR → presenter library, gestures, stats) and **track S** (turn / walk clips → tracker trained to step while gesturing on the club PC → moves in the generator; handover fallback). [you] decisions D1–D11, fact-check P5, build the deck (P6)
-- **Track G now (pilot + clean stage 2026-12-19; `presenter-v2` started 2026-12-20, log entries those days):**
+- **Track G now (pilot + clean stage 2026-12-19; `presenter-v2` started 2026-12-20, log entries 12-19 to 12-21):**
   - [me] Score presenter clips on the club PC GPU (the laptop CPU run of v1 died): `y1r48dhc` vs ∇Mimic Arm B `rx07jnc3` on `presenter-v1` now, on `presenter-v2` train + heldout once built; if pivot clips fail, slower pivots
   - [me] GMR's arm-behind-the-body IK-start bug (14 severe clips here, 84 in BEAT2): fix in `gmr_retarget.py` (seed / reject the flipped solution); contacts on those spans come back once the arm is in front
   - [me] 6 Hz low-pass on head + arms in the clean stage; video QC calibration (robust-z flags are batch-relative)
   - [me] Labels (G2b): self-adaptors (finger counting shows up as hand–hand contact, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
   - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic** (the training default since 12-20: no new mjlab GPU training): BEAT2 + `presenter-v2` (12 speakers, being built)
-  - **`presenter-v2` running** (shot filter ~Dec 21 evening, GVHMR ~Dec 22–23): [me] watch `logs/gesture/presenter/v2/{shots,hmr}.log`; if anything stopped, `bash logs/gesture/presenter/v2/run.sh` resumes. Keep the laptop on Balanced + plugged in. After Zelenski's shot lists: check the kept fraction and revise the GVHMR ETA
+  - **`presenter-v2` running** (log 2026-12-21; shot filter ~Dec 21 evening, GVHMR ~Dec 23, ~5 h per speaker, two per run): [me] check that the first pair (Gensler + Bell) runs and that `gvhmr_queue.sh`'s room check works for real; watch `logs/gesture/presenter/v2/{shots,hmr,governor}.log`; if anything stopped, `bash logs/gesture/presenter/v2/run.sh` resumes
+  - [you] laptop open + plugged in; VPN connected at the start and end of each pair (stuck on "Reconnecting" → Disconnect, Connect)
+  - [me] after the queue: delete Guttag's leftover shot videos on the club PC (`~/bmcox2/presenter_hmr/videos/103_guttag_*`, disk nearly full)
   - [me] When `hmr.log` says "queue finished": `uv run python tools/presenter_batch.py --spec tools/datasets/presenter_v2.toml` over all speakers (segment → … → combine), QC report, then the ∇Mimic pilot on BEAT2 + `presenter-v2` (held out = the 15.S50 speakers)
   - [you] watch the picked courses when convenient (`logs/gesture/presenter/sheets/`, clips `logs/gesture/presenter/gemini/clips/<course>/`); a dropped speaker is just removed from the spec before the final batch run
   - [you] tell the club member about the 12-11 hang (if not done)

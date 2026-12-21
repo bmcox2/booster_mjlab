@@ -1,9 +1,10 @@
 """GVHMR speaker by speaker while the shot filter is still running (track G, G2; notes/plans/presentation_plan.md).
 
-For each speaker in spec order: wait until every one of its lectures has a shot list
-(<data_dir>/shots/<course>/L<nn>.json, written by tools/presenter_shots_all.py), then run
-`presenter_batch.py --speakers <id> --stages takes` (cut → GVHMR on the club PC → takes). One GVHMR run at a time.
-If the shared club PC has no room or is unreachable, the batch exits non-zero and the speaker is retried later.
+Takes up to --batch speakers (spec order) whose lectures all have a shot list (<data_dir>/shots/<course>/L<nn>.json,
+written by tools/presenter_shots_all.py) and runs `presenter_batch.py --speakers <ids> --stages takes` (cut → GVHMR on
+the club PC → takes). The club PC works through the batch without the laptop, checking for free RAM / GPU before each
+speaker (tools/gvhmr_queue.sh), so a VPN drop costs nothing until the batch ends.
+If the shared club PC has no room or is unreachable at the start, the batch exits non-zero and is retried later.
 Afterwards run presenter_batch over all speakers once (segment → … → combine).
 
   uv run python tools/presenter_hmr_queue.py --spec tools/datasets/presenter_v2.toml [--speakers ...]
@@ -36,34 +37,44 @@ def log(msg: str) -> None:
     print(f"{datetime.now():%m-%d %H:%M} {msg}", flush=True)
 
 
+def next_batch(pending: list[str], lists: dict[str, list[Path]], size: int) -> list[str]:
+    """The first `size` pending speakers whose shot lists are all there (fewer if fewer are ready)."""
+    return [s for s in pending if all(p.exists() for p in lists[s])][:size]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--spec", type=Path, required=True)
     ap.add_argument("--speakers", nargs="+", default=None, help="only these (default: all, in spec order)")
     ap.add_argument("--retry-min", type=float, default=20.0, help="wait before retrying a speaker whose run failed")
+    ap.add_argument("--batch", type=int, default=2, help="speakers per run on the club PC (it checks for room before each)")
     ap.add_argument("--max-tries", type=int, default=12)
     args = ap.parse_args()
     spec = tomllib.loads(args.spec.read_text())
     data_dir = expand(spec["data_dir"])
     speakers = [sp for sp in spec["speaker"] if not args.speakers or sp["id"] in args.speakers]
-    for sp in speakers:
-        shots = [data_dir / "shots" / sp["course"] / f"{lecture_id(lec)}.json" for lec in sp["lectures"]]
-        missing = [p for p in shots if not p.exists()]
-        if missing:
-            log(f"{sp['id']}: waiting for {len(missing)} shot list(s)")
-        while any(not p.exists() for p in shots):
-            time.sleep(120)
+    lists = {sp["id"]: [data_dir / "shots" / sp["course"] / f"{lecture_id(lec)}.json" for lec in sp["lectures"]]
+             for sp in speakers}
+    pending = list(lists)
+    while pending:
+        batch = next_batch(pending, lists, args.batch)
+        if not batch:
+            log(f"{pending[0]}: waiting for {sum(not p.exists() for p in lists[pending[0]])} shot list(s)")
+            while not (batch := next_batch(pending, lists, args.batch)):
+                time.sleep(120)
+        name = " + ".join(batch)
         for attempt in range(1, args.max_tries + 1):
-            log(f"{sp['id']}: cut + GVHMR + takes (try {attempt})")
+            log(f"{name}: cut + GVHMR + takes (try {attempt})")
             r = subprocess.run(["uv", "run", "python", "tools/presenter_batch.py", "--spec", str(args.spec),
-                                "--speakers", sp["id"], "--stages", "takes"], cwd=REPO)
+                                "--speakers", *batch, "--stages", "takes"], cwd=REPO)
             if r.returncode == 0:
-                log(f"{sp['id']}: done")
+                log(f"{name}: done")
                 break
-            log(f"{sp['id']}: batch exited {r.returncode}; retrying in {args.retry_min:.0f} min")
+            log(f"{name}: batch exited {r.returncode}; retrying in {args.retry_min:.0f} min")
             time.sleep(args.retry_min * 60)
         else:
-            log(f"{sp['id']}: gave up after {args.max_tries} tries")
+            log(f"{name}: gave up after {args.max_tries} tries")
+        pending = [p for p in pending if p not in batch]
     log("queue finished")
     sys.exit(0)
 

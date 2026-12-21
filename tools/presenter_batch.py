@@ -4,8 +4,8 @@ Stages (each cached by file times; `--stages X` runs up to and including X):
   cut       kept shots (tools/presenter_shots.py output in <data_dir>/shots/<course>/L<nn>.json) → one mp4 per shot
             (= one "take") + 16 kHz mono wav, under <out_dir>/cut, <out_dir>/audio; index <out_dir>/takes.json.
             Spec `max_kept_min` caps each speaker's shots (select_shots: GVHMR-done first, then round robin)
-  hmr       GVHMR on the club PC (tools/gvhmr_run.py in GVHMR's venv): copy shots over, check free RAM / GPU first,
-            run at low priority, copy results back to <out_dir>/hmr/<take>/, remove our shot videos there
+  hmr       GVHMR on the club PC (tools/gvhmr_run.py in GVHMR's venv, one speaker after the other by gvhmr_queue.sh):
+            copy shots over, check free RAM / GPU before each speaker, run at low priority, wait out VPN drops, copy results back to <out_dir>/hmr/<take>/, remove our shot videos there
   takes     GVHMR's smpl_params_global → AMASS-style npz per take (Y-up as GVHMR writes it; beat2_to_gmr's up-axis
             detection turns it Z-up), resampled to exactly 30 fps
   segment   beat2_segments.segment_take on each take: tier A (feet still) / B (foot shifts), 4–20 s clips
@@ -155,71 +155,108 @@ def cut(spec: dict, args) -> list[dict]:
 # ---------------------------------------------------------------------------------------- hmr (club PC)
 
 def ssh(spec: dict, cmd: str, check: bool = True, timeout: int = 120) -> str:
-    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30",
-                        spec["club"]["host"], cmd], capture_output=True, text=True, timeout=timeout)
+    try:
+        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30",
+                            spec["club"]["host"], cmd], capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:  # e.g. the VPN dropped in the middle
+        if check:
+            sys.exit(f"[hmr] ssh timed out: {cmd[:80]}...")
+        return ""
     if check and r.returncode != 0:
         sys.exit(f"[hmr] ssh failed ({r.returncode}): {cmd[:80]}...\n{r.stderr[-500:]}")
     return r.stdout
 
 
+GVHMR_RUNNING = "pgrep -fc '[g]vhmr_run.py|[g]vhmr_queue.sh' || true"
+
+
+def has_result(t: dict, out: Path) -> bool:
+    return (out / "hmr" / t["take"] / "hmr4d_results.pt").exists()
+
+
+def pull_hmr(todo: list[dict], spec: dict) -> list[dict]:
+    """Copy finished GVHMR results back; returns the shots of `todo` still without one. Not while a run writes there."""
+    out, club = spec["out_dir"], spec["club"]
+    (out / "hmr").mkdir(parents=True, exist_ok=True)
+    subprocess.run(["rsync", "-a", "--include=*/", "--include=hmr4d_results.pt", "--include=bbx.pt",
+                    "--include=vitpose.pt", "--include=FAILED.txt", "--include=vo.json", "--exclude=*",
+                    f"{club['host']}:{club['work_dir']}/out/", str(out / "hmr") + "/"], check=True)
+    got = [t for t in todo if has_result(t, out)]
+    if got:  # free the shared disk: our shot videos there (the small results stay)
+        ssh(spec, "rm -f " + " ".join(shlex.quote(f"{club['work_dir']}/videos/{t['take']}.mp4") for t in got), check=False)
+    return [t for t in todo if not has_result(t, out)]
+
+
+def jobs_by_speaker(todo: list[dict], remote_work: str) -> dict[str, list[dict]]:
+    """One gvhmr_run.py job list per speaker, in order: gvhmr_queue.sh checks the club PC for room before each."""
+    lists: dict[str, list[dict]] = {}
+    for t in todo:
+        lists.setdefault(t["take"].rsplit("_L", 1)[0], []).append(
+            dict(video=f"{remote_work}/videos/{t['take']}.mp4", out=f"{remote_work}/out", static=t["static"]))
+    return lists
+
+
 def hmr(takes: list[dict], spec: dict, args) -> None:
     out, club = spec["out_dir"], spec["club"]
     failed = [t["take"] for t in takes if (out / "hmr" / t["take"] / "FAILED.txt").exists()]
-    todo = [t for t in takes if args.force or not ((out / "hmr" / t["take"] / "hmr4d_results.pt").exists()
-                                                   or t["take"] in failed)]
+    todo = [t for t in takes if args.force or not (has_result(t, out) or t["take"] in failed)]
     if failed and not args.force:
         print(f"[hmr] {len(failed)} shot(s) failed before and are skipped (--force retries): {', '.join(failed[:5])}")
     if not todo:
         return
     # the club PC is shared: refuse to start unless there is room (RAM, GPU memory) and no GVHMR run of ours is going
     state = ssh(spec, "free -g | awk '/Mem:/{print $7}'; nvidia-smi --query-gpu=memory.total,memory.used "
-                      "--format=csv,noheader,nounits; pgrep -fc '[g]vhmr_run.py' || true")
+                      f"--format=csv,noheader,nounits; {GVHMR_RUNNING}")
     ram, gpu, running = state.split("\n")[:3]
     gpu_total, gpu_used = (int(x) for x in gpu.split(","))
     free_gpu = (gpu_total - gpu_used) / 1024
-    print(f"[hmr] club PC: {ram} GB RAM available, {free_gpu:.1f} GB GPU free, {running.strip()} GVHMR run(s) of ours")
+    print(f"[hmr] club PC: {ram} GB RAM available, {free_gpu:.1f} GB GPU free, {running.strip()} GVHMR process(es) of ours")
     if int(running.strip() or 0) > 0:
-        sys.exit("[hmr] a gvhmr_run.py is already running there; wait for it")
+        sys.exit("[hmr] a GVHMR run of ours is already going there; wait for it")
+    if not args.force:  # a run that finished while the laptop was off or the VPN down
+        n = len(todo)
+        todo = [t for t in pull_hmr(todo, spec) if not (out / "hmr" / t["take"] / "FAILED.txt").exists()]
+        if len(todo) < n:
+            print(f"[hmr] {n - len(todo)} shot(s) had already finished there")
+        if not todo:
+            return
     if int(ram) < club["min_free_ram_gb"] or free_gpu < club["min_free_gpu_gb"]:
         sys.exit(f"[hmr] not enough room on the shared club PC (need {club['min_free_ram_gb']} GB RAM, "
                  f"{club['min_free_gpu_gb']} GB GPU); try later")
-    work, gv = club["work_dir"], club["gvhmr_dir"]
+    work, gv, host = club["work_dir"], club["gvhmr_dir"], club["host"]
     ssh(spec, f"mkdir -p {work}/videos {work}/out")
-    host = club["host"]
     subprocess.run(["rsync", "-a", "--ignore-existing", *[str(out / "cut" / f"{t['take']}.mp4") for t in todo],
                     f"{host}:{work}/videos/"], check=True)
-    subprocess.run(["scp", "-q", str(TOOLS / "gvhmr_run.py"), f"{host}:{gv}/gvhmr_run.py"], check=True)
-    jobs = [dict(video=f"/home/{host.split('@')[0]}/{work}/videos/{t['take']}.mp4",
-                 out=f"/home/{host.split('@')[0]}/{work}/out", static=t["static"]) for t in todo]
-    local_jobs = out / "hmr_jobs.json"
-    local_jobs.write_text(json.dumps(jobs, indent=1))
-    subprocess.run(["scp", "-q", str(local_jobs), f"{host}:{work}/jobs.json"], check=True)
+    lists = jobs_by_speaker(todo, f"/home/{host.split('@')[0]}/{work}")
+    (out / "hmr_jobs").mkdir(exist_ok=True)
+    for spk, jobs in lists.items():
+        (out / "hmr_jobs" / f"jobs_{spk}.json").write_text(json.dumps(jobs, indent=1))
+    subprocess.run(["scp", "-q", str(TOOLS / "gvhmr_run.py"), str(TOOLS / "gvhmr_queue.sh"), f"{host}:{gv}/"], check=True)
+    subprocess.run(["scp", "-q", *[str(out / "hmr_jobs" / f"jobs_{spk}.json") for spk in lists], f"{host}:{work}/"], check=True)
     log = f"{work}/gvhmr_run.log"
-    ssh(spec, f"cd {gv} && source .venv/bin/activate && (TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 nohup nice -n 10 "
-              f"python gvhmr_run.py --jobs $HOME/{work}/jobs.json > $HOME/{log} 2>&1 < /dev/null &)")
-    print(f"[hmr] {len(todo)} shot(s) running on the club PC; log ~/{log} there")
+    files = " ".join(shlex.quote(f"/home/{host.split('@')[0]}/{work}/jobs_{spk}.json") for spk in lists)
+    ssh(spec, f"cd {gv} && (setsid nohup bash gvhmr_queue.sh {club['min_free_ram_gb']} {club['min_free_gpu_gb']} {files} "
+              f"> $HOME/{log} 2>&1 < /dev/null &)")
+    print(f"[hmr] {len(todo)} shot(s) of {', '.join(lists)} running on the club PC; log ~/{log} there", flush=True)
     t0, seen = time.time(), 0
     while True:
         time.sleep(30)
-        txt = ssh(spec, f"grep -E '^\\[([0-9]+/|done)' {log} || true", check=False)
+        txt = ssh(spec, f"grep -E '^\\[([0-9]+/|done|room|queue)' {log} || true", check=False)
         lines = [l for l in txt.splitlines() if l.strip()]
         for l in lines[seen:]:
             print("  " + l, flush=True)
-        seen = len(lines)
-        if any(l.startswith("[done]") for l in lines):
+        seen = max(seen, len(lines))  # no lines = the VPN is down: keep waiting, the run there goes on
+        if any(l.startswith("[queue done]") for l in lines):
             break
-        if not ssh(spec, "pgrep -fc '[g]vhmr_run.py' || true", check=False).strip().strip("0"):
-            print("[hmr] gvhmr_run.py stopped without [done]; last log lines:")
+        if ssh(spec, GVHMR_RUNNING, check=False).strip() == "0":  # "" = unreachable, not stopped
+            print("[hmr] the GVHMR run is not going any more; last log lines:")
             print(ssh(spec, f"tail -20 {log}", check=False))
             break
-    (out / "hmr").mkdir(parents=True, exist_ok=True)
-    subprocess.run(["rsync", "-a", "--include=*/", "--include=hmr4d_results.pt", "--include=bbx.pt",
-                    "--include=vitpose.pt", "--include=FAILED.txt", "--include=vo.json", "--exclude=*", f"{host}:{work}/out/", str(out / "hmr") + "/"],
-                   check=True)
-    got = [t for t in todo if (out / "hmr" / t["take"] / "hmr4d_results.pt").exists()]
-    # free the shared disk: our shot videos there; results stay there too until the next run overwrites nothing
-    ssh(spec, "rm -f " + " ".join(shlex.quote(f"{work}/videos/{t['take']}.mp4") for t in got), check=False)
-    print(f"[hmr] {len(got)}/{len(todo)} results back in {time.time() - t0:.0f} s")
+    left = pull_hmr(todo, spec)
+    print(f"[hmr] {len(todo) - len(left)}/{len(todo)} results back in {time.time() - t0:.0f} s")
+    unfinished = [t for t in left if not (out / "hmr" / t["take"] / "FAILED.txt").exists()]
+    if unfinished:
+        sys.exit(f"[hmr] {len(unfinished)} shot(s) were not run; run this again")
 
 
 # ---------------------------------------------------------------------------------------- takes
