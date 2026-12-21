@@ -281,6 +281,12 @@ the roadmap and the README.
 - Done when: you've signed it off; C3 probes "history" and "limits" score 0 contradictions with it loaded.
 
 ### P1. Deck pipeline (1 session) [me]
+**Done 2026-12-21** (`speech/src/speech/present/deck.py`, `tests/test_deck.py`). As planned, plus: videos are copied into
+the deck's `media/` (the folder can move to the robot whole), `load_deck()` needs only the standard library, slides
+hidden in PowerPoint are left out, a typo in a directive stops the build (all mistakes listed at once), a missing `@time`
+counts as 45 s with a warning, and a failed build leaves the last good one in place. Videos: `.mp4`, `.webm`, `.webp`,
+`.gif`. Not tried for real: the LibreOffice fallback (not installed) and a deck exported from PowerPoint / Google Slides.
+
 `uv run python -m speech.present.deck build deck/<name>/talk.pptx` →
 - `deck.json`: per slide `{n, title, text, notes, image, budget_s, video, point, optional}`, plus deck title, total
   budget, source file hashes (rebuild only when they change).

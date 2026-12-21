@@ -4,3 +4,7 @@ runs/
 testset/*.wav
 models/
 deck/test/
+# built by speech.present.deck from talk.pptx + talk.pdf
+deck/*/deck.json
+deck/*/slides/
+deck/*/media/
