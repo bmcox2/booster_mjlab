@@ -559,7 +559,7 @@ class MotionStream:
 
     def _mood_ctx(self) -> dict:
         st = self.ctx.mood(self.mood)
-        return {"activity": st.activity, "stretch": st.stretch, "emotion": st.emotion, "w_mood": self.ctx.w_mood}
+        return {"activity": st.activity + self.style.activity, "stretch": st.stretch, "emotion": st.emotion, "w_mood": self.ctx.w_mood}
 
     def begin_reply(self, mood: str | None, now_frame: int) -> str:
         """A new reply starts: reset the per-reply limits and ease into its mood. Returns the mood used."""
@@ -603,6 +603,11 @@ class MotionStream:
         """Window of a named gesture whose stroke lands at timeline frame ``stroke``, or why it can't."""
         u, c = self.units, self.ctx
         i = self._pick_variant(tag, lambda j: stroke - int(u.stroke[j]), stroke)
+        if tag == "wave" and self.style.stage and i is not None and stroke - int(u.stroke[i]) < start_min:
+            # A talk opens with "Hi": no time for the quick wave's run-up, and cut short it is only a hand slammed down.
+            # The long ones are up in half the time and wave on while the sentence goes on.
+            whole = [j for j in self.named_units.get("wave:long", []) if stroke - int(u.stroke[j]) >= start_min]
+            i = min(whole or [i], key=lambda j: int(u.length[j]))
         if i is None:
             return "no_units"
         na = stroke - int(u.stroke[i])

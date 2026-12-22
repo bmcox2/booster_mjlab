@@ -199,3 +199,15 @@ def test_back_to_conversation_and_a_late_point(make_stream):
     raw = s._a["out_dof"][:s.n_pub, s.to_policy]
     np.testing.assert_allclose(jp[f + 60:], raw[f + 60:], atol=1e-9)  # exactly the plain motion again
     assert not np.allclose(jp[100:200], raw[100:200])
+
+
+def test_an_opening_wave_is_never_cut_short(make_stream):
+    s = make_stream()
+    if "wave:long" not in s.named_units:
+        pytest.skip("needs named_gestures.json")
+    s.set_style("presenter", 0)
+    tag = {"tag": "wave", "word": 0, "text": "Hi", "start": 0.0, "end": 0.3}
+    got = s.speak(voice(4.0), words(4.0), 235, 200, [tag])["tags"][0]  # 0.7 s before the first word, as in a talk
+    a, b = got["window"]
+    assert got["kept"] and got["unit"] in s.named_units["wave:long"]
+    assert a >= 205 and b - a == s.units.length[got["unit"]]  # whole, from its start

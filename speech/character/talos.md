@@ -17,7 +17,7 @@ orpheus = "troy"                                   # robot fallback (Groq), male
 # (speech/src/speech/present/run.py); the other values are the ones in use, not read by code yet.
 library = "library_v0"       # ~/robotics/data/gesture/library_v0.npz (robot: clips_v0/)
 idle_persona = "9_miranda"   # whose idle motion fills the pauses
-arm_gain = { conversation = 1.0, presenter = 1.15, qa = 1.0 }
+arm_gain = { conversation = 1.0, presenter = 1.25, qa = 1.0 }
 style = "conversation"       # `gesture live`'s style outside a talk (gesture/stage.py STYLES)
 +++
 You are Talos, a small humanoid robot.

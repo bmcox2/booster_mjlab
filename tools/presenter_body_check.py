@@ -48,8 +48,9 @@ def pieces_of(session: Path) -> list[dict]:
 
 
 def run(args) -> dict:
-    name, session, minutes, policy_path, point_every, arm_gain = args
+    name, session, minutes, policy_path, point_every, arm_gain, presenter = args
     style, push, delay, seed = CONDITIONS[name]
+    style = presenter if style == "presenter" else style
     import mujoco
 
     import booster_mjlab.tasks  # noqa: F401
@@ -67,7 +68,7 @@ def run(args) -> dict:
                       GenCfg(reply=Path("."), library=LiveCfg.library, speaker=LiveCfg.speaker, seed=seed), StreamCfg(), seed)
     while st.n < 300:
         st.extend_idle()
-    st.set_style(style, 0, arm_gain if style == "presenter" else None)
+    st.set_style(style, 0, arm_gain if style == presenter else None)
     tracker = Tracker(policy, sim, push, delay, seed)
     m, d = sim.model, sim.data
     ref = mujoco.MjData(m)
@@ -110,7 +111,7 @@ def run(args) -> dict:
     play, i, last_point, points, dropped = 100, 0, -10 ** 9, 0, {}
     ref_aim, into = np.full(n, np.nan), np.full(n + 2000, -1)
     err, aim, head, yaws, touch = np.zeros((n, 2)), np.full(n, np.nan), np.zeros((n, 2)), np.zeros(n), np.zeros(n, bool)
-    speed = 0.0
+    speed = speed_sum = ref_sum = 0.0
     for k in range(n):
         if k % 5 == 0:  # lines are planned a few seconds ahead, as in a talk
             while play - k < 200:
@@ -137,6 +138,8 @@ def run(args) -> dict:
             if st.n - k < 150:
                 st.extend_idle(k + 5)
         jp, jv, aq = st.frame(k)
+        speed_sum += float(np.abs(d.qvel[[m.jnt_dofadr[m.dof_jntid[a - 1]] for a in np.array(sim.qadr)[st.arm_idx]]]).mean())
+        ref_sum += float(np.abs(jv[st.arm_idx]).mean())
         speed = max(speed, float(np.abs(jv).max()))
         tracker.step(k, jp, jv, aq)
         mujoco.mj_kinematics(m, d)
@@ -166,6 +169,7 @@ def run(args) -> dict:
     return {"condition": name, "minutes": minutes, "falls": tracker.falls, "points": points, "dropped": dropped,
             "hand_cm": round(100 * err[s].mean(), 2), "hand_p95_cm": round(100 * np.percentile(err[s], 95), 2),
             "hold_hand_cm": round(100 * err[h, side].mean(), 2) if h.any() else None,
+            "arm_speed_rad_s": round(speed_sum / n, 3), "ref_arm_speed_rad_s": round(ref_sum / n, 3),
             "aim_off_deg": round(float(np.nanmean(aim)), 1) if h.any() else None,
             "aim_off_max_deg": round(float(np.nanmax(aim)), 1) if h.any() else None,
             "points_at_screen_share": round(float(on_screen[h].mean()), 3) if h.any() else None,
@@ -184,11 +188,12 @@ def main() -> None:
     ap.add_argument("--point-every", type=float, default=15.0)
     ap.add_argument("--arm-gain", type=float, help="instead of the presenter style's own")
     ap.add_argument("--policy", type=Path, default=Path("logs/sim2sim/rx07jnc3/policy.onnx"))
+    ap.add_argument("--style", default="presenter", help="the presenter style to check (gesture/stage.py STYLES)")
     ap.add_argument("--only", nargs="*", help="conditions to run (default: all)")
     ap.add_argument("--out", type=Path, default=Path("logs/gesture/presenter/body_check"))
     a = ap.parse_args()
     t0 = time.time()
-    jobs = [(c, a.session, a.minutes, a.policy, a.point_every, a.arm_gain) for c in CONDITIONS if not a.only or c in a.only]
+    jobs = [(c, a.session, a.minutes, a.policy, a.point_every, a.arm_gain, a.style) for c in CONDITIONS if not a.only or c in a.only]
     with mp.get_context("spawn").Pool(min(len(jobs), 4)) as pool:
         rows = []
         for r in pool.imap(run, jobs):
@@ -196,7 +201,7 @@ def main() -> None:
             print(json.dumps(r), flush=True)
     a.out.mkdir(parents=True, exist_ok=True)
     path = a.out / time.strftime("%Y-%m-%d_%H-%M-%S.json")
-    path.write_text(json.dumps({"policy": str(a.policy), "session": str(a.session), "arm_gain": a.arm_gain, "rows": rows}, indent=1))
+    path.write_text(json.dumps({"policy": str(a.policy), "session": str(a.session), "arm_gain": a.arm_gain, "style": a.style, "rows": rows}, indent=1))
     print(f"-> {path} ({time.time() - t0:.0f} s)")
 
 

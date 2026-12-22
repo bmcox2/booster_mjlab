@@ -81,11 +81,17 @@ class Stage:
 class Style:
     arm_gain: float = 1.0  # arm amplitude around the rest pose
     emph_gain: float = 0.15  # extra amplitude on an {emph} word
+    activity: float = 0.0  # livelier gestures picked from the library (sd of the intensity target, like a mood's)
     by_time: bool = False  # gesture limits per time (a talk's long slides) instead of per reply
     stage: bool = False  # gaze sweep, {look:...} and {point:screen}
 
 
-STYLES = {"conversation": Style(), "presenter": Style(arm_gain=1.15, emph_gain=0.20, by_time=True, stage=True)}
+STYLES = {
+    "conversation": Style(),
+    # Rated by Boston 2026-12-22 (plan C2, E6 rounds 1-3). Smaller (1.15, activity 0) looked stagnant; bigger (1.30, 0.8) too
+    # quick, with gestures that didn't fit the words.
+    "presenter": Style(arm_gain=1.25, emph_gain=0.20, activity=0.35, by_time=True, stage=True),
+}
 
 
 def min_jerk(x) -> np.ndarray:
@@ -173,7 +179,7 @@ class GazePlan:
         if now in ("screen", "point"):  # back to the room: around the middle first
             p = np.exp(-np.abs(i - n // 2) / 1.0)
         else:
-            p = np.exp(-np.abs(i - int(now)) / 1.5) * (i != int(now))
+            p = np.exp(-np.abs(i - int(now)) / 3.0) * (i != int(now))  # round 1: with 1.5 the head hardly moved in some stretches
         self.look(str(self.rng.choice(n, p=p / p.sum())), start, slow * self.rng.uniform(*self.DWELL_S))
 
     def fill(self, phrases: list[float], words: list[float], looks: list[tuple[float, str, float | None]],

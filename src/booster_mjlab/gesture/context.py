@@ -146,8 +146,8 @@ class ContextCfg:
     """A point that can't arrive within this long after its word is dropped."""
     point_life: float = 0.1
     """Share of the gesture's own arm motion left during the hold, so the arm isn't frozen."""
-    point_other_arm: float = 0.6
-    """Size of the other arm's gestures meanwhile."""
+    point_other_arm: float = 0.3
+    """Size of the other arm's gestures meanwhile: nearly resting, as people do (at 0.6 it jittered beside a still point)."""
     gaze_own_head: float = 0.4
     """Share of the gesture's own head motion left while a gaze is held."""
     max_gain: float = 0.4

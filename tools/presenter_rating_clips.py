@@ -1,4 +1,4 @@
-"""E6 rating clips: the same talk in the conversation style and in the presenter style, side by side (presentation_plan.md C2.6).
+"""E6 rating clips: the same talk in two styles, side by side (presentation_plan.md C2.6).
 
     uv run python tools/presenter_rating_clips.py --out logs/gesture/presenter/rating/<name> --session speech/runs/<a talk> --simulate
     uv run python tools/presenter_rating_clips.py --out logs/gesture/presenter/rating/<name> [--clips 6]    # then: cut and render
@@ -23,7 +23,6 @@ from pathlib import Path
 
 import numpy as np
 
-STYLES = ("conversation", "presenter")
 FPS, TILE, RATE = 50, 480, 16000
 
 
@@ -46,8 +45,8 @@ def simulate(args) -> tuple[str, np.ndarray, list, dict]:
     while st.n < 300:
         st.extend_idle()
     sent = json.loads((session / "style.json").read_text()) if (session / "style.json").exists() else {}
-    if style == "presenter":
-        st.set_style(style, 0, sent.get("arm_gain"), Stage.parse(sent.get("stage")))
+    if style != "conversation":
+        st.set_style(style, 0, sent.get("arm_gain") if style == sent.get("name") else None, Stage.parse(sent.get("stage")))
     events = [e for e in replay_events(session, 0.0) if e["path"] in ("/begin", "/piece")]
     tracker, qpos, pieces, i = Tracker(policy, sim), [], [], 0
     n = round((max(e["play_at"] for e in events if "play_at" in e) + 8) * FPS)
@@ -145,6 +144,7 @@ def main() -> None:
     ap.add_argument("--simulate", action="store_true", help="the first step (needs --session)")
     ap.add_argument("--session", type=Path)
     ap.add_argument("--policy", type=Path, default=Path("logs/sim2sim/rx07jnc3/policy.onnx"))
+    ap.add_argument("--styles", nargs=2, default=["conversation", "presenter"], help="the two versions (gesture/stage.py STYLES)")
     ap.add_argument("--clips", type=int, default=6)
     ap.add_argument("--seconds", type=float, default=12.0)
     a = ap.parse_args()
@@ -154,7 +154,7 @@ def main() -> None:
     if a.simulate:
         a.out.mkdir(parents=True, exist_ok=True)
         with ctx.Pool(2) as pool:
-            runs = {s: (q, p, info) for s, q, p, info in pool.imap(simulate, [(s, a.session, a.policy) for s in STYLES])}
+            runs = {s: (q, p, info) for s, q, p, info in pool.imap(simulate, [(s, a.session, a.policy) for s in a.styles])}
         sent = a.session / "style.json"
         stage = json.loads(sent.read_text()).get("stage", {}) if sent.exists() else {}
         (a.out / "runs.pkl").write_bytes(pickle.dumps({"runs": runs, "stage": stage, "session": str(a.session), "policy": str(a.policy)}))
@@ -162,11 +162,12 @@ def main() -> None:
         return
     saved = pickle.loads((a.out / "runs.pkl").read_bytes())
     runs, stage = saved["runs"], saved["stage"]
-    pieces = runs["presenter"][1]
-    jobs, key, sheet = [], {}, ["# Which one? (left / right / same)", "", "| clip | more energetic | more nervous | better presenter |",
+    styles = list(runs)
+    pieces = runs[styles[-1]][1]
+    jobs, key, sheet = [], {}, ["# Which one? (left / right / same)", "", "| clip | bigger / livelier | anything look wrong? (side + time) | better presenter |",
                                 "|---|---|---|---|"]
     for i, (t_a, t_b, text) in enumerate(cut(pieces, a.clips, a.seconds), 1):
-        order = list(STYLES) if secrets.randbelow(2) else list(STYLES[::-1])
+        order = styles if secrets.randbelow(2) else styles[::-1]
         audio = np.zeros(round((t_b - t_a) * RATE))
         for p in pieces:
             s = round((p["start"] - t_a) * RATE)

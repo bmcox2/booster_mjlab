@@ -425,6 +425,19 @@ sends the style itself (`present/run.py`: arm gain from the card's `[body]`, the
   the screen is looked at as far as the neck goes (50°). First guesses to replace with G3's numbers: gaze dwell 2-4 s, point hold 1.3 s.
 - **[you] E6:** `logs/gesture/presenter/rating/c2_round1/clip_1..6.mp4`, fill in `ratings.md`, `key.json` afterwards. Same tracker on both sides.
   More rounds: `tools/presenter_rating_clips.py` (`--simulate`, then render).
+- **E6 round 1, Boston only (2026-12-22): not passed yet.** More energetic: presenter 1, conversation 1, same 4. More nervous: never. Better
+  presenter: presenter 4 (clips 2, 3, 4, 6), conversation 1, same 1; "practically the same except one could point, which was nice". Measured on the
+  robot in sim: arms only 3-11% faster (gain 1.15), head yaw spread 15-29° vs 3-5° in the 4 clips it won, about equal (5° vs 4°) in the other 2.
+  Round 2 idea: arm gain ~1.3 plus livelier unit choice (both versions pick the same gestures now), gaze sweep visible in every clip.
+- **E6 round 2, Boston (2026-12-22): "presenter" (gain 1.15) vs "presenter_big" (1.30 + livelier units), same head and pointing.** Big spotted as livelier in
+  all 5 clips answered; better presenter: big 3 (clips 2-4), current 2 (5, 6), a mix 1. Big was "a bit too quick", "goofy, gestures didn't make sense" (5) and
+  fit worse (6); the current one "pretty stagnant" (1). He'd like it to **walk around the stage** (S4). 0 falls in 3 x 10 min for big.
+- **Opening wave fixed:** no time for the quick wave's run-up before "Hi", so the hand came up for 0.3 s and slammed down (Boston's find). In a talk a wave
+  that would be cut short now uses a `wave:long` clip whole (hand up ~2 s).
+- **E6 round 3, Boston (2026-12-22): "presenter_mid" (gain 1.25, activity 0.35) beat the first preset 3-2 (one: neither) and is now `presenter`;** the trial
+  styles are deleted. 0 falls in 3 x 10 min. His find in clip 6, the off hand jittering beside a held point, was real (shake above 5 Hz ~8x the other
+  version's): the other arm now moves at 30% instead of 60% during a point, which halved it. One rater only: the 3-rater E6 is still open, best done
+  again with the presenter library (E9 / G6) and walking. The differences left are small; steps on stage (S4) should add more.
 - For P4: Q&A answers still use the presenter style (sweep over the room instead of looking at the person who asked).
 
 All in `gesture live`, sent once at the start with `POST /style {"name": "presenter"}` (from the card's body persona).
@@ -800,10 +813,10 @@ is busy with S3.
   test you rerun after every change, so you notice regressions instead of guessing.
 
 ## Handoff
-Updated: 2026-12-22 (later). C2 built (its "Built" block above), uncommitted; [you] rate the E6 clips; next is P4 (Q&A).
+Updated: 2026-12-22 (later). C2 built and committed; style picked by Boston in 3 rating rounds; next is P4 (Q&A).
 - **Done this session:** P1 deck (`68862d5`), P2 viewer + console (`c97f6f1`), P3a script + rehearsal (`880de6e`), P3b talk controller (`359023a`: `speech/src/speech/present/{talk,qa,run}.py`, `tests/test_talk.py`; `streaming.py` `lead_in_s` + silent output, `vad.py` timeout/stop, `gesture/live.py` `pre_start: false`). Results in the P3b "Built" block above and log 2026-12-22. Film: `logs/gesture/live/2026-12-21_14-19-07/live.mp4`
 - **Give a talk:** `uv run gesture live`, then `cd speech && uv run --offline python -m speech.present.run deck/test --engine kokoro`, Start on the console. Tests: `cd speech && uv run --offline --with pytest --with pytest-xdist --with pytest-timeout pytest tests -q -n 6 --timeout 40` (~21 s, 144 pass)
 - **In flight:** nothing of this task. Track G (`presenter-v2` GVHMR queue) runs separately: `logs/gesture/presenter/v2/hmr.log`
 - **Decided:** one script line = one voiced piece (dropping `(opt)` changes nothing else); lateness = predicted end vs what's left of the plan (>10% drop `(opt)`, >25% skip `@optional`); buttons act at sentence ends; unvoiced lines block the start (no mixed voices); facts sheet approved by Boston 12-21, deeper facts go in a separate Q&A-only file (P4)
-- **Next:** (1) C2's E6 rating [you]. (2) P4: `character/talos_facts_deep.md` for Q&A only (Boston checks), `modes/qa.md`, judged probe. (3) rewrite S3 for ∇Mimic (merge with W3)
+- **Next:** (1) P4: `character/talos_facts_deep.md` for Q&A only (Boston checks), `modes/qa.md`, judged probe. (2) rewrite S3 for ∇Mimic (merge with W3)
 - **Gotchas:** plain `uv run` in `speech/` fails offline (GitHub spaCy wheel) → `--offline`. Cartesia credit used up 12-21 → `--engine kokoro`. No `pactl` on the laptop: virtual speaker via `pw-cli` null sink + `pw-record`. Heavy laptop jobs cause audio skips (11 ms at load 25). No NVIDIA driver after the 12-22 reboot: render on the Intel GPU with VS Code's snap variables removed (`env -u GTK_PATH -u GTK_EXE_PREFIX -u GIO_MODULE_DIR -u LOCPATH -u GSETTINGS_SCHEMA_DIR MUJOCO_GL=egl MUJOCO_EGL_DEVICE_ID=0 __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json`). `tools/gvhmr_run.py` has an uncommitted Track G change (not from this task)
