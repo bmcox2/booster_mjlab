@@ -19,6 +19,8 @@ processes on one machine share):
     POST /end    {turn, played: [...], ended}         the reply finished; when each piece really played
     POST /cancel {turn, t, reason}                    barge-in: the reply was cut off at t; idle from now on
     POST /duck   {turn, on, gain, t}                  barge-in: maybe interrupted: arms shrink, head holds (on)
+    POST /style  {name, arm_gain, stage}              how the body behaves from now on (gesture/stage.py): "conversation",
+                 or "presenter" for a talk: bigger arms, gaze sweep, {look:...} and {point:screen}, limits per time
     GET  /health                                      {"ok": true, "live": true, ...}
 
 Motion belongs 0.44 s *before* its audio (hands lead the voice). Pieces after the first are voiced
@@ -52,7 +54,7 @@ import sys
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -61,13 +63,14 @@ import numpy as np
 from scipy.signal import resample_poly
 
 from booster_mjlab.gesture.context import ContextCfg
-from booster_mjlab.gesture.generate import FPS, LEAD_S, GenCfg, Units
+from booster_mjlab.gesture.generate import FPS, LEAD_S, TRACKER_RUN, GenCfg, Units
+from booster_mjlab.gesture.stage import STYLES, Stage
 from booster_mjlab.gesture.stream import MotionStream, StreamCfg
 
 
 @dataclass
 class LiveCfg:
-    wandb_run_path: str = "bmcox2-university-of-illinois-urbana-champaign/mjlab/y1r48dhc"
+    wandb_run_path: str = TRACKER_RUN
     policy: Path | None = None
     """policy.onnx (default: logs/sim2sim/<run>/policy.onnx, downloaded from W&B if missing)."""
     task: str = "Mjlab-Tracking-Flat-Booster-K1-No-State-Estimation"
@@ -100,6 +103,8 @@ class LiveCfg:
     """Replay: idle this long before the first turn (on the robot: time to press X and A on the tracker)."""
     replay_player: str = "paplay"
     """Replay: the command that plays a reply's .wav (on the robot: ``aplay -q -D plughw:CARD=<speaker>,DEV=0``)."""
+    style: str | None = None
+    """Keep this style for the whole run ("conversation" / "presenter") instead of the one the speech side sends."""
     out_dir: Path = Path("logs/gesture/live")
     seed: int = 0
     robot: bool = False
@@ -136,6 +141,8 @@ def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> 
     from booster_mjlab.gesture import audio as A
 
     events, t = [], 2.0
+    if (session / "style.json").exists():  # a talk: speech/present/run.py saved what it sent
+        events.append({"at": 0.5, "path": "/style", "body": json.loads((session / "style.json").read_text())})
     turns = sorted(session.glob("turn_*"), key=lambda p: int(p.name.split("_")[1]))
     for turn in turns[:max_turns]:
         if not (turn / "tts.json").exists() or not (turn / "timing.json").exists():
@@ -182,6 +189,8 @@ def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> 
         events.append({"at": end, "path": "/end", "played_at": [None if c.get("played_s") is None else base + c["played_s"] for c in chunks],
                        "body": {"turn": name}, "wav": str(turn / "reply.wav"), "wav_at": base + chunks[0]["played_s"]})
         t = end
+    if len(events) == 1 and events[0]["path"] == "/style":
+        return []
     return sorted(events, key=lambda e: e["at"])
 
 
@@ -262,6 +271,8 @@ def live(cfg: LiveCfg) -> dict:
     from booster_mjlab.deploy import TrackingPolicy
 
     t_load = time.perf_counter()
+    if cfg.style is not None and cfg.style not in STYLES:
+        raise SystemExit(f"--style {cfg.style}: known are {', '.join(STYLES)}")
     policy = TrackingPolicy(_policy_path(cfg))
     sim = None
     if not cfg.robot:
@@ -273,6 +284,8 @@ def live(cfg: LiveCfg) -> dict:
     stream = MotionStream(units, policy.joint_names, gen, StreamCfg(margin_s=cfg.margin_s, context=cfg.context), seed=cfg.seed)
     while stream.n < round((cfg.lookahead_s + 2.0) * FPS):
         stream.extend_idle()
+    if cfg.style:
+        stream.set_style(cfg.style, 0)
     named = {k: len(v) for k, v in stream.named_units.items()}
     print(f"[live] ready in {time.perf_counter() - t_load:.1f} s ({int((~units.named).sum())} units, persona {cfg.speaker}, "
           f"policy {policy.path.parent.name}; context {'on' if cfg.context.enabled else 'off'}, named gestures {named})")
@@ -285,7 +298,7 @@ def live(cfg: LiveCfg) -> dict:
     stop = threading.Event()
     turns: dict[str, dict] = {}
     pieces: list[dict] = []
-    stats = {"idle_plans": 0, "late_plans": 0, "plan_s": [], "tags": [], "moods": []}
+    stats = {"idle_plans": 0, "late_plans": 0, "plan_s": [], "tags": [], "moods": [], "styles": []}
 
     def now_frame() -> float:
         return (time.monotonic() - clock["t0"]) / dt
@@ -297,6 +310,13 @@ def live(cfg: LiveCfg) -> dict:
 
     def handle(job: dict) -> None:
         kind, body, recv = job["kind"], job["body"], job["recv"]
+        if kind == "style":
+            name = cfg.style or body.get("name", "conversation")
+            stage = Stage.parse(body.get("stage"))
+            f = stream.set_style(name, int(now_frame()), body.get("arm_gain") if name == body.get("name") else None, stage)
+            stats["styles"].append({"name": name, "frame": f, "arm_gain": body.get("arm_gain"), "stage": asdict(stage)})
+            print(f"[live] style {name}")
+            return
         turn = turns.setdefault(body.get("turn", "?"), {"pieces": {}})
         if kind == "begin":
             turn["mood"] = stream.begin_reply(body.get("mood"), int(now_frame()))
@@ -470,7 +490,7 @@ def live(cfg: LiveCfg) -> dict:
                 self._send(400, {"ok": False, "error": str(e)})
                 return
             kind = self.path.strip("/")
-            if kind in ("begin", "piece", "end", "cancel", "duck"):
+            if kind in ("begin", "piece", "end", "cancel", "duck", "style"):
                 jobs.put({"kind": kind, "body": body, "recv": recv})
                 self._send(200, {"ok": True})
             elif kind == "reply":  # the offline service's request: motion is already made live
@@ -497,6 +517,8 @@ def live(cfg: LiveCfg) -> dict:
             body = dict(e["body"])
             if e["path"] == "/begin":
                 body["t"] = time.monotonic()
+            elif e["path"] == "/style":
+                pass
             elif e["path"] == "/piece":
                 body["play_time"] = start + e["play_at"]
                 if cfg.replay_audio and body["turn"] not in played and body["index"] == 0:
@@ -608,6 +630,7 @@ def live(cfg: LiveCfg) -> dict:
         "frames_skipped": skipped, "pre_start": cfg.pre_start, "push": cfg.push, "obs_delay_steps": cfg.obs_delay_steps,
         "seed": cfg.seed, "fade_in_s": cfg.fade_in_s, "task": cfg.task, "policy": str(policy.path),
         "t0_monotonic": clock["t0"], "replay": bool(cfg.replay_session),
+        "styles": stats["styles"],
         "context": {"enabled": cfg.context.enabled, "rate_scale": cfg.context.rate_scale,
                     "named_variants": {k: len(v) for k, v in stream.named_units.items()},
                     "moods": dict(Counter(stats["moods"])),

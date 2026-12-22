@@ -411,6 +411,22 @@ kokoro`, `--mute`, `--no-questions`, `--lan`). **`--offline` matters:** plain `u
   when late; pause holds at a sentence end; an aside resumes at the right line; a missing `{slide:next}` still flips.
 
 ### C2. The presenter's body (2 sessions) [me], judging [you]
+**Built 2026-12-22, E6 rating open** (`gesture/stage.py`, `context.py`, `stream.py`, `live.py` `POST /style`; `tests/test_gesture_stage.py`). The talk
+sends the style itself (`present/run.py`: arm gain from the card's `[body]`, the room from `[present.stage]` in `speech/config.toml`), saves it as
+`style.json` for replays, and goes back to `conversation` at the end.
+- **Talks need the ∇Mimic tracker `rx07jnc3`, the default since 2026-12-22.** `y1r48dhc` can't hold a point: hand 24 cm and
+  forearm 54° off, its line never meets the screen, and the head turns about half as far as asked. `rx07jnc3`: hand 7 cm, 16-18° off the screen's
+  centre (droop, the turned head and trunk sway add up), line on a 2 x 1.1 m screen in 100% of hold frames (2 min run).
+- **Safety run** (`tools/presenter_body_check.py`, 10 min each, a point every ~15 s, `rx07jnc3`): 0 falls plain and with pushes + 40 ms delay (2 seeds), 36
+  points each, heading drift at most 3.4°, no arm touching the body; hands 1.9 cm vs 1.0 cm in the conversation style. Position drifts ~30 cm in 10 min
+  (conversation 28 cm: not caused by the style).
+- **Whole test talk live** (muted, real time): 3:01 vs 3:15 planned, 0 falls, every look / point / emphasis / wave placed on its word; only the 2 walks dropped.
+- Different from below: the point is the IK fallback (no G5 yet); `{turn:}` acts as a look and `{walk:}` is dropped (`cannot_walk_yet`) until S4, and
+  the screen is looked at as far as the neck goes (50°). First guesses to replace with G3's numbers: gaze dwell 2-4 s, point hold 1.3 s.
+- **[you] E6:** `logs/gesture/presenter/rating/c2_round1/clip_1..6.mp4`, fill in `ratings.md`, `key.json` afterwards. Same tracker on both sides.
+  More rounds: `tools/presenter_rating_clips.py` (`--simulate`, then render).
+- For P4: Q&A answers still use the presenter style (sweep over the room instead of looking at the person who asked).
+
 All in `gesture live`, sent once at the start with `POST /style {"name": "presenter"}` (from the card's body persona).
 1. **Style preset** over the existing knobs: arm gain ×1.15 (try 1.1 / 1.2 / 1.3), slightly more `{emph}`, head motion
    kept smooth. Avoid "large *and* jerky" (reads as nervous): keep the jerk gate and the hand low-pass.
@@ -784,10 +800,10 @@ is busy with S3.
   test you rerun after every change, so you notice regressions instead of guessing.
 
 ## Handoff
-Updated: 2026-12-22. Building presentation mode step by step; P1 → P3b done this session, next is C2 (presenter body).
+Updated: 2026-12-22 (later). C2 built (its "Built" block above), uncommitted; [you] rate the E6 clips; next is P4 (Q&A).
 - **Done this session:** P1 deck (`68862d5`), P2 viewer + console (`c97f6f1`), P3a script + rehearsal (`880de6e`), P3b talk controller (`359023a`: `speech/src/speech/present/{talk,qa,run}.py`, `tests/test_talk.py`; `streaming.py` `lead_in_s` + silent output, `vad.py` timeout/stop, `gesture/live.py` `pre_start: false`). Results in the P3b "Built" block above and log 2026-12-22. Film: `logs/gesture/live/2026-12-21_14-19-07/live.mp4`
 - **Give a talk:** `uv run gesture live`, then `cd speech && uv run --offline python -m speech.present.run deck/test --engine kokoro`, Start on the console. Tests: `cd speech && uv run --offline --with pytest --with pytest-xdist --with pytest-timeout pytest tests -q -n 6 --timeout 40` (~21 s, 144 pass)
 - **In flight:** nothing of this task. Track G (`presenter-v2` GVHMR queue) runs separately: `logs/gesture/presenter/v2/hmr.log`
 - **Decided:** one script line = one voiced piece (dropping `(opt)` changes nothing else); lateness = predicted end vs what's left of the plan (>10% drop `(opt)`, >25% skip `@optional`); buttons act at sentence ends; unvoiced lines block the start (no mixed voices); facts sheet approved by Boston 12-21, deeper facts go in a separate Q&A-only file (P4)
-- **Next:** (1) C2: presenter style preset via `gesture live` `POST /style` (card `[body]`), per-time gesture limits (1 named per 8 s, same one per 10–20 s) instead of per reply, gaze layer (audience sweep + `{look:screen}`), `{point:screen}` pose, sim safety run (pushes + 40 ms), rating clips. (2) P4: `character/talos_facts_deep.md` for Q&A only (Boston checks), `modes/qa.md`, judged probe. (3) rewrite S3 for ∇Mimic (merge with W3)
-- **Gotchas:** plain `uv run` in `speech/` fails offline (GitHub spaCy wheel) → `--offline`. Cartesia credit used up 12-21 → `--engine kokoro`. No `pactl` on the laptop: virtual speaker via `pw-cli` null sink + `pw-record`. Heavy laptop jobs cause audio skips (11 ms at load 25). `{look}/{point}/{turn}/{walk}` reach `gesture live` but are dropped as unknown until C2/S4. `tools/gvhmr_run.py` has an uncommitted Track G change (not from this task)
+- **Next:** (1) C2's E6 rating [you]. (2) P4: `character/talos_facts_deep.md` for Q&A only (Boston checks), `modes/qa.md`, judged probe. (3) rewrite S3 for ∇Mimic (merge with W3)
+- **Gotchas:** plain `uv run` in `speech/` fails offline (GitHub spaCy wheel) → `--offline`. Cartesia credit used up 12-21 → `--engine kokoro`. No `pactl` on the laptop: virtual speaker via `pw-cli` null sink + `pw-record`. Heavy laptop jobs cause audio skips (11 ms at load 25). No NVIDIA driver after the 12-22 reboot: render on the Intel GPU with VS Code's snap variables removed (`env -u GTK_PATH -u GTK_EXE_PREFIX -u GIO_MODULE_DIR -u LOCPATH -u GSETTINGS_SCHEMA_DIR MUJOCO_GL=egl MUJOCO_EGL_DEVICE_ID=0 __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json`). `tools/gvhmr_run.py` has an uncommitted Track G change (not from this task)

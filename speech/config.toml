@@ -211,3 +211,13 @@ timeout_s = 3.0
 enabled = true
 url = "http://127.0.0.1:8765"
 timeout_s = 60
+
+[present.stage]
+# The room of a talk (notes/plans/presentation_plan.md D6), in metres: origin at mark A, x towards the audience, y to
+# Talos's left when it faces the audience, z up. Measure with a tape on the day. Gaze and pointing are aimed at these places.
+screen = [-0.3, 1.8, 1.4]      # centre of the screen (a negative y: the screen is on Talos's right)
+audience = [3.0, 0.0, 1.2]     # centre of the audience, at eye height
+audience_width = 3.0
+mark = "A"                     # where Talos stands: it can't walk yet, so it stays here (plan S4)
+# marks: x, y, heading in degrees (0 = facing the audience, + = turned to its left): a little towards the screen
+marks = { A = [0.0, 0.0, 15.0], B = [0.0, 0.8, 15.0] }

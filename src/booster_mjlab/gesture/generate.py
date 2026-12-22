@@ -55,6 +55,9 @@ from booster_mjlab.gesture.analysis import (
 REPO = Path(__file__).resolve().parents[3]
 FPS = 50.0  # library / analysis frame rate
 PKL_FPS = 30  # source clips and the stitched output before conversion
+TRACKER_RUN = "bmcox2-university-of-illinois-urbana-champaign/mjlab/rx07jnc3"
+"""The tracker every simulation here uses by default: ∇Mimic Arm B (since 2026-12-22; before: mjlab PPO ``y1r48dhc``, same
+122 inputs, still the one proven on the robot)."""
 LEAD_S = 0.44  # hands lead the audio (step 2, loudness' best lag)
 MATCH = ("onset_mean", "loud_max", "loud_mean", "speech_frac")
 # Joint weights for the transition cost, K1 order: head 2, left arm 4, right arm 4, left leg 6, right leg 6.
@@ -1029,7 +1032,7 @@ def generate(cfg: GenCfg, units: Units | None = None, query: Reply | None = None
 class RenderCfg:
     dir: Path
     """A folder written by ``gesture generate``."""
-    wandb_run_path: str = "bmcox2-university-of-illinois-urbana-champaign/mjlab/y1r48dhc"
+    wandb_run_path: str = TRACKER_RUN
     blend_s: float = 2.0
     hold_start_s: float = 1.0
     push: bool = False

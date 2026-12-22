@@ -25,6 +25,8 @@ from pathlib import Path
 
 import numpy as np
 
+from booster_mjlab.gesture.stage import Moves
+
 DATA = Path.home() / "robotics/data"
 SEM_DIR = DATA / "BEAT2/beat_english_v2.0.0/sem"
 NAMED_FILE = Path(__file__).with_name("named_gestures.json")
@@ -38,7 +40,8 @@ EMOTION_TAKES = ((1, 64, "neutral"), (65, 72, "happiness"), (73, 80, "anger"), (
 
 NAMED = ("wave", "wave:long", "point:you", "point:me", "big", "arms_up")  # library units placed on a word
 HEAD = ("nod", "shake")  # made in code: added to the head joints
-TAGS = NAMED + HEAD + ("emph",)
+POINT = "point:screen"  # a talk's tag (gesture/stage.py): an arm pose laid over the motion, counted like a named gesture
+TAGS = NAMED + HEAD + ("emph", POINT)
 
 
 def take_emotion(take: str) -> str:
@@ -130,6 +133,25 @@ class ContextCfg:
     """Seconds before the same tag may play again (wave 20: a greeting and a goodbye in a short chat both play)."""
     rate_scale: float = 1.0
     """Multiplies the per-reply limits and divides the cooldowns (2 = the "dense" test version)."""
+    # Presenter style: a slide is one long "reply" (~100 words), so these replace the per-reply limits. The speech side's
+    # present/script.py (NAMED_GAP_S) warns by the same rules at rehearsal.
+    named_gap_s: float = 8.0
+    emph_gap_s: float = 4.0
+    head_gap_s: float = 6.0
+    # {point:screen}
+    point_hold_s: float = 1.3
+    point_speed: float = 3.5
+    """Peak joint speed (rad/s) of the arm on its way to the point and back."""
+    point_late_s: float = 0.4
+    """A point that can't arrive within this long after its word is dropped."""
+    point_life: float = 0.1
+    """Share of the gesture's own arm motion left during the hold, so the arm isn't frozen."""
+    point_other_arm: float = 0.6
+    """Size of the other arm's gestures meanwhile."""
+    gaze_own_head: float = 0.4
+    """Share of the gesture's own head motion left while a gaze is held."""
+    max_gain: float = 0.4
+    """Arm amplitude never grows by more than this in total (style + mood + emphasis)."""
     # Layer 2: emphasis
     emph_activity: float = 1.0
     emph_timing_mult: float = 4.0
@@ -167,6 +189,7 @@ class RateLimiter:
     def __init__(self, cfg: ContextCfg):
         self.cfg = cfg
         self.last: dict[str, float] = {}
+        self.by_time = False  # presenter style: gaps in seconds instead of counts per reply
         self.new_reply()
 
     def new_reply(self) -> None:
@@ -179,7 +202,15 @@ class RateLimiter:
             return "disabled"
         if tag not in TAGS:
             return "unknown"
-        if tag in NAMED:
+        named = NAMED + (POINT,)
+        if self.by_time:
+            group, gap = ((named, c.named_gap_s) if tag in named else (HEAD, c.head_gap_s) if tag in HEAD
+                          else (("emph",), c.emph_gap_s))
+            if tag in named and piece_named >= c.limit(c.max_named_per_piece):
+                return "piece_limit"
+            if t - max(self.last.get(g, -1e9) for g in group) < gap / c.rate_scale:
+                return "too_soon"
+        elif tag in named:
             if self.named >= c.limit(c.max_named_per_reply):
                 return "reply_limit"
             if piece_named >= c.limit(c.max_named_per_piece):
@@ -193,13 +224,17 @@ class RateLimiter:
         return None
 
     def commit(self, tag: str, t: float) -> None:
-        if tag in NAMED:
+        if tag in NAMED + (POINT,):
             self.named += 1
         elif tag == "emph":
             self.emph += 1
         elif tag in HEAD:
             self.head += 1
         self.last[tag] = t
+
+    def forget_after(self, t: float) -> None:
+        """The reply was cut at ``t``: tags planned for later never played."""
+        self.last = {k: v for k, v in self.last.items() if v <= t}
 
 
 def load_named(path: Path = NAMED_FILE) -> dict[str, list[dict]]:
@@ -235,6 +270,10 @@ class Modulation:
         self.duck_keys: list[tuple[float, float]] = [(0.0, 0.0)]
         self.duck_gain = 0.4
         self.head_hold: np.ndarray | None = None
+        # Presenter style (gesture/stage.py): arm amplitude, held gaze (head yaw, pitch, weight), pointing weight per arm
+        self.style_gain = Moves(1)
+        self.gaze = Moves(3)
+        self.point = {"left": Moves(1), "right": Moves(1)}
 
     def duck_level(self, f) -> np.ndarray:
         k = np.array(self.duck_keys)
@@ -267,12 +306,17 @@ class Modulation:
             kind, c, _, n = e
             return c - n / 4 if kind in ("nod", "shake") else c - n / 2
         self.events = [e for e in self.events if start(e) < frame]
+        self.gaze.drop_from(frame)
+        for m in self.point.values():
+            m.drop_from(frame)
+            if m.target[0] > 0:  # the arm is up, or on its way: down again
+                m.to(frame, 0.7 * FPS, 0.0)
 
     def at(self, frames: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """(gain - 1 per frame, head offset (yaw, pitch) per frame)."""
         f = np.asarray(frames, float)
         k = np.array(self.keys)
-        gain = np.interp(f, k[:, 0], k[:, 1])
+        gain = np.interp(f, k[:, 0], k[:, 1]) + self.style_gain.at(f)[:, 0]
         head = np.zeros((len(f), 2))
         head[:, 1] = np.interp(f, k[:, 0], k[:, 2])
         for kind, c, amp, n in self.events:

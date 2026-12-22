@@ -35,7 +35,15 @@ import numpy as np
 
 from booster_mjlab.gesture import audio as A
 from booster_mjlab.gesture.analysis import strong_accents
-from booster_mjlab.gesture.context import HEAD, NAMED, ContextCfg, Modulation, RateLimiter, load_named
+from booster_mjlab.gesture.context import (
+    HEAD,
+    NAMED,
+    POINT,
+    ContextCfg,
+    Modulation,
+    RateLimiter,
+    load_named,
+)
 from booster_mjlab.gesture.generate import (
     FPS,
     LEAD_S,
@@ -55,6 +63,15 @@ from booster_mjlab.gesture.generate import (
     candidates,
     search,
     segment,
+)
+from booster_mjlab.gesture.stage import (
+    SHOULDER_Z,
+    STYLES,
+    GazePlan,
+    Stage,
+    move_frames,
+    phrase_starts,
+    point_pose,
 )
 
 LEAD = round(LEAD_S * FPS)  # frames the motion runs ahead of its audio
@@ -165,12 +182,18 @@ class MotionStream:
         self.ctx = self.cfg.context
         self.limiter = RateLimiter(self.ctx)
         self.mod = Modulation()
+        self.style_name, self.style = "conversation", STYLES["conversation"]
+        self.gaze = GazePlan(self.mod.gaze, seed)
+        self.point_side, self.point_q = "left", None  # near arm and its pointing pose (policy order of that arm)
         self.mood = "neutral"
         self.last_tags: list[dict] = []
         self.protect_until = 0  # frames before this belong to a placed named gesture: a later piece starts after it
         self.rest: np.ndarray | None = None  # arm rest pose (policy order) for the amplitude gain
         self.arm_idx = np.array([i for i, n in enumerate(joint_names) if "Shoulder" in n or "Elbow" in n])
+        self.joint_names = list(joint_names)
         self.head_idx = np.array([joint_names.index("Head_Yaw"), joint_names.index("Head_Pitch")])
+        self.arms = {s: np.array([joint_names.index(f"{s.title()}_{j}") for j in
+                                  ("Shoulder_Pitch", "Shoulder_Roll", "Elbow_Pitch", "Elbow_Yaw")]) for s in ("left", "right")}
         jid = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n) for n in joint_names]
         self.limits = np.array([m.jnt_range[j] for j in jid]) + np.array([0.02, -0.02])
         self.named_units: dict[str, list[int]] = {}
@@ -423,24 +446,43 @@ class MotionStream:
         head offsets; clamped to the joint limits. A function of the frame number only."""
         gain, head = self.mod.at(frames)
         duck = self.mod.duck_level(frames)
-        on = (np.abs(gain) > 1e-6) | np.any(np.abs(head) > 1e-6, axis=1) | (duck > 1e-6)
+        gaze = self.mod.gaze.at(frames)
+        point = {s: m.at(frames)[:, 0] for s, m in self.mod.point.items()}
+        gain = np.minimum(gain, self.ctx.max_gain)
+        on = ((np.abs(gain) > 1e-6) | np.any(np.abs(head) > 1e-6, axis=1) | (duck > 1e-6)
+              | np.any(np.abs(gaze) > 1e-6, axis=1) | (point["left"] > 1e-6) | (point["right"] > 1e-6))
         if not on.any():
             return jp
-        if self.rest is None:  # the persona's calm pose: the idle planned at start (never modulated)
-            self.rest = np.median(self._a["jp"][:max(1, min(self.n_pub, 250))], axis=0)
+        self._calm()
         jp = jp.copy()
         ar, hd = self.arm_idx, self.head_idx
         sub = jp[on]
         w = duck[on][:, None]
         scale = (1 + gain[on])[:, None] * (1 - w * (1 - self.mod.duck_gain))  # body duck: smaller arm gestures
         sub[:, ar] = self.rest[ar] + scale * (sub[:, ar] - self.rest[ar])
-        sub[:, hd] += head[on]
+        for side, pw in point.items():  # {point:screen}: this arm goes to the pose, the other one calms down
+            p = pw[on][:, None]
+            if self.point_q is None or not p.any():
+                continue
+            arm, other = self.arms[side], self.arms["right" if side == "left" else "left"]
+            pose = self.point_q + self.ctx.point_life * (sub[:, arm] - self.rest[arm])
+            sub[:, arm] = (1 - p) * sub[:, arm] + p * pose
+            sub[:, other] = self.rest[other] + (1 - p * (1 - self.ctx.point_other_arm)) * (sub[:, other] - self.rest[other])
+        g = gaze[on]
+        sub[:, hd] *= 1 - g[:, 2:3] * (1 - self.ctx.gaze_own_head)  # a held gaze: less of the gesture's own head motion
+        sub[:, hd] += g[:, :2] + head[on]
         if self.mod.head_hold is not None:  # body duck: the head eases to where it was and stays there
             sub[:, hd] = (1 - w) * sub[:, hd] + w * self.mod.head_hold
         cols = np.concatenate([ar, hd])
         sub[:, cols] = np.clip(sub[:, cols], self.limits[cols, 0], self.limits[cols, 1])
         jp[on] = sub
         return jp
+
+    def _calm(self) -> np.ndarray:
+        """The persona's calm pose: the idle planned at start (never modulated)."""
+        if self.rest is None:
+            self.rest = np.median(self._a["jp"][:max(1, min(self.n_pub, 250))], axis=0)
+        return self.rest
 
     def duck(self, now_frame: int, on: bool, gain: float = 0.4, ramp_on_s: float = 0.15,
              ramp_off_s: float = 0.3) -> int:
@@ -463,6 +505,55 @@ class MotionStream:
         lo = max(1, lo)
         if lo < self.n_pub:
             self._publish(lo, self.n_pub)
+
+    # ------------------------------------------------------------------------------------ presenter (stage.py)
+
+    def set_style(self, name: str, now_frame: int, arm_gain: float | None = None, stage: Stage | None = None) -> int:
+        """Switch how the body behaves (``stage.STYLES``) from ``margin_s`` past now. Returns the frame it starts at."""
+        st = STYLES[name]
+        start = now_frame + round(self.cfg.margin_s * FPS)
+        self.style_name, self.style = name, st
+        self.limiter.by_time = st.by_time
+        self.mod.style_gain.to(start, FPS, (st.arm_gain if arm_gain is None else float(arm_gain)) - 1.0)
+        self.gaze.on = st.stage
+        self.gaze.drop_from(start)
+        for m in self.mod.point.values():
+            m.to(start, 0.7 * FPS, 0.0)
+        if st.stage:
+            self.gaze.stage = stage or Stage()
+            yaw, up = self.gaze.stage.direction(self.gaze.stage.screen, SHOULDER_Z)
+            self.point_side = "left" if yaw >= 0 else "right"
+            lim = {n: tuple(self.limits[i]) for i, n in enumerate(self.joint_names)}
+            q, off = point_pose(self.g.rob, self.point_side, yaw, up, lim,
+                               dict(zip(self.joint_names, self._calm())))
+            self.point_q = np.array([q[self.joint_names[i]] for i in self.arms[self.point_side]])
+            if off > np.radians(10):
+                print(f"[stream] the arm can't point straight at the screen ({np.degrees(off):.0f} deg off)")
+            self.gaze.sweep(start)
+        else:
+            self.gaze.plan.clear()
+            self.mod.gaze.to(start, 0.8 * FPS, np.zeros(3))
+        self.republish(start)
+        return start
+
+    def _plan_point(self, word_frame: int, earliest: int) -> dict | str:
+        """{point:screen}: the arm arrives just before its word, holds, and goes back. -> its frames, or why it can't."""
+        c = self.ctx
+        arrive = word_frame - round(c.stroke_lead_s * FPS)
+        arm = self.arms[self.point_side]
+        with self.lock:
+            k = min(max(arrive - 40, 0), max(self.n_pub - 1, 0))
+            d = np.abs(self.point_q - self._a["jp"][k, arm]).max()
+        n = move_frames(d, c.point_speed, 0.5, 1.0)
+        start = max(arrive - n, earliest)
+        if start + n > word_frame + c.point_late_s * FPS:
+            return "too_late"
+        back = start + n + c.point_hold_s * FPS
+        m = self.mod.point[self.point_side]
+        m.to(start, n, 1.0)
+        m.to(back, max(n, 0.7 * FPS), 0.0)
+        return {"target_frame": int(round(start + n)), "window": [int(start), int(back + max(n, 0.7 * FPS))],
+                "hold": [int(np.ceil(start + n)), int(back)], "look": max(start - 0.1 * FPS, earliest)}  # the eyes go first
 
     # ------------------------------------------------------------------------------------ context
 
@@ -567,6 +658,11 @@ class MotionStream:
             self.protect_until = max(self.protect_until, end)
         return new, nctx, spans
 
+    def _emph_gain(self) -> float:
+        """The style's, unless this session's settings say otherwise."""
+        base = STYLES["conversation"].emph_gain
+        return self.ctx.emph_gain + self.style.emph_gain - base
+
     def _emph(self, word_s: tuple[float, float], acc: np.ndarray, play_frame: int) -> int:
         """Timeline frame where an emphasized word's stroke should land: its first strong accent (the
         stressed syllable is usually early), else 30% into the word."""
@@ -620,6 +716,8 @@ class MotionStream:
                                  extra=self._successors(cc[-1][0] if cc else None, a)))
         chosen = self._choose([c[0] for c in cc], [c[1] for c in cc], segs)
         t_search = time.perf_counter() - t0
+        if self.gaze.on:  # nobody speaks: the gaze still wanders, more slowly
+            self.gaze.fill([a for a, _ in segs if a > earliest], [], [], slow=1.5)
         return {**self.place(segs, chosen, earliest, 0), "search_s": t_search}
 
     def interrupt(self, now_frame: int) -> dict | None:
@@ -632,6 +730,8 @@ class MotionStream:
             return None
         self.protect_until = min(self.protect_until, cut)
         self.mod.drop_after(cut)
+        self.gaze.drop_from(cut)
+        self.limiter.forget_after(cut / FPS)
         return {**self.extend_idle(earliest=cut, start=cut), "cut_frame": int(cut)}
 
     def speak(self, audio: np.ndarray, words: list[tuple[str, float, float]], play_frame: int, now_frame: int,
@@ -663,13 +763,32 @@ class MotionStream:
         segs = [(base + a, base + b) for a, b in rel]
         ctxs = [self._mood_ctx() for _ in segs]
         log, plan, piece_named = [], None, 0
+        lead = round(GazePlan.LEAD_S * FPS)
+        changed = f0 + n  # first frame the gaze or a point changes
+        looks = []
+        if self.gaze.on:  # what idle planned for the time this piece now takes
+            changed = max(play_frame - lead, earliest)
+            self.gaze.drop_from(changed)
         for tg in tags or []:
             tag = str(tg.get("tag", ""))
+            if tag.startswith("slide:"):
+                continue  # the viewer's
             ws = float(tg.get("start", 0.0))
             we = float(tg.get("end", ws + 0.3))
             word_frame = play_frame + round(ws * FPS)  # when the word is heard
             rec = {k: tg.get(k) for k in ("tag", "word", "text")}
             rec["word_frame"] = int(word_frame)
+            where, _, target = tag.partition(":")
+            if where in ("look", "turn", "walk") or tag == POINT and not self.gaze.on:
+                if not self.gaze.on:
+                    rec["dropped"] = "not_presenting"
+                elif where == "walk":
+                    rec["dropped"] = "cannot_walk_yet"  # plan S4
+                else:  # until it can turn its body (S4), a turn is a look
+                    looks.append((max(word_frame - lead, earliest), target, None))
+                    rec.update(kept=True, target_frame=int(looks[-1][0]))
+                log.append(rec)
+                continue
             why = self.limiter.check(tag, word_frame / FPS, piece_named)
             if why is None and tag == "emph":
                 target = self._emph((ws, we), acc, play_frame)
@@ -686,7 +805,7 @@ class MotionStream:
                         ctxs[s_i - 1]["activity"] = ctxs[s_i - 1].get("activity", 0.0) + c.emph_before_activity
                     if s_i + 1 < len(segs):
                         ctxs[s_i + 1]["activity"] = ctxs[s_i + 1].get("activity", 0.0) + c.emph_after_activity
-                    self.mod.add("gain", target, c.emph_gain, 2 * c.emph_gain_s * FPS)
+                    self.mod.add("gain", target, self._emph_gain(), 2 * c.emph_gain_s * FPS)
                     self.mod.add("dip", target, c.emph_head_dip, c.emph_head_dip_s * FPS)
                     rec["target_frame"] = int(target)
             elif why is None and tag in HEAD:
@@ -698,6 +817,16 @@ class MotionStream:
                     amp = c.nod_amp if tag == "nod" else c.shake_amp
                     self.mod.add(tag, center, amp, length)
                     rec["target_frame"] = int(center)
+            elif why is None and tag == POINT:
+                got = self._plan_point(word_frame, earliest)
+                if isinstance(got, str):
+                    why = got
+                else:
+                    look = got.pop("look")
+                    looks.append((look, "point", got["hold"][1]))
+                    changed = min(changed, look)
+                    piece_named += 1
+                    rec.update(got)
             elif why is None and tag in NAMED:
                 stroke = word_frame - round(c.stroke_lead_s * FPS)
                 near = play_frame + acc
@@ -717,6 +846,10 @@ class MotionStream:
             else:
                 rec["dropped"] = why
             log.append(rec)
+        if self.gaze.on:
+            at = [play_frame + round(s * FPS) - lead for _, s, _ in words]
+            phrases = [play_frame - lead] + [play_frame + round(s * FPS) - lead for s in phrase_starts(words)]
+            self.gaze.fill([f for f in phrases if f >= earliest], [f for f in at if f >= earliest], looks)
         spans = None
         if plan is not None:
             segs, ctxs, spans = self._insert_named(segs, ctxs, plan, f0 + n)
@@ -746,7 +879,10 @@ class MotionStream:
                         rec["planned_stroke_frame"] = int(round(st[np.argmin(np.abs(st - f))]))
                     rec["unit"] = int(i)
         self.last_tags = log
-        return {**self.place(segs, chosen, earliest, 1, spans), "features_s": t_feat, "search_s": t_search,
+        placed = self.place(segs, chosen, earliest, 1, spans)
+        if changed < placed["first_frame"]:  # the head or the arm starts before the new motion does
+            self.republish(int(changed))
+        return {**placed, "features_s": t_feat, "search_s": t_search,
                 "late_frames": int(r), "ideal_start_frame": int(f0), "accents": int(len(acc)), "tags": log,
                 "mood": self.mood}
 

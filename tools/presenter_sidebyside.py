@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[1]
-RUN = "bmcox2-university-of-illinois-urbana-champaign/mjlab/y1r48dhc"
+RUN = "bmcox2-university-of-illinois-urbana-champaign/mjlab/rx07jnc3"
 
 
 def mean_heading_deg(quat_wxyz: np.ndarray) -> float:
@@ -102,7 +102,7 @@ def main() -> None:
                         "-filter_complex",
                         f"[0:v]scale=-2:480,fps=30,setpts=PTS-STARTPTS,{label}'{name}'[l];"
                         f"[1:v]fps=30,setpts=PTS-STARTPTS,{label}'K1 reference (retarget)'[m];"
-                        f"[2:v]fps=30,setpts=PTS-STARTPTS,{label}'tracker (y1r48dhc)'[r];"
+                        f"[2:v]fps=30,setpts=PTS-STARTPTS,{label}'tracker ({args.wandb_run_path.split("/")[-1]})'[r];"
                         "[l][m][r]hstack=inputs=3:shortest=1[v]",
                         "-map", "[v]", "-map", "3:a", "-c:v", "libx264", "-crf", "20", "-c:a", "aac", "-shortest",
                         str(dst / f"{name}.mp4")], check=True)

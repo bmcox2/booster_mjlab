@@ -13,6 +13,7 @@ Everything is saved in runs/<time>/ (talk.jsonl = what happened when, talk.json 
 """
 
 import argparse
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -31,6 +32,12 @@ from speech.tts import ENGINES, SAMPLE_RATE
 def not_voiced(script: s.Script, stock: dict[str, str], tts: CachedTTS) -> list[str]:
     lines = [x for sec in script.sections for x in sec.lines]
     return [t for x in [*lines, *map(s.Line, stock.values())] for t, _ in s.pieces([x]) if not tts.has(t)]
+
+
+def body_style(cfg: dict) -> dict:
+    """What `gesture live` is told at the start of a talk: the card's body persona and config.toml's room."""
+    gain = cfg.get("character", {}).get("settings", {}).get("body", {}).get("arm_gain", {}).get("presenter")
+    return {"name": "presenter", **({} if gain is None else {"arm_gain": gain}), "stage": cfg.get("present", {}).get("stage", {})}
 
 
 def main() -> None:
@@ -78,7 +85,7 @@ def main() -> None:
         server = SlideServer(deck, "0.0.0.0" if args.lan else "127.0.0.1", args.port, log=log)
     except OSError as e:
         raise SystemExit(f"can't use port {args.port} ({e.strerror}): is another viewer running? Try --port") from None
-    questions = player = None
+    questions = player = router = None
     out_dev = -1 if cfg["audio"].get("speaker_output", "sounddevice") != "sounddevice" else find_device(
         cfg["audio"]["output_device"], "output")
     try:
@@ -92,6 +99,10 @@ def main() -> None:
         router = Router(gesture, server, log)
         if questions:
             questions.pipeline.gesture = router  # {slide:N} in an answer works too
+        style = body_style(cfg)
+        router.style(style)
+        session.mkdir(parents=True, exist_ok=True)
+        (session / "style.json").write_text(json.dumps(style, indent=1))  # for gesture live --replay-session
         talk = Talk(deck, script, server, tts, player, router, cfg["stream"], session, stock, questions, log)
         print(f"\n{deck.title}: {len(deck.slides)} slides")
         for name, url in server.urls().items():
@@ -102,6 +113,8 @@ def main() -> None:
     except KeyboardInterrupt:
         print()
     finally:
+        if router:
+            router.style({"name": "conversation"}, wait_s=2.0)
         if questions:
             questions.close()
         if player:

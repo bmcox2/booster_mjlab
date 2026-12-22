@@ -73,10 +73,23 @@ class GestureClient:
 
         self.live_event("duck", {"on": bool(on), "gain": float(gain), "t": time.monotonic()})
 
+    def style(self, body: dict, wait_s: float = 0.0) -> None:
+        """How the body behaves from now on (`gesture live` POST /style): {"name": "presenter" / "conversation", "arm_gain",
+        "stage"}. In order with the other events; `wait_s`: wait this long at most until it is sent (before quitting)."""
+        import time
+
+        if not self.live:
+            return
+        self.events.put(("style", dict(body)))
+        end = time.monotonic() + wait_s
+        while time.monotonic() < end and self.events.unfinished_tasks:
+            time.sleep(0.02)
+
     def _send_events(self) -> None:
         while True:
             kind, body = self.events.get()
             if kind == "piece" and body["turn"] in self.cancelled:
+                self.events.task_done()
                 continue  # voiced before the cut, but it will never play
             req = urllib.request.Request(f"{self.url}/{kind}", data=json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json"}, method="POST")
@@ -86,6 +99,7 @@ class GestureClient:
                 if not self.warned:
                     print(f"[gesture] live service unreachable ({type(e).__name__}): no more live motion")
                     self.warned = True
+            self.events.task_done()
 
     def submit(self, turn: Path) -> None:
         """Ask for this turn's motion, without waiting (offline service only)."""
