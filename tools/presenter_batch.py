@@ -174,6 +174,12 @@ def has_result(t: dict, out: Path) -> bool:
     return (out / "hmr" / t["take"] / "hmr4d_results.pt").exists()
 
 
+def failed_for_good(t: dict, out: Path) -> bool:
+    """GVHMR failed on this shot before for a reason a rerun won't fix (out of GPU memory on the shared PC = retry)."""
+    f = out / "hmr" / t["take"] / "FAILED.txt"
+    return f.exists() and "OutOfMemoryError" not in f.read_text()
+
+
 def pull_hmr(todo: list[dict], spec: dict) -> list[dict]:
     """Copy finished GVHMR results back; returns the shots of `todo` still without one. Not while a run writes there."""
     out, club = spec["out_dir"], spec["club"]
@@ -198,7 +204,7 @@ def jobs_by_speaker(todo: list[dict], remote_work: str) -> dict[str, list[dict]]
 
 def hmr(takes: list[dict], spec: dict, args) -> None:
     out, club = spec["out_dir"], spec["club"]
-    failed = [t["take"] for t in takes if (out / "hmr" / t["take"] / "FAILED.txt").exists()]
+    failed = [t["take"] for t in takes if not has_result(t, out) and failed_for_good(t, out)]
     todo = [t for t in takes if args.force or not (has_result(t, out) or t["take"] in failed)]
     if failed and not args.force:
         print(f"[hmr] {len(failed)} shot(s) failed before and are skipped (--force retries): {', '.join(failed[:5])}")
@@ -215,7 +221,7 @@ def hmr(takes: list[dict], spec: dict, args) -> None:
         sys.exit("[hmr] a GVHMR run of ours is already going there; wait for it")
     if not args.force:  # a run that finished while the laptop was off or the VPN down
         n = len(todo)
-        todo = [t for t in pull_hmr(todo, spec) if not (out / "hmr" / t["take"] / "FAILED.txt").exists()]
+        todo = [t for t in pull_hmr(todo, spec) if not failed_for_good(t, out)]
         if len(todo) < n:
             print(f"[hmr] {n - len(todo)} shot(s) had already finished there")
         if not todo:

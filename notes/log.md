@@ -567,6 +567,16 @@ Diagnosis (with GVHMR's in-camera orientation and a reference panel):
 ### Takeaways
 - Work on the shared PC should be queued there, not driven from the laptop: the connection is then needed only at the start and end of a run
 
+## 2026-12-22: track G: first GVHMR pair ran on its own through a 9 h VPN outage; out-of-memory shots retried
+
+### Results (00:47)
+- Shot filter **done** 12-21 19:55: 58 / 58 lectures, 0 failures (governor exited, Balanced). Kept / filtered min per speaker (cap 75 used): Gensler 341/478, Smith 245/270, Lo 245/468, Gruber 229/284, Dryja 184/446, Grossman 153/292, Guttag 152/282, Bell 86/256; held out 15.S50: pokera 38/90, **pokerb 11/68**, pokerc 42/64 (~91 min test set)
+- **First pair (Gensler + Bell) on `gvhmr_queue.sh`:** Gensler 206 shots in 18,082 s (5.0 h); room check before Bell at 17:20 (25 GB RAM, 15 GB GPU free) → started; Bell 280 / 392 at 00:47, ~110 s per shot (the other member added 4 small GPU jobs), done ~04:00–04:30. The VPN was down ~15:51–00:46 and the run went on; the laptop caught up on reconnect
+- On the laptop: Zelenski 248, Guttag 282 GVHMR results. `presenter-v2` ETA now **~Dec 24** (4 pairs left: Grossman + Gruber, Smith + Lo, Dryja + pokera, pokerb + pokerc; ~40–50 GPU-h at the current share)
+
+### Problems & fixes
+- **9 Bell shots (L03 s002–s011) failed: CUDA out of memory** (the shared GPU filled for a moment). A `FAILED.txt` meant "skip for good"; now `presenter_batch.failed_for_good()` skips only non-OOM failures, so the final full run reruns them (test in `tests/test_presenter_hmr_queue.py`, 8 pass)
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W3 (walk + gesture policy, trained in ∇Mimic: W2 passed its gate 2026-12-20) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
@@ -578,8 +588,10 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
   - [me] 6 Hz low-pass on head + arms in the clean stage; video QC calibration (robust-z flags are batch-relative)
   - [me] Labels (G2b): self-adaptors (finger counting shows up as hand–hand contact, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
   - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic** (the training default since 12-20: no new mjlab GPU training): BEAT2 + `presenter-v2` (12 speakers, being built)
-  - **`presenter-v2` running** (log 2026-12-21; shot filter ~Dec 21 evening, GVHMR ~Dec 23, ~5 h per speaker, two per run): [me] check that the first pair (Gensler + Bell) runs and that `gvhmr_queue.sh`'s room check works for real; watch `logs/gesture/presenter/v2/{shots,hmr,governor}.log`; if anything stopped, `bash logs/gesture/presenter/v2/run.sh` resumes
-  - [you] laptop open + plugged in; VPN connected at the start and end of each pair (stuck on "Reconnecting" → Disconnect, Connect)
+  - **`presenter-v2` running** (log 2026-12-22; shot filter done, GVHMR two speakers per run, ETA ~Dec 24): [me] watch `logs/gesture/presenter/v2/hmr.log` (+ `~/bmcox2/presenter_hmr/gvhmr_run.log` on the club PC); if anything stopped, `bash logs/gesture/presenter/v2/run.sh` resumes
+  - [you] laptop open + plugged in; VPN connected when a pair ends (next ~Dec 22 04:00–04:30), stuck on "Reconnecting" → Disconnect, Connect
+  - [me] the final full `presenter_batch.py` run also reruns Bell's 9 out-of-memory shots (L03 s002–s011)
+  - [me] held-out 15.S50 is only ~91 kept min (pokerb 11): fine for a test set; more 15.S50 lectures if it proves too small
   - [me] after the queue: delete Guttag's leftover shot videos on the club PC (`~/bmcox2/presenter_hmr/videos/103_guttag_*`, disk nearly full)
   - [me] When `hmr.log` says "queue finished": `uv run python tools/presenter_batch.py --spec tools/datasets/presenter_v2.toml` over all speakers (segment → … → combine), QC report, then the ∇Mimic pilot on BEAT2 + `presenter-v2` (held out = the 15.S50 speakers)
   - [you] watch the picked courses when convenient (`logs/gesture/presenter/sheets/`, clips `logs/gesture/presenter/gemini/clips/<course>/`); a dropped speaker is just removed from the spec before the final batch run

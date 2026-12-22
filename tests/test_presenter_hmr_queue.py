@@ -53,3 +53,12 @@ def test_queue_checks_room_before_each_speaker(tmp_path):
 def test_queue_goes_straight_on_with_room(tmp_path):
     out = run_queue(tmp_path, 4000)
     assert not any("waits" in l for l in out) and out[-1] == "[queue done]" and sum(l.startswith("ran") for l in out) == 2
+
+
+def test_out_of_memory_failures_are_retried(tmp_path):
+    for take, msg in (("a", "OutOfMemoryError: CUDA out of memory"), ("b", "IndexError: no person")):
+        (tmp_path / "hmr" / take).mkdir(parents=True)
+        (tmp_path / "hmr" / take / "FAILED.txt").write_text(msg)
+    assert not pb.failed_for_good(dict(take="a"), tmp_path)
+    assert pb.failed_for_good(dict(take="b"), tmp_path)
+    assert not pb.failed_for_good(dict(take="c"), tmp_path)
