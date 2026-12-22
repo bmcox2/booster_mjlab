@@ -577,6 +577,33 @@ Diagnosis (with GVHMR's in-camera orientation and a reference panel):
 ### Problems & fixes
 - **9 Bell shots (L03 s002–s011) failed: CUDA out of memory** (the shared GPU filled for a moment). A `FAILED.txt` meant "skip for good"; now `presenter_batch.failed_for_good()` skips only non-OOM failures, so the final full run reruns them (test in `tests/test_presenter_hmr_queue.py`, 8 pass)
 
+## 2026-12-22: presentation P1–P3b: Talos gives a whole test talk by itself in sim (deck → script → rehearsal → talk controller)
+
+Built 2026-12-21 → 22, commits `68862d5` (P1), `c97f6f1` (P2), `880de6e` (P3a), `359023a` (P3b). Details + numbers: `plans/presentation_plan.md` P1–P3b "Built" blocks.
+
+### Setup
+- **P1 deck pipeline** (`speech.present.deck`): `talk.pptx` + `talk.pdf` → `deck.json` + `slides/` + `media/`; speaker-note tags `@time` / `@point` / `@optional` / `@video`; `load_deck` is stdlib-only (runs on the robot). Test deck `speech/deck/test/` (5 slides, gitignored)
+- **P2 viewer + console** (`speech.present.viewer`): `SlideServer` sends timed slide changes over server-sent events; flips measured by the browser, median 1.6 ms late; operator console (key for other devices, `--lan`); `talk.jsonl` log
+- **P3a script + rehearsal**: `speech.present.write deck/<name>` (Claude Opus 5.5 writes `script.md` from the deck + facts; one line = one voiced piece; `--slide N --hint`, `--force`); `speech.present.rehearse` voices + caches every line, times it against the plan, checks facts and stage tags (`--listen`, `--engine kokoro`). Test deck written for $0.24 in 1.5 min, all slides within 6% of their word target; rehearsed 3:00 vs 3:15 planned
+- **P3b talk controller** (`speech.present.run` + `present/talk.py`, `qa.py`): each slide's lines go through the same `stream_reply` as a conversation; slide changes on their word; console buttons (Pause / Resume / Next / Back / Hand up) act at the end of the sentence; running late (> 10% of what's left) drops `(opt)` lines, > 25% also skips `@optional` slides; asides + Q&A with the mic; offline line if the cloud is down. Stock lines (`presenter.md` `[lines]`) voiced by the rehearsal; unvoiced lines stop the start. Also: `stream_reply` `lead_in_s` + silent output, `vad.next_utterance(timeout_s, stop)`, `gesture live` honours `pre_start: false`
+- Give a talk: `uv run gesture live`, then `cd speech && uv run --offline python -m speech.present.run deck/<name> [--engine kokoro] [--now] [--from N] [--mute] [--no-questions] [--lan]`, Start on the console
+- Tests: speech 144 pass (23 new in `test_talk.py`), gesture stream + context 17 pass, ruff clean
+
+### Results
+- **Whole test talk in sim, headless, muted, cloud blocked, no questions, 2 runs** (second with `--push` + 40 ms delay): 3:00 and 3:01 vs 3:15 planned, slides −4 to −17%, 0 buttons, 0 cache misses, 0 silent gaps, 0 falls; 8 slide changes within 18 ms of their word, drawn 0–15 ms after their time; motion ready ≥ 1.5 s before its audio. Film (sim + Kokoro, no slides): `logs/gesture/live/2026-12-21_14-19-07/live.mp4`; run `speech/runs/2026-12-21_14-19-10/`
+- Questions with synthetic voices (real Whisper + Haiku, Kokoro): aside and Q&A answered, talk resumes at the next line; cloud blocked → "can't reach my language model", talk goes on
+- Real sound path into a virtual speaker (PipeWire null sink) with all buttons: cuts land between sentences; one 11 ms skip in 42 s at laptop load ~25
+- [you] read the test script (likes the personality) and `talos_facts.md` (accurate, approved; keep current at milestones; wants more depth for questions) → **P5 closed**
+
+### Problems & fixes
+- `uv run` in `speech/` fails with no network (looks up the GitHub-hosted spaCy model) → always `uv run --offline` for talks (documented)
+- Lines were handed to the body up to 50 s ahead → `ScriptedModel` waits until the previous piece is voiced and < 6 s are left (1.6–5.9 s ahead in the rerun)
+- Pause during the breath between lines counted wrongly / slide shown early → `_voice_start`; two quick Nexts counted once → `SlideServer.show` without a time acts at once
+- **Cartesia free credit (20k characters / month) used up 2026-12-21** (34 of 50 test lines voiced): drafts with `--engine kokoro`; a 9-min talk is ~8,000 characters
+
+### Takeaways
+- Not tested yet: a real person on the mic, a real projector, the Cartesia voice for a whole script. `{look}`, `{point:screen}`, `{turn}`, `{walk}` reach `gesture live` but nothing moves on them yet (C2 / S4); gesture limits still count a whole slide as one reply (C2.2)
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W3 (walk + gesture policy, trained in ∇Mimic: W2 passed its gate 2026-12-20) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
@@ -599,7 +626,10 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
 - **Step 9 progress (2026-12-19 evening entry):** 9.0, C3a, C1, P5 draft and the length round done. Next:
   - [you] **5-minute live chat** (`cd speech && uv run python -m speech.loop --hands-free`): natural, not clipped? stories still stories? (closes C1)
   - P5 closed 2026-12-21 ([you] read `talos_facts.md`: accurate). Keep it current at each milestone; deeper facts for Q&A = first task of P4
-  - P1 deck pipeline done 2026-12-21 (`cd speech && uv run python -m speech.present.deck build deck/<name>`); P2 viewer + console done 2026-12-21 (`uv run python -m speech.present.viewer deck/<name>`). P3a script + rehearsal done 2026-12-21 (`speech.present.write` / `.rehearse deck/<name>`; [you] **Cartesia is out of credit**: check the reset date or pay for a month; conversations use Kokoro until then). **P3b talk controller done 2026-12-21** (`uv run --offline python -m speech.present.run deck/<name>`; whole test talk in sim twice, 0 touches, 0 falls); [you] watch one with sound + ask it a question with the real mic. Next [me]: C2 presenter body (card `[body]` → `gesture live /style`), P4 Q&A (+ `modes/qa.md`, `presenter.md`)
+  - **P1–P3b done 2026-12-21/22** (log 12-22): [you] watch a talk with sound + ask it a real question (`uv run gesture live` + `cd speech && uv run --offline python -m speech.present.run deck/test --engine kokoro`); [you] **Cartesia is out of credit**: check the reset date or pay for a month (conversations + drafts use Kokoro until then)
+  - **[me] next: C2 presenter body** (`presentation_plan.md`): presenter style preset via `gesture live` `POST /style`, per-time gesture limits instead of per reply, gaze layer (audience sweep, `{look:screen}`), `{point:screen}` pose, sim safety run, rating clips. Then **P4 Q&A**, first task a deeper facts file `character/talos_facts_deep.md` loaded only for questions ([you] check it), then a judged probe
+  - [me] `presentation_plan.md` S3 still says "train in mjlab from `y1r48dhc`": rewrite for ∇Mimic and merge with W3
+  - [me] check before B4: with `speaker_output = "booster_sdk"`, `Pipeline.run_turn` gets no output device (seen while building P3b, not verified)
   - [me] small persona fixes, then a judged probe: "can compare candidates' positions" (no internet), "who are you" stacking, after30 in-character 4.25–4.29; Cartesia voice speed in the card (check the API)
   - [you] P6 the deck (I draft an outline + notes from the log); C4 memory stays in the companion track (D7)
 - [me] V1 frame source (webcam, 544×488 test frames), V2 YOLO-pose + ByteTrack, V3 gaze controller → head offsets (audience mode), V4 screen position, V5 hand raise + questioner, V6 `sim2sim` with held gaze offsets

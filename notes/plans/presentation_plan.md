@@ -782,3 +782,12 @@ is busy with S3.
   from another), which works because the tracker only has to copy, not understand.
 - Tie to RL: the persona probe suite is to the LLM what `eval-tracking` on held-out clips is to the tracker: a fixed
   test you rerun after every change, so you notice regressions instead of guessing.
+
+## Handoff
+Updated: 2026-12-22. Building presentation mode step by step; P1 → P3b done this session, next is C2 (presenter body).
+- **Done this session:** P1 deck (`68862d5`), P2 viewer + console (`c97f6f1`), P3a script + rehearsal (`880de6e`), P3b talk controller (`359023a`: `speech/src/speech/present/{talk,qa,run}.py`, `tests/test_talk.py`; `streaming.py` `lead_in_s` + silent output, `vad.py` timeout/stop, `gesture/live.py` `pre_start: false`). Results in the P3b "Built" block above and log 2026-12-22. Film: `logs/gesture/live/2026-12-21_14-19-07/live.mp4`
+- **Give a talk:** `uv run gesture live`, then `cd speech && uv run --offline python -m speech.present.run deck/test --engine kokoro`, Start on the console. Tests: `cd speech && uv run --offline --with pytest --with pytest-xdist --with pytest-timeout pytest tests -q -n 6 --timeout 40` (~21 s, 144 pass)
+- **In flight:** nothing of this task. Track G (`presenter-v2` GVHMR queue) runs separately: `logs/gesture/presenter/v2/hmr.log`
+- **Decided:** one script line = one voiced piece (dropping `(opt)` changes nothing else); lateness = predicted end vs what's left of the plan (>10% drop `(opt)`, >25% skip `@optional`); buttons act at sentence ends; unvoiced lines block the start (no mixed voices); facts sheet approved by Boston 12-21, deeper facts go in a separate Q&A-only file (P4)
+- **Next:** (1) C2: presenter style preset via `gesture live` `POST /style` (card `[body]`), per-time gesture limits (1 named per 8 s, same one per 10–20 s) instead of per reply, gaze layer (audience sweep + `{look:screen}`), `{point:screen}` pose, sim safety run (pushes + 40 ms), rating clips. (2) P4: `character/talos_facts_deep.md` for Q&A only (Boston checks), `modes/qa.md`, judged probe. (3) rewrite S3 for ∇Mimic (merge with W3)
+- **Gotchas:** plain `uv run` in `speech/` fails offline (GitHub spaCy wheel) → `--offline`. Cartesia credit used up 12-21 → `--engine kokoro`. No `pactl` on the laptop: virtual speaker via `pw-cli` null sink + `pw-record`. Heavy laptop jobs cause audio skips (11 ms at load 25). `{look}/{point}/{turn}/{walk}` reach `gesture live` but are dropped as unknown until C2/S4. `tools/gvhmr_run.py` has an uncommitted Track G change (not from this task)

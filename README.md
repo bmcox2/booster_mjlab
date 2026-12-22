@@ -90,7 +90,7 @@ end to end on a simulated robot.
 | ✅ Spoken conversation with interruption | laptop; robot setup ready |
 | ✅ Tracker trained with ∇Mimic, in simulation | hands 1.6 cm vs 3.8 cm, ~7 min vs ~2.8 h to PPO's quality; robot test next session |
 | ⏳ Full conversation on the robot | built and rehearsed; waits for robot time (spring 2027) |
-| 🔜 **Talos the presenter** | gives a talk from a PowerPoint deck about how it was made: drives the slides, looks around the audience, points at the screen, takes questions, walks a few steps |
+| ⏳ **Talos the presenter** | gives a whole talk by itself in simulation (slides, pauses, questions); next: looking and pointing at the screen. Goal: gives a talk from a PowerPoint deck about how it was made: drives the slides, looks around the audience, points at the screen, takes questions, walks a few steps |
 | 🔭 Long term | a companion that remembers people and calls skills (walk to, look at, point, wave) |
 
 Roadmap: [`notes/roadmap.md`](notes/roadmap.md) · next goal: [`notes/plans/presenter_plan.md`](notes/plans/presenter_plan.md)
