@@ -98,7 +98,9 @@ def main() -> None:
                 model = model.eval().cuda()
             with torch.no_grad():
                 pred = demo.detach_to_cpu(model.predict(data, static_cam=cfg.static_cam))
-            torch.save(pred, cfg.paths.hmr4d_results)
+            tmp = Path(str(cfg.paths.hmr4d_results) + ".part")  # the laptop may copy results while we run:
+            torch.save(pred, tmp)                                # never let it see a half-written file
+            tmp.replace(cfg.paths.hmr4d_results)
             n = int(data["length"])
             done += 1
             vo = ""

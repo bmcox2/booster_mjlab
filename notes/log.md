@@ -604,6 +604,21 @@ Built 2026-12-21 → 22, commits `68862d5` (P1), `c97f6f1` (P2), `880de6e` (P3a)
 ### Takeaways
 - Not tested yet: a real person on the mic, a real projector, the Cartesia voice for a whole script. `{look}`, `{point:screen}`, `{turn}`, `{walk}` reach `gesture live` but nothing moves on them yet (C2 / S4); gesture limits still count a whole slide as one reply (C2.2)
 
+## 2026-12-22 (afternoon): track G: every remaining speaker queued on the club PC; laptop queue restarted after a reboot
+
+### Setup
+- Boston: queue more for the night in case the VPN drops, then "Dryja and the held-out speakers too". Two extra `gvhmr_queue.sh` runs on the club PC, each waiting for the one before it (same ≥ 8 GB RAM / GPU check before every speaker): Grossman, Gruber, Smith, Lo (542 shots, 307 min; log `gvhmr_run2.log`), then Dryja, pokera, pokerb, pokerc (520 shots, 166 min; `gvhmr_run3.log`, clips uploaded 12:55). The VPN is only needed again to copy the results back
+- Laptop side: `logs/gesture/presenter/v2/queue_behind.py` (gitignored helper: cut → upload → queue behind the running job)
+- `tools/gvhmr_run.py` writes each result as `.part`, then renames it, so the laptop can't copy a half-written file (compile check only; copied to the club PC)
+
+### Results (15:12)
+- First pair complete, on the laptop: Gensler 206, Bell 383 of 392 (the 9 out-of-memory shots are rerun by the final full run)
+- Grossman 191 / 248 shots (started 05:31), no out-of-memory errors in this run; ~27 shots/h since 12:56. Gruber, Smith, Lo, Dryja and the held-out speakers still to do; `presenter-v2` ETA **~Dec 24–25**, depending on the other member's GPU use
+
+### Problems & fixes
+- **The laptop rebooted at 12:29 and its queue (`presenter_hmr_queue.py`) didn't come back**; noticed 15:11, restarted with `run.sh`. Nothing lost: the club PC runs on its own. After every reboot: `bash logs/gesture/presenter/v2/run.sh`
+- SSH to the club PC timed out on some tries and worked on others (15:11–15:12): retry before assuming the VPN is down
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W3 (walk + gesture policy, trained in ∇Mimic: W2 passed its gate 2026-12-20) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
@@ -615,8 +630,8 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
   - [me] 6 Hz low-pass on head + arms in the clean stage; video QC calibration (robust-z flags are batch-relative)
   - [me] Labels (G2b): self-adaptors (finger counting shows up as hand–hand contact, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
   - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic** (the training default since 12-20: no new mjlab GPU training): BEAT2 + `presenter-v2` (12 speakers, being built)
-  - **`presenter-v2` running** (log 2026-12-22; shot filter done, GVHMR two speakers per run, ETA ~Dec 24): [me] watch `logs/gesture/presenter/v2/hmr.log` (+ `~/bmcox2/presenter_hmr/gvhmr_run.log` on the club PC); if anything stopped, `bash logs/gesture/presenter/v2/run.sh` resumes
-  - [you] laptop open + plugged in; VPN connected when a pair ends (next ~Dec 22 04:00–04:30), stuck on "Reconnecting" → Disconnect, Connect
+  - **`presenter-v2` running** (log 2026-12-22 afternoon; shot filter done, all remaining speakers queued on the club PC, ETA ~Dec 24–25): [me] watch `logs/gesture/presenter/v2/hmr.log` (+ `~/bmcox2/presenter_hmr/gvhmr_run2.log`, then `gvhmr_run3.log` on the club PC); if anything stopped or the laptop rebooted, `bash logs/gesture/presenter/v2/run.sh` resumes
+  - [you] VPN + laptop on when everything has finished (~Dec 24–25), to copy the results back; until then neither is needed. Stuck on "Reconnecting" → Disconnect, Connect
   - [me] the final full `presenter_batch.py` run also reruns Bell's 9 out-of-memory shots (L03 s002–s011)
   - [me] held-out 15.S50 is only ~91 kept min (pokerb 11): fine for a test set; more 15.S50 lectures if it proves too small
   - [me] after the queue: delete Guttag's leftover shot videos on the club PC (`~/bmcox2/presenter_hmr/videos/103_guttag_*`, disk nearly full)
