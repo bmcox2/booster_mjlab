@@ -18,6 +18,8 @@ import re
 from dataclasses import dataclass, field
 
 from speech import context
+from speech.character import read_card
+from speech.config import SPEECH_DIR
 from speech.present.deck import Deck
 from speech.streaming import HARD_BREAK, Chunker
 
@@ -134,6 +136,11 @@ def start_marks(script: Script) -> dict[int, str]:
                 if tag["tag"].startswith("walk:") and "dropped" not in tag:
                     here = tag["tag"][5:].upper()
     return marks
+
+
+def stock_lines() -> dict[str, str]:
+    """What Talos says around the script ("Yes? You have a question?"): [lines] of character/modes/presenter.md."""
+    return read_card(SPEECH_DIR / "character" / "modes" / "presenter.md")[0]["lines"]
 
 
 # --- from lines to voiced pieces ---

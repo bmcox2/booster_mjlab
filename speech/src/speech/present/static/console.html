@@ -73,7 +73,7 @@ const BUTTONS = [
   ["resume", "Resume", [" "], s => s === "paused" || s === "aside"],
   ["back", "Back", ["ArrowLeft", "PageUp"], () => true],
   ["next", "Next", ["ArrowRight", "PageDown"], () => true],
-  ["hand_up", "Hand up", ["h"], s => s === "slide" || s === "paused"],
+  ["hand_up", "Hand up", ["h"], s => RUNNING.includes(s) || s === "paused"],
   ["qa", "Start Q&A", ["q"], s => RUNNING.includes(s) || s === "paused" || s === "aside"],
   ["end", "End", ["e"], s => s !== "ready" && s !== "done"],
 ];

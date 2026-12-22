@@ -4,7 +4,9 @@ shaped like booster_robotics_sdk_python 1.6.3 (python_example/sdk_pybind_audio_e
     cd speech && uv run --with pytest pytest tests -q
 """
 
+import queue
 import sys
+import time
 import types
 
 import numpy as np
@@ -144,3 +146,16 @@ def test_player_through_the_booster_sdk(monkeypatch):
     p.stream.close()
     assert not state["playing"]
 
+
+def test_listening_can_give_up():
+    from speech.vad import Listener
+
+    x = object.__new__(Listener)  # no models, no mic
+    x.frames, x.ignore_until = queue.Queue(), 0.0
+    x.endpointer = types.SimpleNamespace(speaking=False)
+    t = time.monotonic()
+    assert x.next_utterance(timeout_s=0.2) is None and 0.15 < time.monotonic() - t < 0.6
+    assert x.next_utterance(stop=lambda: True) is None
+    x.endpointer.speaking = True  # someone was talking when the mic dropped out: not forever
+    t = time.monotonic()
+    assert x.next_utterance(timeout_s=0.2) is None and 1.9 < time.monotonic() - t < 3

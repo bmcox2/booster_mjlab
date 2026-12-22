@@ -35,6 +35,8 @@ Any questions?
 {wave:long} Bye!
 """
 
+STOCK = [context.strip(x) for x in s.stock_lines().values()]  # said around the script, so voiced with it
+
 
 @pytest.fixture
 def deck(tmp_path):
@@ -267,17 +269,17 @@ def test_rehearse(deck):
     tts = FakeTTS()
     result, text = r.rehearse(deck, CFG, tts=tts, ask=ask)
     assert sorted(tts.texts) == sorted(["Hi everyone, I'm Talos.", "Nice room, I imagine.", "So, my body.",
-                                        "This is a Booster K1.", "Any questions?", "Bye!"])
+                                        "This is a Booster K1.", "Any questions?", "Bye!", *STOCK])
     first = result["sections"][0]
     # 11 words at 0.4 s, 3 pauses of 0.3 s, and the 60 ms the silence trimmer leaves around each piece
     assert first["seconds"] == pytest.approx(11 * 0.4 + 3 * (0.3 + 0.06), abs=0.05)
     assert first["flip_at"] == pytest.approx(first["lines"][2]["start"] + 0.02, abs=0.02)
     assert "unsupported" in text and "Nice room" in text and "| 1 · Hello |" in text
     r.rehearse(deck, CFG, tts=tts, ask=ask)
-    assert len(tts.texts) == 6 and len(calls) == 1  # nothing changed: nothing paid for
+    assert len(tts.texts) == 6 + len(STOCK) and len(calls) == 1  # nothing changed: nothing paid for
     deck.path("script.md").write_text(TEXT.replace("Any questions?", "What would you like to know?"))
     _, text = r.rehearse(deck, CFG, tts=tts, ask=ask)
-    assert tts.texts[6:] == ["What would you like to know?"] and len(calls) == 2 and "Nothing found." in text
+    assert tts.texts[6 + len(STOCK):] == ["What would you like to know?"] and len(calls) == 2 and "Nothing found." in text
 
 
 def test_rehearse_without_voice_keeps_the_measured_times(deck):
@@ -312,5 +314,5 @@ def test_draft_with_another_voice(deck):
     assert result["engine"] == "kokoro" and "A draft" in text and "talk uses cartesia" in text
     fake = FakeTTS()
     _, text = r.rehearse(deck, CFG, facts=False, tts=fake)
-    assert len(fake.texts) == 6 and "A draft" not in text  # the draft's audio isn't used for the talk
+    assert len(fake.texts) == 6 + len(STOCK) and "A draft" not in text  # the draft's audio isn't used for the talk
     assert threading.active_count() < 10

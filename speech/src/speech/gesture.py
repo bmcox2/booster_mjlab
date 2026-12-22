@@ -45,7 +45,7 @@ class GestureClient:
                     threading.Thread(target=self._send_events, daemon=True).start()
             except Exception:
                 print(f"[gesture] no service at {self.url}: replies won't get motion "
-                      "(start it in the main repo: uv run gesture serve)")
+                      "(start it in the main repo: uv run gesture live)")
                 self.warned = True
 
     def start_turn(self, turn: Path) -> None:

@@ -116,12 +116,16 @@ def test_replay_events_keep_the_recorded_timing(tmp_path):
     (turn / "timing.json").write_text(json.dumps({"events": {"llm_first_chunk": 1.0, "playback_end": 4.72}}))
     ev = replay_events(turn.parent, gap_s=1.5)
     assert [e["path"] for e in ev] == ["/begin", "/piece", "/piece", "/end"]
+    assert ev[0]["body"]["pre_start"] is True
     base = ev[0]["at"] - 1.0
     assert [round(e["at"] - base, 2) for e in ev] == [1.0, 1.7, 2.3, 4.72]
     assert [round(e["play_at"] - base, 2) for e in ev[1:3]] == [1.72, 2.72]
     second = ev[2]["body"]
     assert len(base64.b64decode(second["audio"])) == 2 * rate * 2  # 2 s of 16-bit samples
     assert second["words"] == [{"word": "how", "start": pytest.approx(0.1), "end": pytest.approx(0.3)}]
+    tts = json.loads((turn / "tts.json").read_text())
+    (turn / "tts.json").write_text(json.dumps({**tts, "pre_start": False}))  # a talk's script (speech/present/talk.py)
+    assert replay_events(turn.parent, gap_s=1.5)[0]["body"]["pre_start"] is False
 
 
 def test_interrupt_replaces_the_rest_of_the_reply_with_idle(stream):

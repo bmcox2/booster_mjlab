@@ -217,7 +217,8 @@ def rehearse(deck: Deck, cfg: dict, voice: bool = True, facts: bool = True, engi
     cache = CachedTTS(deck.path("tts_cache"), voice_config(cfg, engine), tts)
     with ThreadPoolExecutor(1) as pool:  # the fact check runs while the lines are voiced
         checking = pool.submit(fact_check, script, reference(cfg, deck), old_facts, ask) if facts else None
-        failed = voice_missing(cache, [t for sec in script.sections for t, _ in s.pieces(sec.lines)]) if voice else []
+        lines = [*(sec.lines for sec in script.sections), *([s.Line(x)] for x in s.stock_lines().values())]
+        failed = voice_missing(cache, [t for xs in lines for t, _ in s.pieces(xs)]) if voice else []
         try:
             checked = checking.result() if checking else "Not checked (--no-facts)."
         except ClaudeError as e:

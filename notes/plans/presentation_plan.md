@@ -336,7 +336,7 @@ changes no other piece; the script has a `## Closing` (after Q&A); gesture rules
 Stage tags (`{turn:}`, `{walk:}`, `{look:}`, `{point:screen}`) are written but nothing moves on them until C2 / S4.
 **Cartesia's free credit (20,000 characters a month) ran out on 2026-12-21**, 34 of the test deck's 50 lines voiced: a 9-minute talk is
 ~8,000 characters, so edit with Kokoro and voice the final script once; needs a paid month or the reset before the real talk.
-Left: [you] fact-check `talos_facts.md`, then the real deck (P6) through the same two commands.
+[you] read the test script (likes the personality) and `talos_facts.md` (accurate) on 2026-12-21: **P5 closed**. Left: the real deck (P6) through the same two commands.
 
 - **Writer** `python -m speech.present.write deck/<name>` (Opus 5.5, effort high): input = card + presenter mode + tag
   prompt (incl. slide / screen tags) + facts + **all slides** (notes, text, images) + per-slide word targets
@@ -369,6 +369,24 @@ Left: [you] fact-check `talos_facts.md`, then the real deck (P6) through the sam
   cache misses on the day).
 
 ### P3b. Talk controller (2 sessions) [me]
+**Built 2026-12-21** (`speech/src/speech/present/{talk,run,qa}.py`, `tests/test_talk.py`). Give a talk: `uv run gesture live`, then
+`cd speech && uv run --offline python -m speech.present.run deck/<name>` and Start on the console (`--now`, `--from N`, `--engine
+kokoro`, `--mute`, `--no-questions`, `--lan`). **`--offline` matters:** plain `uv run` looks up a GitHub package and fails without a network.
+- **Test deck in sim (headless, muted, cloud blocked, no questions), 2 runs:** 3:00 and 3:01 vs 3:15 planned, slides -4 to -17%, 0 buttons, 0 cache misses, 0
+  silent gaps, 0 falls (the second with `--push` + 40 ms delay). All 8 slide changes within 18 ms of their word (`flip_word` in `talk.jsonl`) and drawn
+  0-15 ms after their time (`flip`). Motion ready 1.6 s or more before its audio, first pieces on time. So P2's "flip against the spoken word" is done, except on a real projector.
+- **Questions** with synthetic voices fed to the mic code (real Whisper + Haiku, Kokoro): aside and Q&A work and the talk resumes at the next line. With the
+  cloud blocked: "Sorry, I can't reach my language model right now", then the talk goes on. Not tried: a real mic and a person.
+- **Real sound path** into a virtual speaker, with Pause / Resume / Hand up / Next: cuts fall between sentences. One 11 ms skip in 42 s with the
+  laptop at load 25: no heavy jobs during a talk.
+- Different from below: turn folders are `turn_NNN_slide_NN` (all replay / film tools work unchanged); lateness = how late the talk would *end*
+  if everything were said, against what is left of the plan (so a script that is too long drops `(opt)` lines early, and they come back once on time);
+  the lines around the script are in `character/modes/presenter.md` `[lines]` and voiced by the rehearsal; after an aside "Okay, where was I?" instead of the slide's title;
+  unvoiced lines stop the start instead of being voiced live (no mixed voices). No `--live-script` (D1's comparison mode).
+- For P4 (`qa.py`): questions use the conversation prompt + the talk's script + a reminder; mic off while Talos answers; Q&A closes after 15 s
+  of silence. To add: `modes/qa.md`, `{slide:N}` in the prompt (the Router already handles it), the nudge, cache pre-warm, barge-in.
+- For C2: `{look}`, `{point:screen}`, `{turn}`, `{walk}` reach `gesture live` and are dropped as unknown; per-reply limits still count a whole slide.
+
 `uv run python -m speech.present.run deck/<name>` (start `uv run gesture live` first, as for a conversation).
 - **States:** `ready → opening → slide(n) → … → closing_talk → qa → closing → done`, plus `paused` and `aside` (a
   mid-talk question). Each slide is one "turn" folder `speech/runs/<session>/slide_NN/` with the usual files, so
@@ -423,6 +441,9 @@ All in `gesture live`, sent once at the start with `POST /style {"name": "presen
    answer "which looks more energetic?" and "which looks more nervous?". Reuses the rating page tooling.
 
 ### P4. Q&A mode (1 session) [me], question list [you]
+- **Deeper facts** (Boston, 2026-12-21: the facts file is accurate, but could hold more for people who dig into a topic): write
+  `character/talos_facts_deep.md` from the logs (training, retargeting, data cleaning, gesture search, speech chain, failures and fixes,
+  robot sessions), loaded for Q&A, [you] check it; then a judged probe that answers don't get longer or stack facts. Update both files at each milestone.
 - **Prompt** (`modes/qa.md`): you just gave this talk (slide titles + one-line summaries); answer from the facts file;
   restate a question in a few words first when it was long or unclear (it helps the room and catches STT errors); 2–4
   sentences; `{slide:N}` before referring to a slide; "I don't know" + what you do know; one question at a time.

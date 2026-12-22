@@ -13,7 +13,8 @@ One process, three threads:
 Events (``speech/src/speech/gesture.py`` sends them; times are ``time.monotonic()``, which all
 processes on one machine share):
 
-    POST /begin  {turn, text, t, mood, tags}          the reply's first words exist (not voiced yet)
+    POST /begin  {turn, text, t, mood, tags}          the reply's first words exist (not voiced yet); with
+                 "pre_start": false (a talk's script) the voice is ready at once, so nothing is guessed
     POST /piece  {turn, index, text, audio, sample_rate, words, play_time, tags}   a voiced piece, queued to play
     POST /end    {turn, played: [...], ended}         the reply finished; when each piece really played
     POST /cancel {turn, t, reason}                    barge-in: the reply was cut off at t; idle from now on
@@ -149,6 +150,7 @@ def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> 
         name = f"{session.name}/{turn.name}"
         events.append({"at": base + ev.get("llm_first_chunk", chunks[0]["ready_s"] - 0.7), "path": "/begin",
                        "body": {"turn": name, "text": chunks[0]["text"], "mood": tts.get("mood"),
+                                "pre_start": tts.get("pre_start", True),
                                 "tags": [{"tag": t["tag"], "word": t["word"]} for t in chunks[0].get("tags", [])]}})
         for c in chunks:
             if c.get("played_s") is None:  # voiced, but the reply was cut before it played
@@ -300,7 +302,7 @@ def live(cfg: LiveCfg) -> dict:
             turn["mood"] = stream.begin_reply(body.get("mood"), int(now_frame()))
             turn["begun"] = True
             stats["moods"].append(turn["mood"])
-            if not cfg.pre_start:
+            if not cfg.pre_start or body.get("pre_start") is False:
                 return
             # Long enough to cover voicing the first piece (~0.7 s) and the piece itself (~0.3 s per
             # word), in case the real piece never arrives.

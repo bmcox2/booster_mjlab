@@ -257,10 +257,22 @@ class Listener:
         self.ignore_until = time.monotonic() + self.cfg["echo_tail_ms"] / 1000  # speaker ring-out
         self.listening = True
 
-    def next_utterance(self, on_frame=None) -> Utterance:
-        """Block until someone says something and stops. on_frame(prob, speaking) for live displays."""
+    def next_utterance(self, on_frame=None, timeout_s: float | None = None, stop=None) -> Utterance | None:
+        """Block until someone says something and stops. on_frame(prob, speaking) for live displays.
+
+        None if nobody has started to speak after `timeout_s`, or once `stop()` is true."""
+        begin = heard = time.monotonic()
         while True:
-            frame, arrived = self.frames.get()
+            if stop is not None and stop():
+                return None
+            now = time.monotonic()
+            if timeout_s is not None and now - begin > timeout_s and (not self.endpointer.speaking or now - heard > 2.0):
+                return None  # (or the mic dropped out in the middle of a sentence)
+            try:  # wake up now and then: a mic that dropped out sends nothing
+                frame, arrived = self.frames.get(timeout=0.1 if timeout_s is not None or stop is not None else None)
+            except queue.Empty:
+                continue
+            heard = arrived
             if arrived < self.ignore_until:
                 continue
             prob = self.detector.prob(frame)

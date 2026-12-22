@@ -90,7 +90,7 @@ class Player:
     def __init__(self, device: int | None, sample_rate: int, block: int = 480,  # 480 = 20 ms at 24 kHz
                  audio_cfg: dict | None = None):
         """audio_cfg: the [audio] table; speaker_output = "sounddevice" (a sound card, `device`) or "booster_sdk"
-        (the K1's Booster SDK PCM stream player, SdkOutput below)."""
+        (the K1's Booster SDK PCM stream player, SdkOutput below) or "silent" (no sound, real timing: headless runs)."""
         self.sample_rate = sample_rate
         self.chunks: collections.deque = collections.deque()
         self.done = threading.Event()
@@ -106,6 +106,9 @@ class Player:
         if (audio_cfg or {}).get("speaker_output", "sounddevice") == "booster_sdk":
             self.stream = SdkOutput(audio_cfg, sample_rate, block, self._callback)
             self.latency = self.stream.latency
+            return
+        if (audio_cfg or {}).get("speaker_output") == "silent":
+            self.stream = SilentOutput(sample_rate, block, self._callback)
             return
         self.stream = sd.OutputStream(samplerate=sample_rate, channels=1, dtype="float32",
                                       blocksize=block, device=device, callback=self._callback)
@@ -256,6 +259,33 @@ class SdkOutput:
         self.player.Destroy()
 
 
+class SilentOutput:
+    """A speaker that makes no sound but takes the audio at its real speed ([audio] speaker_output = "silent")."""
+
+    latency = 0.0
+
+    def __init__(self, rate: int, block: int, fill) -> None:
+        self.rate, self.block, self.fill = rate, block, fill
+        self.stopped = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True, name="silent-speaker")
+        self.thread.start()
+
+    def _run(self) -> None:
+        buf = np.zeros((self.block, 1), np.float32)
+        t_next = time.monotonic()
+        while not self.stopped.is_set():
+            self.fill(buf, self.block, None, None)
+            t_next += self.block / self.rate
+            self.stopped.wait(max(0.0, t_next - time.monotonic()))
+
+    def stop(self) -> None:
+        self.stopped.set()
+        self.thread.join(timeout=1)
+
+    def close(self) -> None:
+        pass
+
+
 def trim_silence(audio: np.ndarray, sample_rate: int, threshold: float = 0.01,
                  keep_before: float = 0.02, keep_after: float = 0.04) -> tuple[np.ndarray, float]:
     """Kokoro pads every piece with ~0.25 s of silence before and ~0.45 s after the voice, so two
@@ -342,7 +372,7 @@ def heard_text(chunks: list[dict], cut_s: float, sample_rate: int) -> str:
 
 def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player: Player | None,
                  sample_rate: int, print_text: bool = True, on_event=None,
-                 cancel=None) -> tuple[dict, np.ndarray, dict]:
+                 cancel=None, lead_in_s: float = 0.0) -> tuple[dict, np.ndarray, dict]:
     """Stream one reply: LLM -> chunks -> TTS worker -> player. Returns (reply, audio, tts_info).
 
     Marks on `timer`: llm_first_chunk, tts_first_audio, tts_done, and (with a player)
@@ -364,6 +394,9 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
     up to the end of the sentence that was cut (llm.whole_sentences; "" if nothing played; what the LLM wrote is in
     reply["full_text"]), and
     tts_info has "interrupted_at_s" (seconds into the reply audio, None if nothing played) and "heard_text".
+
+    lead_in_s: silence before the first piece, for replies whose audio is ready at once (a talk's script): time for the
+    gesture service to start the motion before the voice. Every time reported is the voice's; the saved audio has no lead-in.
     """
     def cancelled() -> bool:
         return cancel is not None and cancel.is_set()
@@ -372,6 +405,7 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
     chunks: list[dict] = []
     errors: list[BaseException] = []
     latency = player.latency if player is not None else 0.0
+    lead_samples = round(lead_in_s * sample_rate) if player is not None else 0
     reply_ctx: dict = {"mood": None}
     carry = context.TagCarry()
 
@@ -403,9 +437,10 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
                                "ready": ready, "start_sample": position, "tags": tags})
                 position += len(audio)
                 if player is not None:
-                    player.add(audio, index)
+                    lead = lead_samples if index == 0 else 0
+                    player.add(np.concatenate([np.zeros(lead, np.float32), audio]) if lead else audio, index)
                     # Pieces play back to back, so this one starts when the previous ends (or now).
-                    play_time = max(ready, free_at)
+                    play_time = max(ready, free_at) + lead / sample_rate
                     free_at = play_time + len(audio) / sample_rate
                     emit("piece", {"index": index, "text": text, "audio": audio, "sample_rate": sample_rate,
                                    "words": info["words"], "play_time": play_time + latency,
@@ -502,10 +537,12 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
     durations = [len(c["audio"]) / sample_rate for c in chunks]
     if player is not None and (player.started_at or cancelled()):
         starts = [player.started_at.get(c["index"]) for c in chunks]
+        if starts and starts[0] is not None:
+            starts[0] += lead_samples / sample_rate
         gaps, measured = player.underrun_s, True
         emit("end", {"played": [None if s is None else s + latency for s in starts]})
         if player.started_at:
-            timer.mark("playback_start", min(player.started_at.values()))
+            timer.mark("playback_start", min(s for s in starts if s is not None))
             timer.mark("playback_end", player.ended_at or time.monotonic())
         timer.extra["output_latency_s"] = round(player.latency, 4)
     else:
@@ -525,7 +562,8 @@ def stream_reply(llm, tts, messages: list[dict], timer, chunk_cfg: dict, player:
     interrupted = None
     if cancelled():
         cut_sample = getattr(player, "cut_sample", None) if player is not None else None
-        cut_s = None if cut_sample is None or not player.started_at else cut_sample / sample_rate
+        cut_s = None if cut_sample is None or not player.started_at else (cut_sample - lead_samples) / sample_rate
+        cut_s = None if cut_s is not None and lead_samples and cut_s <= 0 else cut_s  # cut before the voice began
         heard = heard_text(chunks, cut_s, sample_rate) if cut_s else ""
         interrupted = {"reason": cancel.reason, "interrupted_at_s": None if cut_s is None else round(cut_s, 3),
                        "heard_text": heard}

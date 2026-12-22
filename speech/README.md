@@ -26,6 +26,7 @@ Audio devices are chosen in Ubuntu Settings → Sound (`config.toml` uses `pipew
 | `uv run python -m speech.latency [--mode testset] [--last N]` | Median / p90 time per stage, per setup | `runs/latency.jsonl` |
 | `uv run python -m speech.testset record [--only ID]` | Record the fixed test set (12 scripts) | → `testset/<id>.wav`, `testset/testset.json` |
 | `uv run python -m speech.testset run [--set stt.provider=local ...]` | Replay the test set through the pipeline (no mic/speaker), score transcripts | → `runs/_testset/<time>/<id>/`, `runs/latency.jsonl` |
+| `uv run --offline python -m speech.present.run deck/<name>` | Give a talk (deck → `present.deck`, script → `present.write`, voice → `present.rehearse`); press Start on the console it prints. `--now`, `--from N`, `--engine kokoro`, `--mute`, `--no-questions`, `--lan` | `script.md`, `tts_cache/` → `runs/<session>/` + `talk.jsonl`, `talk.json` |
 
 `TURN` defaults to the most recent turn. Models, voice and provider: `config.toml`.
 Every turn also writes `timing.json` (events on one clock, 0 = you stopped talking) and a line in `runs/latency.jsonl`.

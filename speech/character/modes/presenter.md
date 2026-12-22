@@ -1,3 +1,13 @@
++++
+# What Talos says around the script (speech/src/speech/present/talk.py). Voiced by the rehearsal, like the script itself.
+[lines]
+hand_up = "Yes? You have a question?"
+nobody = "No? Okay, then I'll go on."
+back = "Okay, where was I? Right."
+later = "Hold that thought, I'll take questions at the end."
+skip = "I'll skip this one {slide:next} to save us some time."
+offline = "Sorry, I can't reach my language model right now. Ask the club after the talk."
++++
 <!-- Presenter mode (presentation_plan.md P3a): the rules for writing Talos's talk. Comes after the card and the facts.
      Read by speech/src/speech/present/write.py (Claude Opus writes the script before the talk), not by the live loop.
      Movement rates are first guesses until track G measures real presenters (G3). -->

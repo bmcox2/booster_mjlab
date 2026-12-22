@@ -107,6 +107,7 @@ class SlideServer:
         with self._cond:
             self._flips.append(_Flip(slide, time.monotonic() if at is None else at))
             self._flips.sort(key=lambda f: f.at)
+            self._advance()  # "now" has happened when this returns, so two quick Nexts count twice
             self._cond.notify_all()
 
     def cancel(self) -> None:

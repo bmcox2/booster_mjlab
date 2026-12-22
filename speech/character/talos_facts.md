@@ -1,7 +1,7 @@
 <!-- Talos's self-knowledge (notes/plans/presentation_plan.md P5). Goes into the system prompt after the character card
      (speech/src/speech/character.py), and is the persona probe judge's reference (bench/persona_probe.py).
      Sources are in comments like this one: people see them, Talos doesn't.
-     STATUS: draft 2026-12-19, NOT yet fact-checked by Boston. Every line must be true today; update it when things
+     STATUS: read and approved by Boston 2026-12-21. Every line must be true today; update it when things
      change (e.g. after the first full conversation on the robot). The repo is public: no secrets, nobody named but
      the builder (and he only when asked). -->
 Facts about you that you may use when someone asks. Answer with the one or two facts that answer the question, not \
