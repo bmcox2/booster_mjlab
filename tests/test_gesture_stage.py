@@ -99,6 +99,18 @@ def test_gaze_sweeps_at_phrases_and_follows_the_script():
     assert np.abs(np.diff(x[:, 0])).max() * FPS < 4.5 and x[1240, 0] == pytest.approx(g.stage.head(g.stage.screen)[0])
 
 
+def test_gaze_stays_with_the_asker_during_questions():
+    g = GazePlan(Moves(3), seed=1)
+    g.on = True
+    g.look("0", 0, 2.0)
+    g.hold = True
+    g.sweep(100)
+    phrases = list(np.arange(100, 3000, 40.0))
+    g.fill(phrases, [], [(1010, "screen", None), (2000, "audience", None)])
+    assert [p[2] for p in g.plan] == ["0", "2", "screen", "2"]  # a glance at the screen, then back, and no wandering
+    assert g.moves.at([900])[0, :2] == pytest.approx(g.stage.head(g.stage.audience))
+
+
 def test_phrase_starts():
     w = [("Well,", 0.0, 0.3), ("this", 0.3, 0.5), ("is", 0.5, 0.6), ("it", 0.9, 1.0)]
     assert phrase_starts(w) == [0.3, 0.9]
@@ -121,6 +133,22 @@ def test_replay_sends_the_style_first(tmp_path):
     assert replay_events(tmp_path, 1.0) == []
     (tmp_path / "style.json").write_text(json.dumps({"name": "presenter"}))
     assert replay_events(tmp_path, 1.0) == []  # nothing was said
+
+
+def test_replay_changes_the_style_where_the_questions_began(tmp_path):
+    from scipy.io import wavfile
+
+    (tmp_path / "style.json").write_text(json.dumps({"name": "presenter"}))
+    (tmp_path / "styles.json").write_text(json.dumps({"turn_002_question": {"name": "qa"}}))
+    chunk = {"index": 0, "text": "Hi.", "start_sample": 0, "audio_seconds": 1.0, "ready_s": 0.1, "played_s": 0.2}
+    for turn in ("turn_001_slide_01", "turn_002_question"):
+        (tmp_path / turn).mkdir()
+        (tmp_path / turn / "tts.json").write_text(json.dumps({"chunks": [chunk], "words": []}))
+        (tmp_path / turn / "timing.json").write_text(json.dumps({"events": {}}))
+        wavfile.write(tmp_path / turn / "reply.wav", RATE, np.zeros(RATE, np.int16))
+    events = [(e["path"], e["body"].get("name")) for e in replay_events(tmp_path, 1.0)]
+    turn = [("/begin", None), ("/piece", None), ("/end", None)]
+    assert events == [("/style", "presenter"), *turn, ("/style", "qa"), *turn]
 
 
 @pytest.fixture(scope="module")

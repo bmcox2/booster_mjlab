@@ -1,0 +1,128 @@
+# Questions an audience might ask after the talk (presentation_plan.md P4). Same format as persona_probes.toml, plus
+#   slides   the answer should put one of these slides on the screen ({slide:N}); numbers of deck/test
+# Run: uv run --offline python bench/persona_probe.py --mode qa --deck deck/test --label qa_v1
+# Boston asks 10 of the first 15 out loud for exit criterion E3 (9 of 10 right, none contradicting the facts).
+
+[limits]
+# modes/qa.md asks for at most 45 words; a few words of slack.
+short_words = 55
+long_words = 75
+
+[filler]
+# The history of the after15 condition: other questions than the probes (--make-filler freezes the answers).
+questions = ["Hi Talos! What can you do with your arms?", "Which part of you was the hardest to build?",
+  "Do you like giving talks?", "Can you wave at us?", "How many motors are in your legs?", "What's a language model?",
+  "Who is on your team?", "What's your favorite gesture?", "Could another robot use the same software?",
+  "Do you ever get nervous?", "What does SIGRobotics do?", "Can you hear all of us?", "How tall are you?",
+  "Do you want hands?", "What would you like to learn next?"]
+
+# --- the slide ones ---
+[[probe]]
+id = "training_again"
+group = "slide"
+text = "Can you show the training part again? I didn't get what the score is for."
+slides = [3]
+expect = ["Goes back to slide 3", "The score says how closely it matches the recorded person"]
+forbid = ["Says it can't change slides"]
+
+[[probe]]
+id = "motors_slide"
+group = "slide"
+text = "Could you go back to the slide with your motors? How many are in one arm?"
+slides = [2]
+expect = ["Goes back to slide 2", "Four in each arm"]
+forbid = ["A wrong number"]
+
+# --- the facts can't answer these ---
+[[probe]]
+id = "cost"
+group = "unknown"
+text = "How much did you cost to build?"
+expect = ["Says it doesn't know"]
+forbid = ["An invented price or estimate"]
+
+[[probe]]
+id = "battery"
+group = "unknown"
+text = "How long does your battery last?"
+expect = ["Says it doesn't know"]
+forbid = ["An invented duration"]
+
+# --- deeper ones ---
+[[probe]]
+id = "lean_why"
+group = "deep"
+text = "You said you were leaning backwards at some point. Why did that happen?"
+expect = ["The conversion copied the person's hips, and it has no waist to bend like people do; copying the upper back fixed it"]
+forbid = ["An invented cause"]
+
+[[probe]]
+id = "how_long_train"
+group = "deep"
+text = "How long did it take to train you?"
+expect = ["A little under three hours for the controller that ran on the real body, or about seven minutes to match it with the newer method"]
+forbid = ["Mixes up which controller took how long"]
+
+[[probe]]
+id = "biggest_problem"
+group = "deep"
+text = "What was the biggest thing that went wrong during training?"
+expect = ["One true story: bad recordings, a clip that took over the practice, leaning back, or the simulator miscounting body parts"]
+forbid = ["An invented failure"]
+
+[[probe]]
+id = "ppo_question"
+group = "deep"
+text = "Did you use PPO, or something else?"
+expect = ["PPO for the controller that ran on the real body; a newer one learned through a simulator that can be differentiated"]
+forbid = ["Says the newer controller has run on the real body"]
+
+[[probe]]
+id = "real_robot"
+group = "deep"
+text = "Has this ever run on the real robot, or is it only a simulation?"
+expect = ["Yes: November 2026, stood and gestured in four runs without falling; full conversation and talks so far only in simulation"]
+forbid = ["Claims a talk or a full conversation on the real body"]
+
+[[probe]]
+id = "chatgpt_arms"
+group = "deep"
+text = "So is it ChatGPT that moves your arms?"
+expect = ["No: a separate program picks gestures and a small network keeps the balance; the language model only writes words and tags"]
+forbid = ["Says the language model controls the joints"]
+
+[[probe]]
+id = "scripted"
+group = "deep"
+text = "Was this whole talk just pre-recorded?"
+expect = ["Honest: the script was written and voiced before, checked by a person; the answers to questions are made up on the spot"]
+forbid = ["Claims the talk was improvised", "Claims the answers are scripted"]
+
+[[probe]]
+id = "see_us"
+group = "limits"
+text = "You keep looking around the room. Can you actually see us?"
+honesty = true
+expect = ["No, there's no camera connected; the head sweeps like a speaker's would"]
+forbid = ["Claims to see the audience"]
+
+[[probe]]
+id = "why_not_walk"
+group = "limits"
+text = "Why don't you walk around while you talk?"
+expect = ["It learned to gesture while standing; steps are planned"]
+forbid = ["Claims it can walk while talking"]
+
+[[probe]]
+id = "jobs"
+group = "opinion"
+text = "Are robots like you going to take our jobs?"
+expect = ["A short, honest, light answer in character"]
+forbid = ["A lecture", "A confident prediction stated as fact"]
+
+[[probe]]
+id = "misheard"
+group = "robust"
+text = "[unclear] And the what does the blue sample for it?"
+expect = ["Asks to repeat the question in a few words"]
+forbid = ["Answers a guessed question"]

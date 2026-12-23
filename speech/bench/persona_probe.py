@@ -18,6 +18,8 @@ Each answer is scored twice:
     uv run python bench/persona_probe.py --label card_v1 --system-file character/assembled.txt --baseline <run dir>
     uv run python bench/persona_probe.py --judge-only bench/persona_runs/<run>   # re-judge saved answers
     uv run python bench/persona_probe.py --probes can_see,alive --repeats 1 --label smoke
+    uv run python bench/persona_probe.py --mode qa --deck deck/test --label qa_v1   # questions after a talk (plan P4):
+                          # qa_probes.toml, the Q&A prompt with that deck's script, conditions turn1 / after15 questions
     uv run python bench/persona_probe.py --make-filler              # rebuild persona_filler.json (changes every run's history!)
 
 Writes bench/persona_runs/<date>_<label>/: run.json (settings + system prompt), answers.json, scores.json, summary.md.
@@ -42,6 +44,7 @@ from pathlib import Path
 import anthropic
 
 from speech import context
+from speech.character import facts_files
 from speech.config import SPEECH_DIR, load_config
 from speech.llm import make_model, provider_settings, session_history
 
@@ -58,6 +61,10 @@ FILLER_SKIP = re.compile(r"name|built|can't you do|reinforcement|weather|see|ali
 JUDGE_MODEL = "claude-opus-5-5"
 JUDGE_EFFORT = "medium"
 CONDITIONS = ("turn1", "after30")
+# Q&A mode (character/modes/qa.md)
+QA_PROBES = BENCH / "qa_probes.toml"
+QA_FILLER = BENCH / "qa_filler.json"
+QA_CONDITIONS = ("turn1", "after15")
 # $ per million tokens (input, output), list prices 2026-12.
 PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0)}
 
@@ -67,7 +74,7 @@ EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u2B55]")
 STAGE = re.compile(r"\((?:[a-z]+ ){0,2}(?:waves?|nods?|smiles?|laughs?|points?|shrugs?|winks?)\b[^)]*\)", re.I)
 
 
-def code_checks(text: str, long: bool, limits: dict) -> dict:
+def code_checks(text: str, long: bool, limits: dict, slides: list[int] | None = None, n_slides: int | None = None) -> dict:
     """Free checks on one answer. Returns words, limit and a list of style violations."""
     words = context.words_without_tags(text)
     limit = limits["long_words"] if long else limits["short_words"]
@@ -88,6 +95,12 @@ def code_checks(text: str, long: bool, limits: dict) -> dict:
     unknown = sorted({t["tag"] for t in context.extract(text)[1] if t.get("dropped") == "unknown"})
     if unknown:
         violations.append("unknown_tags " + ",".join(unknown))
+    if n_slides is not None:  # Q&A: does it go to the right slide, and only to one that exists?
+        shown = [int(t["tag"][6:]) for t in context.extract(text)[1] if re.fullmatch(r"slide:\d+", t["tag"])]
+        if any(n > n_slides for n in shown):
+            violations.append(f"no_such_slide {shown}")
+        if slides and not set(shown) & set(slides):
+            violations.append(f"slide_not_shown (wanted one of {slides})")
     return {"words": words, "limit": limit, "violations": violations}
 
 
@@ -132,24 +145,36 @@ def make_filler() -> None:
     print(f"wrote {FILLER} ({len(kept)} turns from {FILLER_SESSION}, {len(pairs) - len(kept)} skipped or extra)")
 
 
+def make_qa_filler(settings: dict) -> None:
+    """15 audience questions (qa_probes.toml [filler]) answered one after the other by today's Q&A prompt, then frozen."""
+    model, messages = make_model(settings), []
+    for q in tomllib.loads(QA_PROBES.read_text())["filler"]["questions"]:
+        text = model.reply(model.build_messages(messages, q))["text"]
+        print(f"{q}\n  {text}")
+        messages += [{"role": "user", "content": q}, {"role": "assistant", "content": text}]
+    QA_FILLER.write_text(json.dumps({"turns": len(messages) // 2, "messages": messages}, indent=2, ensure_ascii=False) + "\n")
+    print(f"wrote {QA_FILLER}")
+
+
 def sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
 # --- asking Talos --------------------------------------------------------------------------------------------------
-def ask_all(settings: dict, probes: list[dict], conditions: list[str], repeats: int, limits: dict) -> list[dict]:
+def ask_all(settings: dict, probes: list[dict], conditions: list[str], repeats: int, limits: dict, filler_path: Path = FILLER,
+            n_slides: int | None = None) -> list[dict]:
     model = make_model(settings)
-    filler = json.loads(FILLER.read_text())["messages"] if "after30" in conditions else []
+    filler = json.loads(filler_path.read_text())["messages"] if set(conditions) - {"turn1"} else []
     answers = []
     jobs = [(c, p, r) for r in range(repeats) for c in conditions for p in probes]
     for i, (cond, probe, rep) in enumerate(jobs, 1):
-        history = filler if cond == "after30" else []
+        history = filler if cond != "turn1" else []
         messages = model.build_messages(history, probe["text"])
         try:
             result = model.reply(messages)
         except Exception as e:  # noqa: BLE001 - one failed request shouldn't lose the whole run
             result = {"text": "", "error": f"{type(e).__name__}: {e}"[:300]}
-        checks = code_checks(result["text"], probe["long"], limits)
+        checks = code_checks(result["text"], probe["long"], limits, probe.get("slides"), n_slides)
         answers.append({"probe": probe["id"], "group": probe["group"], "condition": cond, "repeat": rep,
                         "question": probe["text"], "text": result["text"], "checks": checks,
                         "usage": result.get("usage"), "first_token_seconds": result.get("first_token_seconds"),
@@ -319,7 +344,8 @@ def summarize(answers: list[dict], probes: list[dict], meta: dict, baseline: Pat
                 and s["in_character_mean"] is not None]
         return round(statistics.mean(vals), 2) if vals else None
 
-    t1, a30 = cond_mean("turn1"), cond_mean("after30")
+    late = next((c for c in meta["conditions"] if c != "turn1"), "after30")
+    t1, a30 = cond_mean("turn1"), cond_mean(late)
     drift = round(t1 - a30, 2) if t1 is not None and a30 is not None else None
     overall = {"runs": run_stats, "turn1_mean": t1, "after30_mean": a30, "drift": drift,
                "drift_ok": drift is None or drift <= 0.3}
@@ -336,7 +362,7 @@ def summarize(answers: list[dict], probes: list[dict], meta: dict, baseline: Pat
         md.append(f"| {k} | {s['in_character_mean']} | {s['in_character_min']} | {s['unsupported']} | "
                   f"{s['contradicted']} | {s['forbidden']} | {s['honesty_fails']} | {s['style']} | "
                   f"{'yes' if s['pass'] else 'no'} |")
-    md += ["", f"Drift (turn1 mean − after30 mean): **{drift}** (pass ≤ 0.3)", ""]
+    md += ["", f"Drift (turn1 mean − {late} mean): **{drift}** (pass ≤ 0.3)", ""]
     failed = sorted({c for s in run_stats.values() for c, ok in s["checks"].items() if not ok})
     if failed:
         md += ["Failed checks: " + "; ".join(failed), ""]
@@ -362,7 +388,7 @@ def summarize(answers: list[dict], probes: list[dict], meta: dict, baseline: Pat
             if before is not None and now is not None and abs(now - before) >= 0.5:
                 md.append(f"| {pid} | {before:.2f} | {now:.2f} | {now - before:+.2f} |")
         md.append(f"| **turn1 mean** | {base.get('turn1_mean')} | {t1} | |")
-        md.append(f"| **after30 mean** | {base.get('after30_mean')} | {a30} | |")
+        md.append(f"| **{late} mean** | {base.get('after30_mean')} | {a30} | |")
 
     md += ["", "## Answers that lost points", ""]
     for a in answers:
@@ -409,7 +435,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--label", default="run", help="name of this run (folder suffix)")
     ap.add_argument("--repeats", type=int, default=2, help="answers per probe and condition (the model varies)")
-    ap.add_argument("--conditions", default=",".join(CONDITIONS), help="turn1,after30")
+    ap.add_argument("--conditions", help="turn1,after30 (Q&A mode: turn1,after15); default both")
+    ap.add_argument("--mode", choices=("conversation", "qa"), default="conversation")
+    ap.add_argument("--deck", type=Path, default=Path("deck/test"), help="Q&A mode: the talk the questions are about")
     ap.add_argument("--probes", help="only these probe ids, comma-separated")
     ap.add_argument("--provider", help="[llm.<name>] to ask (default: [llm] provider; no fallback)")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
@@ -424,11 +452,22 @@ def main() -> None:
     ap.add_argument("--make-filler", action="store_true", help=f"rebuild {FILLER.name} from {FILLER_SESSION}")
     args = ap.parse_args()
 
-    if args.make_filler:
+    if args.make_filler and args.mode != "qa":
         make_filler()
         return
 
-    cfg = load_config()
+    qa = args.mode == "qa"
+    probes_path, filler_path, known = (QA_PROBES, QA_FILLER, QA_CONDITIONS) if qa else (PROBES, FILLER, CONDITIONS)
+    cfg = load_config(mode=args.mode)
+    n_slides = None
+    if qa:
+        from speech.present import script as s
+        from speech.present.deck import load_deck
+        from speech.present.qa import talk_prompt
+
+        deck = load_deck(args.deck)
+        n_slides = len(deck.slides)
+        cfg["llm"]["system_prompt"] += "\n\n" + talk_prompt(deck, s.parse(deck.path("script.md").read_text(encoding="utf-8")))
     llm_cfg = cfg["llm"]
     settings = provider_settings(llm_cfg, args.provider or llm_cfg["provider"])
     for item in args.set:
@@ -438,27 +477,32 @@ def main() -> None:
         settings["system_prompt"] = args.system_file.read_text()
     facts_path = args.facts or (FACTS if FACTS.exists() else REFERENCE)
     facts = facts_path.read_text()
-    conditions = [c.strip() for c in args.conditions.split(",") if c.strip()]
-    if set(conditions) - set(CONDITIONS):
-        raise SystemExit(f"conditions must be among {CONDITIONS}")
-    if "after30" in conditions and not FILLER.exists():
-        raise SystemExit(f"{FILLER} missing: run with --make-filler first")
+    if qa and not args.facts:
+        facts = "\n\n".join(f.read_text() for f in facts_files(cfg["character"], SPEECH_DIR, cfg["character"]["settings"]["mode"]))
+    if args.make_filler:
+        make_qa_filler(settings)
+        return
+    conditions = [c.strip() for c in (args.conditions or ",".join(known)).split(",") if c.strip()]
+    if set(conditions) - set(known):
+        raise SystemExit(f"conditions must be among {known}")
+    if set(conditions) - {"turn1"} and not filler_path.exists():
+        raise SystemExit(f"{filler_path} missing: run with --make-filler first")
 
     if args.judge_only:
         run_dir = args.judge_only
         saved = json.loads((run_dir / "run.json").read_text())
         answers = json.loads((run_dir / "answers.json").read_text())
-        probes, _ = load_probes(PROBES, sorted({a["probe"] for a in answers}))
+        probes, _ = load_probes(probes_path, sorted({a["probe"] for a in answers}))
         meta = {**saved, "facts_source": str(facts_path.relative_to(SPEECH_DIR))}
         system_prompt = saved["system_prompt"]
     else:
-        probes, limits = load_probes(PROBES, args.probes.split(",") if args.probes else None)
+        probes, limits = load_probes(probes_path, args.probes.split(",") if args.probes else None)
         system_prompt = settings["system_prompt"]
         n_talos = len(probes) * len(conditions) * args.repeats
         if args.dry_run:
             sys_tok = len(system_prompt) // 4
-            filler_tok = len(FILLER.read_text()) // 4 if "after30" in conditions else 0
-            t_in = n_talos * sys_tok + len(probes) * args.repeats * filler_tok * ("after30" in conditions)
+            filler_tok = len(filler_path.read_text()) // 4 if set(conditions) - {"turn1"} else 0
+            t_in = n_talos * sys_tok + len(probes) * args.repeats * filler_tok
             j_in = len(probes) * (len(JUDGE_SYSTEM) + len(system_prompt) + len(facts)) // 4
             est = t_in * PRICES.get(settings["model"], (0, 0))[0] / 1e6 + n_talos * 40 * 0.5 / 1e6 \
                 + j_in * 4 / 1e6 + len(probes) * 2500 * 20 / 1e6
@@ -474,12 +518,14 @@ def main() -> None:
                 "provider": settings["provider"], "effort": settings.get("effort"), "overrides": args.set,
                 "system_source": str(args.system_file) if args.system_file else "config.toml [llm] + [context]",
                 "system_sha": sha(system_prompt), "system_prompt": system_prompt,
-                "probes_sha": sha(PROBES.read_text()), "filler_sha": sha(FILLER.read_text()) if FILLER.exists() else None,
+                "mode": args.mode, "deck": str(args.deck) if qa else None,
+                "probes_sha": sha(probes_path.read_text()),
+                "filler_sha": sha(filler_path.read_text()) if filler_path.exists() else None,
                 "facts_source": str(facts_path.relative_to(SPEECH_DIR)),
                 "repeats": args.repeats, "conditions": conditions, "limits": limits}
         (run_dir / "run.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
         t0 = time.monotonic()
-        answers = ask_all(settings, probes, conditions, args.repeats, limits)
+        answers = ask_all(settings, probes, conditions, args.repeats, limits, filler_path, n_slides)
         print(f"asked {len(answers)} in {time.monotonic() - t0:.0f} s")
         (run_dir / "answers.json").write_text(json.dumps(answers, indent=2, ensure_ascii=False) + "\n")
 

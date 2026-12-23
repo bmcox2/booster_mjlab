@@ -227,6 +227,23 @@ class ClaudeModel(StreamingModel):
         self.client = anthropic.Anthropic(api_key=os.environ[cfg["api_key_env"]], max_retries=1,
                                           timeout=anthropic.Timeout(20.0, connect=3.0))
 
+    def prewarm(self) -> dict | None:
+        """Put the system prompt in the prompt cache without asking anything (max_tokens = 0: nothing is written or
+        billed as output), so the next real request reads it. An entry lives 5 minutes, longer each time it is read.
+        Same system block, effort and thinking as _stream: anything else would be another cache entry."""
+        if not self.cfg.get("cache"):
+            return None
+        params = {}
+        if "effort" in self.cfg:
+            params["output_config"] = {"effort": self.cfg["effort"]}
+        if "thinking" in self.cfg:
+            params["thinking"] = {"type": self.cfg["thinking"]}
+        system = [{"type": "text", "text": self.cfg["system_prompt"], "cache_control": {"type": "ephemeral"}}]
+        usage = self.client.messages.create(model=self.cfg["model"], max_tokens=0, system=system,
+                                            messages=[{"role": "user", "content": "warmup"}], **params).usage
+        return {"cache_read_input_tokens": usage.cache_read_input_tokens or 0,
+                "cache_creation_input_tokens": usage.cache_creation_input_tokens or 0}
+
     def _stream(self, messages: list[dict]):
         system = messages[0]["content"] if messages and messages[0]["role"] == "system" else None
         params = {"model": self.cfg["model"], "max_tokens": int(self.cfg.get("max_tokens", 1024)),
@@ -295,6 +312,14 @@ class LLM:
         except PROVIDER_ERRORS as e:
             print(f"[llm] {self.primary.cfg['provider']} warm-up failed ({type(e).__name__}); "
                   "turns will fall back until it works")
+
+    def prewarm(self) -> dict | None:
+        """ClaudeModel.prewarm(); None if the provider has no such cache or can't be reached."""
+        try:
+            return self.primary.prewarm() if isinstance(self.primary, ClaudeModel) else None
+        except PROVIDER_ERRORS as e:
+            print(f"[llm] couldn't warm the prompt cache ({type(e).__name__})")
+            return None
 
     def reply(self, messages: list[dict], on_text=None, cancel=None) -> dict:
         said = []

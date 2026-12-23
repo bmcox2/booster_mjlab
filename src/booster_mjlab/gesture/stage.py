@@ -83,7 +83,8 @@ class Style:
     emph_gain: float = 0.15  # extra amplitude on an {emph} word
     activity: float = 0.0  # livelier gestures picked from the library (sd of the intensity target, like a mood's)
     by_time: bool = False  # gesture limits per time (a talk's long slides) instead of per reply
-    stage: bool = False  # gaze sweep, {look:...} and {point:screen}
+    stage: bool = False  # held gaze, {look:...} and {point:screen}
+    sweep: bool = True  # with stage: the gaze wanders over the audience; False = it stays on the middle (one person asks)
 
 
 STYLES = {
@@ -91,6 +92,9 @@ STYLES = {
     # Rated by Boston 2026-12-22 (plan C2, E6 rounds 1-3). Smaller (1.15, activity 0) looked stagnant; bigger (1.30, 0.8) too
     # quick, with gestures that didn't fit the words.
     "presenter": Style(arm_gain=1.25, emph_gain=0.20, activity=0.35, by_time=True, stage=True),
+    # Questions (plan P4): a conversation's arms, and the head stays with the room's middle, where the asker is assumed to be
+    # until vision (step 10) knows better.
+    "qa": Style(stage=True, sweep=False),
 }
 
 
@@ -153,6 +157,7 @@ class GazePlan:
         self.rng = np.random.default_rng(seed + 1000)  # its own: gaze must not change which gestures are picked
         self.stage = Stage()
         self.on = False
+        self.hold = False  # stay on the middle of the audience instead of sweeping it (Style.sweep)
         self.plan: list[tuple[float, float, str]] = []  # (from frame, until frame, target, see look())
 
     @property
@@ -173,8 +178,12 @@ class GazePlan:
         self.plan = self.plan[-50:] + [(float(start), float(start + n + dwell_s * FPS if until is None else until), target)]
 
     def sweep(self, start: float, slow: float = 1.0) -> None:
-        """On to another spot of the audience, more often a near one."""
+        """On to another spot of the audience, more often a near one (``hold``: back to the middle, and stay there)."""
         n = len(self.stage.spots())
+        if self.hold:
+            if not self.plan or self.plan[-1][2] != str(n // 2):
+                self.look(str(n // 2), start)
+            return
         i, now = np.arange(n), self.plan[-1][2] if self.plan else "screen"
         if now in ("screen", "point"):  # back to the room: around the middle first
             p = np.exp(-np.abs(i - n // 2) / 1.0)

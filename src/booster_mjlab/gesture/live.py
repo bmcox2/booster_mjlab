@@ -20,7 +20,8 @@ processes on one machine share):
     POST /cancel {turn, t, reason}                    barge-in: the reply was cut off at t; idle from now on
     POST /duck   {turn, on, gain, t}                  barge-in: maybe interrupted: arms shrink, head holds (on)
     POST /style  {name, arm_gain, stage}              how the body behaves from now on (gesture/stage.py): "conversation",
-                 or "presenter" for a talk: bigger arms, gaze sweep, {look:...} and {point:screen}, limits per time
+                 or "presenter" for a talk: bigger arms, gaze sweep, {look:...} and {point:screen}, limits per time;
+                 "qa" for its questions: a conversation's arms, the gaze stays on the middle of the room
     GET  /health                                      {"ok": true, "live": true, ...}
 
 Motion belongs 0.44 s *before* its audio (hands lead the voice). Pieces after the first are voiced
@@ -104,7 +105,7 @@ class LiveCfg:
     replay_player: str = "paplay"
     """Replay: the command that plays a reply's .wav (on the robot: ``aplay -q -D plughw:CARD=<speaker>,DEV=0``)."""
     style: str | None = None
-    """Keep this style for the whole run ("conversation" / "presenter") instead of the one the speech side sends."""
+    """Keep this style for the whole run ("conversation" / "presenter") instead of those the speech side sends."""
     out_dir: Path = Path("logs/gesture/live")
     seed: int = 0
     robot: bool = False
@@ -143,6 +144,8 @@ def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> 
     events, t = [], 2.0
     if (session / "style.json").exists():  # a talk: speech/present/run.py saved what it sent
         events.append({"at": 0.5, "path": "/style", "body": json.loads((session / "style.json").read_text())})
+    styles = session / "styles.json"  # ...and what it changed to later (questions): {the turn it began with: what was sent}
+    styles = json.loads(styles.read_text()) if styles.exists() else {}
     turns = sorted(session.glob("turn_*"), key=lambda p: int(p.name.split("_")[1]))
     for turn in turns[:max_turns]:
         if not (turn / "tts.json").exists() or not (turn / "timing.json").exists():
@@ -155,6 +158,8 @@ def replay_events(session: Path, gap_s: float, max_turns: int | None = None) -> 
         x, rate = A.load_audio(turn / "reply.wav")
         base = t + gap_s  # the moment the user stopped talking
         name = f"{session.name}/{turn.name}"
+        if turn.name in styles:
+            events.append({"at": t + 0.1, "path": "/style", "body": styles[turn.name]})
         events.append({"at": base + ev.get("llm_first_chunk", chunks[0]["ready_s"] - 0.7), "path": "/begin",
                        "body": {"turn": name, "text": chunks[0]["text"], "mood": tts.get("mood"),
                                 "pre_start": tts.get("pre_start", True),

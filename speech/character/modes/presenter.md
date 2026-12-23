@@ -6,6 +6,8 @@ nobody = "No? Okay, then I'll go on."
 back = "Okay, where was I? Right."
 later = "Hold that thought, I'll take questions at the end."
 skip = "I'll skip this one {slide:next} to save us some time."
+nudge = "Don't be shy. You can ask me anything about how I work."
+more = "Anyone else? One more question?"
 offline = "Sorry, I can't reach my language model right now. Ask the club after the talk."
 +++
 <!-- Presenter mode (presentation_plan.md P3a): the rules for writing Talos's talk. Comes after the card and the facts.

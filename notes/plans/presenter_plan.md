@@ -1,6 +1,6 @@
 # Next phase: Talos the presenter (spring 2027) → Talos the companion (ongoing)
 
-Written 2026-12-08 (end of fall semester, no robot access until spring). **Status: plan, nothing built yet.**
+Written 2026-12-08 (end of fall semester, no robot access until spring). **Status (2026-12-22):** tracks P + C mostly built and track G running (`plans/presentation_plan.md`, `plans/presenter_gestures_plan.md`); W2 done (`plans/nablamimic_plan.md`); V, W1 and W3 not started.
 Research behind it: `research/vision_walking_personality_2026-12.md` (report + ∇Mimic addendum; raw notes in
 `research/raw_2026-12/`). Earlier ideas list (tutor / presenter / class / companion compared): `log.md` 2026-12-08.
 
@@ -27,7 +27,7 @@ Research done 2026-12-08: five researchers plus a report (`Eyes first, legs late
 ---
 
 ## Track P: Presentation mode (the core; laptop only)
-**Detailed plan for P + C (roadmap step 9): `plans/presentation_plan.md` (2026-12-11).** It changes four things here: the talk is a rehearsed script written by the LLM (Q&A stays live), slides change by timed tags instead of tool calls, C4 memory moves to the companion track, and **turning + walking between stage marks (track S) and presenter gestures learned from openly licensed lecture videos (track G) are now part of step 9**. Track W below keeps the velocity-command walk + gesture policy.
+**Detailed plan for P + C (roadmap step 9): `plans/presentation_plan.md` (2026-12-11).** It changes four things here: the talk is a rehearsed script written by the LLM (Q&A stays live), slides change by timed tags instead of tool calls, C4 memory moves to the companion track, and **turning + walking between stage marks (track S) and presenter gestures learned from openly licensed lecture videos (track G, own file `plans/presenter_gestures_plan.md`) are now part of step 9**. Track W below keeps the velocity-command walk + gesture policy.
 
 How it fits the existing loop: a new mode in the speech loop (`speech/`), using the same STT → LLM → TTS → gesture path. The LLM gets slide tools.
 

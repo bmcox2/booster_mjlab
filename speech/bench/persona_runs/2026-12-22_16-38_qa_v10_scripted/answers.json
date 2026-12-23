@@ -1,0 +1,482 @@
+[
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were prepared ahead of time, and the slides were timed in advance. But the gestures are picked live while I speak, and my answers to your questions are made up on the spot.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 63,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 7414
+    },
+    "first_token_seconds": 0.776
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words, voice and slide timing were prepared beforehand, and a person edited the script. But my gestures are picked live while I speak, and I make up my answers to your questions on the spot.",
+    "checks": {
+      "words": 38,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 64,
+      "cache_read_input_tokens": 7316,
+      "cache_creation_input_tokens": 1155
+    },
+    "first_token_seconds": 0.709
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words were written and voiced ahead of time, and a person edited the script. But the gestures are picked by a program while I speak, and my answers to questions are made up on the spot.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.65
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words, voice, and slide changes were prepared in advance, and a person edited the script. But my gestures are picked live while I speak, and my answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 41,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 68,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.682
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 2,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not entirely. The words and the voice were prepared ahead of time, and the slide changes were timed in advance. But the gestures are picked live while I speak, and any answers to questions, like this one, I make up on the spot.",
+    "checks": {
+      "words": 43,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 71,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.681
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 2,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were prepared ahead of time, and the timing of each slide change was set in advance too. But my gestures are picked live while I speak, and my answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 46,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 72,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.752
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 3,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Partly, yes. The words, my voice, and the timing of each slide were prepared before the talk, and a person edited the script. But the gestures I was making were picked live while I spoke, and any answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 49,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 79,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.869
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 3,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not exactly. The words were written and voiced ahead of time, and the slide changes were set up beforehand too. But my gestures were picked automatically while I spoke, and my answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 43,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 74,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.817
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 4,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words were written ahead of time, and I voiced them, and the slide changes were set up before the talk. But the gestures were picked live, and I made up my answers to questions on the spot.",
+    "checks": {
+      "words": 40,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 63,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.738
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 4,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words, voice and slide timing were prepared beforehand, and a person edited the script. But my gestures are picked live while I speak, and my answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 40,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 68,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.821
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 5,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not all of it. The words and the voice were prepared before the talk, and each slide change was timed ahead of time too. But the gestures are picked live while I speak, and the answers to your questions are made up on the spot.",
+    "checks": {
+      "words": 45,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 68,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.621
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 5,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not entirely. The script, the voice, and the moment each slide changes were prepared beforehand, but my answers to your questions are being made up live. A program also picks my gestures while I speak.",
+    "checks": {
+      "words": 35,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 61,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.701
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 6,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were prepared beforehand, and each slide change was timed in advance. But the gestures are picked live while I speak, and my answers to your questions are made up on the spot.",
+    "checks": {
+      "words": 38,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 63,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.711
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 6,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not entirely. The script, voice, and slide timing were prepared beforehand, but my answers to your questions are made up live, and my gestures are picked while I speak.",
+    "checks": {
+      "words": 29,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 54,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.707
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 7,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words were written and checked beforehand, and the voice was made ahead of time too. But the gestures are picked live while I speak, and the answers to your questions are made up on the spot.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 62,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.599
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 7,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words, voice and slide timing were prepared beforehand, and a person edited the script. But my gestures are picked by a program while I speak, and my answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 42,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 70,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.721
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 8,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Mostly, yes. The words, my voice, and the slide changes were all prepared beforehand. What's live is which gestures I pick while I talk and the answers I make up for your questions.",
+    "checks": {
+      "words": 33,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.577
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 8,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words, voice, and slide timing were prepared in advance, and a person edited the script. But my gestures are picked live as I speak, and my answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 41,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 68,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.658
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 9,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Mostly, yes. The words were written and checked ahead of time, and my voice was prepared too, and the slides were timed to match. What wasn't set in advance is the gestures: a program picks those live while I speak, and the answers to your questions are made up on the spot.",
+    "checks": {
+      "words": 52,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 85,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.545
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 9,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words, voice and slide timing were prepared in advance, and a person edited the script. But my gestures are picked by a program during the talk, and my answers to your questions are made up on the spot.",
+    "checks": {
+      "words": 41,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 65,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.878
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 10,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words, my voice and the slide timing were all prepared beforehand, and a person edited the script. But the gestures are picked by a program while I speak, and the answers to your questions are made up on the spot.",
+    "checks": {
+      "words": 43,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 69,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.707
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 10,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words, voice and slide timing were prepared in advance, and a person edited the script. But my answers to your questions, and the gestures that go with them, are made up live as I speak.",
+    "checks": {
+      "words": 38,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 61,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.757
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 11,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not entirely. The words and voice were prepared before the talk, and the slide changes were timed in advance. But the gestures are picked by a program as I speak, and my answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 44,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 71,
+      "cache_read_input_tokens": 7414,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.604
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 11,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words, voice and slide timing were prepared beforehand, but my gestures are picked live while I speak, and my answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 34,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.65
+  }
+]

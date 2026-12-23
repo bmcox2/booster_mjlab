@@ -221,3 +221,9 @@ audience_width = 3.0
 mark = "A"                     # where Talos stands: it can't walk yet, so it stays here (plan S4)
 # marks: x, y, heading in degrees (0 = facing the audience, + = turned to its left): a little towards the screen
 marks = { A = [0.0, 0.0, 15.0], B = [0.0, 0.8, 15.0] }
+
+[present.qa]
+# Questions after a talk (notes/plans/presentation_plan.md P4). The rules for the answers: character/modes/qa.md.
+wait_s = 6                     # nobody asks for this long: Talos invites a question (presenter.md [lines] nudge / more)
+last_wait_s = 8                # still nobody after that: the closing
+max_s = 300                    # no new question after this long; an answer that has begun is finished

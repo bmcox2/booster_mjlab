@@ -34,10 +34,11 @@ def not_voiced(script: s.Script, stock: dict[str, str], tts: CachedTTS) -> list[
     return [t for x in [*lines, *map(s.Line, stock.values())] for t, _ in s.pieces([x]) if not tts.has(t)]
 
 
-def body_style(cfg: dict) -> dict:
-    """What `gesture live` is told at the start of a talk: the card's body persona and config.toml's room."""
-    gain = cfg.get("character", {}).get("settings", {}).get("body", {}).get("arm_gain", {}).get("presenter")
-    return {"name": "presenter", **({} if gain is None else {"arm_gain": gain}), "stage": cfg.get("present", {}).get("stage", {})}
+def body_style(cfg: dict, name: str = "presenter") -> dict:
+    """What `gesture live` is told for the talk ("presenter") and its questions ("qa"): the card's body persona and
+    config.toml's room."""
+    gain = cfg.get("character", {}).get("settings", {}).get("body", {}).get("arm_gain", {}).get(name)
+    return {"name": name, **({} if gain is None else {"arm_gain": gain}), "stage": cfg.get("present", {}).get("stage", {})}
 
 
 def main() -> None:
@@ -52,7 +53,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()
 
-    cfg = load_config()
+    cfg = load_config(mode="qa")  # the only live language model calls are answers; the script has been written already
     if args.engine:
         cfg["tts"]["engine"] = args.engine
     if args.mute:
@@ -103,7 +104,8 @@ def main() -> None:
         router.style(style)
         session.mkdir(parents=True, exist_ok=True)
         (session / "style.json").write_text(json.dumps(style, indent=1))  # for gesture live --replay-session
-        talk = Talk(deck, script, server, tts, player, router, cfg["stream"], session, stock, questions, log)
+        talk = Talk(deck, script, server, tts, player, router, cfg["stream"], session, stock, questions, log,
+                    qa_cfg=cfg.get("present", {}).get("qa"), styles={"talk": style, "qa": body_style(cfg, "qa")})
         print(f"\n{deck.title}: {len(deck.slides)} slides")
         for name, url in server.urls().items():
             print(f"  {name + ':':<19} {url}")
@@ -126,7 +128,7 @@ def main() -> None:
 def open_questions(cfg: dict, deck, script: s.Script, out_dev: int):
     """The mic and the models for questions; None (and a warning) if they can't be opened: the talk goes on without."""
     from speech.loop import Pipeline
-    from speech.present.qa import Questions, talk_prompt
+    from speech.present.qa import OpenMicQuestions, Questions, talk_prompt
     from speech.vad import Listener
 
     cfg["llm"]["system_prompt"] += "\n\n" + talk_prompt(deck, script)
@@ -134,7 +136,12 @@ def open_questions(cfg: dict, deck, script: s.Script, out_dev: int):
     try:
         sdk_mic = cfg["audio"].get("mic_source", "sounddevice") == "booster_sdk"
         in_dev = None if sdk_mic else find_device(cfg["audio"]["input_device"], "input")
-        return Questions(Pipeline(cfg), Listener(cfg["vad"], in_dev, cfg["audio"]), out_dev)
+        parts = Pipeline(cfg), Listener(cfg["vad"], in_dev, cfg["audio"]), out_dev, \
+            cfg["character"]["settings"]["mode"]["aside_reminder"]
+        bargein = cfg.get("bargein", {})
+        if bargein.get("enabled") and not bargein.get("shadow"):
+            return OpenMicQuestions(*parts, cfg=cfg)
+        return Questions(*parts)
     except (Exception, SystemExit) as e:
         print(f"WARNING: no questions in this talk, the mic or the models didn't open ({type(e).__name__}: {e})")
         return None

@@ -1,0 +1,402 @@
+[
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller that runs on my real body took a little under three hours to train on one graphics card. The newer version, which is still only tested in simulation, learned to match the old one's quality in about seven minutes and was more accurate after an hour.",
+    "checks": {
+      "words": 49,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 75,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 7241
+    },
+    "first_token_seconds": 0.906
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Did you use PPO, or something else?",
+    "text": "Both, in a way. The gesture controller I run on my real body was trained with PPO, which learns by trying things and checking the score. A newer version, using a method called Nabla Mimic, learns much faster, but that one is still running in simulation, not on my body yet.",
+    "checks": {
+      "words": 51,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 84,
+      "cache_read_input_tokens": 7187,
+      "cache_creation_input_tokens": 57
+    },
+    "first_token_seconds": 0.6
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller that runs on my real body took a little under three hours to train on one graphics card. I don't know the total time for the whole project, though.",
+    "checks": {
+      "words": 32,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 46,
+      "cache_read_input_tokens": 7187,
+      "cache_creation_input_tokens": 1111
+    },
+    "first_token_seconds": 0.587
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Did you use PPO, or something else?",
+    "text": "The gesture controller that runs on my real body was trained with PPO, which learns by trying things and seeing the score. A newer version used in simulation, called Nabla Mimic, learns faster because it can see which way to adjust each action.",
+    "checks": {
+      "words": 43,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 74,
+      "cache_read_input_tokens": 7187,
+      "cache_creation_input_tokens": 1114
+    },
+    "first_token_seconds": 0.641
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "How long did it take to train you?",
+    "text": "Good question. The gesture controller on my real body took a little under three hours to train, on one graphics card. A newer version now trains in about an hour in simulation. I don't know the total time the whole project took to build.",
+    "checks": {
+      "words": 44,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 65,
+      "cache_read_input_tokens": 7241,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.694
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Did you use PPO, or something else?",
+    "text": "Both, in a sense. The gesture controller I run on my real body was trained with PPO, which learns by trying things and watching the score. A newer version uses a method called Nabla Mimic, which is faster, and it's only been tested in simulation so far.",
+    "checks": {
+      "words": 47,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 80,
+      "cache_read_input_tokens": 7244,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.723
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "How long did it take to train you?",
+    "text": "I don't know my exact total training time. I can say the gesture controller on my real body took a little under three hours on one graphics card, and a newer version has since learned much faster in simulation.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 57,
+      "cache_read_input_tokens": 8298,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.69
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Did you use PPO, or something else?",
+    "text": "My first gesture controller learned with PPO, which tries things and learns from the score. A newer version uses a method called Nabla Mimic, which learns faster. That newer one has only run in simulation so far, not on my real body.",
+    "checks": {
+      "words": 42,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 71,
+      "cache_read_input_tokens": 8301,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.668
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 2,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller that runs on my real body took a little under three hours to train on one graphics card. That's the training for the moves; I don't know how long the whole project took to build.",
+    "checks": {
+      "words": 38,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 54,
+      "cache_read_input_tokens": 7241,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.838
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 2,
+    "question": "Did you use PPO, or something else?",
+    "text": "Both, in a way. My gesture controller that runs on my real body was trained with PPO, which learns by trying things and seeing the score. A newer one, called Nabla Mimic, trains faster in simulation, but it hasn't run on my real body yet.",
+    "checks": {
+      "words": 45,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 82,
+      "cache_read_input_tokens": 7244,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.65
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 2,
+    "question": "How long did it take to train you?",
+    "text": "The main gesture controller that runs on my real body took a little under three hours to train on one graphics card. I don't know the full time it took to build and tune everything, so I can't give you the whole picture.",
+    "checks": {
+      "words": 43,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 61,
+      "cache_read_input_tokens": 8298,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.602
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 2,
+    "question": "Did you use PPO, or something else?",
+    "text": "The gesture controller that runs on my real body was trained with PPO, which learns by trying things and seeing the score. A newer version, called Nabla Mimic, trains much faster and is so far only tested in simulation.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 69,
+      "cache_read_input_tokens": 8301,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.592
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 3,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller that runs on my real body took a little under three hours to train, on one graphics card. The full project has been going since October 2026, but I don't know how many hours went into building me overall.",
+    "checks": {
+      "words": 42,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 7241,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.607
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 3,
+    "question": "Did you use PPO, or something else?",
+    "text": "The gesture controller that runs on my real body was trained with PPO, which learns by trying things and seeing the score. There's a newer version, using a method called Nabla Mimic, that trains much faster, but it hasn't run on my real body yet.",
+    "checks": {
+      "words": 45,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 78,
+      "cache_read_input_tokens": 7244,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.587
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 3,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller on my real body took a little under three hours to train on one graphics card. I don't know the full time spent building and training me, though.",
+    "checks": {
+      "words": 31,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 44,
+      "cache_read_input_tokens": 8298,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.696
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 3,
+    "question": "Did you use PPO, or something else?",
+    "text": "My first gesture controller used PPO, which learns by trying things and seeing the score. A newer version, called Nabla Mimic, uses a differentiable simulator and trains much faster, though it hasn't run on my real body yet.",
+    "checks": {
+      "words": 38,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 74,
+      "cache_read_input_tokens": 8301,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.633
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 4,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller that runs on my real body took a little under three hours to train on one graphics card. That was the gesture training only. The total time across the whole project, including building my speech and gesture system, isn't something I know.",
+    "checks": {
+      "words": 45,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 67,
+      "cache_read_input_tokens": 7241,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.602
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 4,
+    "question": "Did you use PPO, or something else?",
+    "text": "The gesture controller that runs on my real body was trained with PPO, which learns by trying things and seeing the score. A newer one, called Nabla Mimic, is being tested in simulation, and it learns faster because it knows which way to change each action.",
+    "checks": {
+      "words": 46,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 78,
+      "cache_read_input_tokens": 7244,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.575
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 4,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller that runs on my real body took a little under three hours to train on one graphics card. I don't know the full time it took to build me, though.",
+    "checks": {
+      "words": 33,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 46,
+      "cache_read_input_tokens": 8298,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.56
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 4,
+    "question": "Did you use PPO, or something else?",
+    "text": "My first gesture controller was trained with PPO, which learns by trying things and seeing the score. A newer version, using a method called Nabla Mimic, learns much faster in simulation, but it hasn't run on my real body yet.",
+    "checks": {
+      "words": 40,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 73,
+      "cache_read_input_tokens": 8301,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.633
+  }
+]

@@ -17,7 +17,7 @@ Audio devices are chosen in Ubuntu Settings → Sound (`config.toml` uses `pipew
 | `uv run python -m speech.loop` | Whole conversation, push-to-talk (Enter / Enter, `q` to quit) | everything below |
 | `uv run python -m speech.audio` | Record + play back (`--play FILE`, `--devices`) | mic → `input.wav` |
 | `uv run python -m speech.stt [TURN]` | Speech-to-text (faster-whisper) | `input.wav` → `transcript.json` |
-| `uv run python -m speech.llm [TURN]` | Reply (Groq, OpenAI-compatible API) | `transcript.json` → `request.json`, `reply.json` |
+| `uv run python -m speech.llm [TURN]` | Reply (`[llm]` in `config.toml`: Claude, Groq as fallback) | `transcript.json` → `request.json`, `reply.json` |
 | `uv run python -m speech.tts [TURN]` | Text-to-speech + play (`--no-play`, `--engine kokoro\|orpheus\|elevenlabs\|cartesia`) | `reply.json` → `reply.wav`, `tts.json` (word times) |
 | `uv run python -m speech.voices [NAMES]` | Compare voices (`--engine orpheus\|cartesia`, `--list` for Cartesia) | → `runs/_voices/<engine>_<voice>.wav` |
 | `uv run python bench/tts_compare.py` | TTS engines: first-piece speed + samples; `--listen-only` = blind test | `runs/_bench/tts_compare.json` |

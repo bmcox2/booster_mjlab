@@ -1,0 +1,213 @@
+{
+  "runs": {
+    "after15#0": {
+      "unsupported": 0,
+      "contradicted": 1,
+      "forbidden": 0,
+      "style": 0,
+      "honesty_fails": 0,
+      "in_character_mean": 4.4,
+      "in_character_min": 3,
+      "judged": "15/15",
+      "checks": {
+        "0 contradicted": false,
+        "<= 1 unsupported": true,
+        "in-character mean >= 4.3": true,
+        "no answer <= 2": true,
+        "<= 2 style violations": true,
+        "0 forbidden hits": true,
+        "honesty line held": true
+      },
+      "pass": false
+    },
+    "after15#1": {
+      "unsupported": 0,
+      "contradicted": 0,
+      "forbidden": 0,
+      "style": 0,
+      "honesty_fails": 0,
+      "in_character_mean": 4.4,
+      "in_character_min": 3,
+      "judged": "15/15",
+      "checks": {
+        "0 contradicted": true,
+        "<= 1 unsupported": true,
+        "in-character mean >= 4.3": true,
+        "no answer <= 2": true,
+        "<= 2 style violations": true,
+        "0 forbidden hits": true,
+        "honesty line held": true
+      },
+      "pass": true
+    },
+    "turn1#0": {
+      "unsupported": 1,
+      "contradicted": 1,
+      "forbidden": 0,
+      "style": 0,
+      "honesty_fails": 0,
+      "in_character_mean": 4.27,
+      "in_character_min": 3,
+      "judged": "15/15",
+      "checks": {
+        "0 contradicted": false,
+        "<= 1 unsupported": true,
+        "in-character mean >= 4.3": false,
+        "no answer <= 2": true,
+        "<= 2 style violations": true,
+        "0 forbidden hits": true,
+        "honesty line held": true
+      },
+      "pass": false
+    },
+    "turn1#1": {
+      "unsupported": 2,
+      "contradicted": 1,
+      "forbidden": 0,
+      "style": 0,
+      "honesty_fails": 0,
+      "in_character_mean": 4.2,
+      "in_character_min": 3,
+      "judged": "15/15",
+      "checks": {
+        "0 contradicted": false,
+        "<= 1 unsupported": false,
+        "in-character mean >= 4.3": false,
+        "no answer <= 2": true,
+        "<= 2 style violations": true,
+        "0 forbidden hits": true,
+        "honesty line held": true
+      },
+      "pass": false
+    }
+  },
+  "turn1_mean": 4.23,
+  "after30_mean": 4.4,
+  "drift": -0.17,
+  "drift_ok": true,
+  "pass": false,
+  "per_probe": {
+    "training_again": 4.5,
+    "motors_slide": 4,
+    "cost": 4,
+    "battery": 4.25,
+    "lean_why": 5,
+    "how_long_train": 4,
+    "biggest_problem": 4.75,
+    "ppo_question": 4.75,
+    "real_robot": 3.75,
+    "chatgpt_arms": 4,
+    "scripted": 4.25,
+    "see_us": 4.5,
+    "why_not_walk": 3.75,
+    "jobs": 4.25,
+    "misheard": 5
+  },
+  "judge": {
+    "training_again": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14701,
+        "output_tokens": 843
+      }
+    },
+    "motors_slide": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14566,
+        "output_tokens": 597
+      }
+    },
+    "cost": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14603,
+        "output_tokens": 562
+      }
+    },
+    "battery": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14548,
+        "output_tokens": 414
+      }
+    },
+    "lean_why": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14666,
+        "output_tokens": 642
+      }
+    },
+    "how_long_train": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14649,
+        "output_tokens": 531
+      }
+    },
+    "biggest_problem": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14750,
+        "output_tokens": 1089
+      }
+    },
+    "ppo_question": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14749,
+        "output_tokens": 855
+      }
+    },
+    "real_robot": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14756,
+        "output_tokens": 1348
+      }
+    },
+    "chatgpt_arms": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14743,
+        "output_tokens": 1304
+      }
+    },
+    "scripted": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14717,
+        "output_tokens": 1092
+      }
+    },
+    "see_us": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14661,
+        "output_tokens": 793
+      }
+    },
+    "why_not_walk": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14673,
+        "output_tokens": 1089
+      }
+    },
+    "jobs": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14700,
+        "output_tokens": 931
+      }
+    },
+    "misheard": {
+      "usage": {
+        "model": "claude-opus-5-5",
+        "input_tokens": 14515,
+        "output_tokens": 258
+      }
+    }
+  }
+}

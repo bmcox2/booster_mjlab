@@ -37,7 +37,8 @@ from speech.tts import SAMPLE_RATE
 AHEAD_S = 6.0  # a line is handed over once less than this is left to play (the body plans a few lines ahead, not 20)
 DROP_LATE, SKIP_LATE = 0.10, 0.25  # late by this share of what is left: no (opt) lines / skip @optional slides
 ASIDE_WAIT_S = 8.0  # someone raised a hand: how long to wait for them to speak
-QA_WAIT_S = 15.0  # questions at the end: this long without one and the talk closes
+# Questions at the end (config.toml [present.qa]): this long without one and Talos asks for one; again, and the talk closes.
+QA = {"wait_s": 6.0, "last_wait_s": 8.0, "max_s": 300.0}
 STOPS = ("pause", "next", "back", "hand_up", "qa", "end")
 
 
@@ -132,14 +133,19 @@ class SteadyTTS:
 
 class Talk:
     def __init__(self, deck: Deck, script: s.Script, server: SlideServer, tts, player: Player, gesture, stream_cfg: dict,
-                 session: Path, stock: dict[str, str], questions=None, log=None, breath_s: float = BREATH_S):
-        """`tts`: a CachedTTS with every line voiced. `questions`: speech.present.qa.Questions; None = no questions."""
+                 session: Path, stock: dict[str, str], questions=None, log=None, breath_s: float = BREATH_S,
+                 qa_cfg: dict | None = None, styles: dict[str, dict] | None = None):
+        """`tts`: a CachedTTS with every line voiced. `questions`: speech.present.qa.Questions; None = no questions.
+        `styles`: how the body behaves in the "talk" (already on) and in "qa" (GestureClient.style)."""
         self.deck, self.script, self.server, self.player = deck, script, server, player
         self.log = log or (lambda event, **fields: None)
         self.router = gesture if isinstance(gesture, Router) else Router(gesture, server, self.log)
         self.tts, self.stream_cfg, self.session = SteadyTTS(tts, self.log), stream_cfg, session
         self.stock = {name: s.Line(text) for name, text in stock.items()}
         self.questions, self.breath_s = questions, breath_s
+        self.qa_cfg, self.styles = {**QA, **(qa_cfg or {})}, styles or {}
+        self.style, self.style_log = "talk", {}  # the one that is on; {turn it began with: what was sent}, for replays
+        self.style_new = False
         self.N = len(deck.slides)
         self.seconds = {t: len(finish_piece(t, *tts.synthesize(t), SAMPLE_RATE, stream_cfg)[0]) / SAMPLE_RATE
                         for lines in [*(x.lines for x in script.sections), *([x] for x in self.stock.values())]
@@ -171,6 +177,7 @@ class Talk:
             talk_s = time.monotonic() - begin
             if command != "end" and self.questions:
                 self._qa()
+            self._style("talk")
             self.server.update("closing", line="")
             self._say(self.script.closing.lines, "closing", "closing", stops=("end",))
             finished = True
@@ -198,6 +205,8 @@ class Talk:
         while n <= self.N:
             if todo is None:
                 self._enter(n)
+                if n == self.N and self.questions:
+                    self.questions.prepare()
                 todo = self._on_time(n, self.script.slides[n - 1].lines, fresh=True)
             else:
                 todo = self._on_time(n, todo)
@@ -273,24 +282,51 @@ class Talk:
         self.log("aside", slide=n)
         if not self.questions:
             return self._say([self.stock["later"]], "aside", "aside", stops=("qa", "end"))[1]
+        self.questions.prepare()
+        self._style("qa")
         command = self._say([self.stock["hand_up"]], "aside", "aside", stops=("resume", "qa", "end"))[1]
         answer = "none"
         if command is None:
-            answer, command = self._answer(qa.aside_reminder(self.deck, n), ASIDE_WAIT_S)
+            answer, command = self._answer(qa.aside_reminder(self.questions.aside, self.deck, n), ASIDE_WAIT_S)
+        self._style("talk")
         if command in ("qa", "end"):
             return command
         nobody = answer == "none" and command is None
         return self._say([self.stock["nobody" if nobody else "back"]], "aside", "aside", stops=("qa", "end"))[1]
 
     def _qa(self) -> None:
+        """Question after question. When nobody asks, Talos invites one, once before the first question and once after;
+        still nobody, or the time is up: the closing."""
         self.server.update("qa", line="")
         self.log("qa")
-        while True:
-            answer, command = self._answer(qa.REMINDER, QA_WAIT_S)
-            if answer != "answered" or command == "end":
+        self.questions.prepare()
+        self._style("qa")
+        c, begin, invited, answered = self.qa_cfg, time.monotonic(), set(), False
+        wait_s = c["wait_s"]
+        while time.monotonic() - begin < c["max_s"]:
+            answer, command = self._answer(None, wait_s)
+            if command or answer == "failed":
                 return
+            if answer == "answered":
+                answered, wait_s = True, c["wait_s"]
+                continue
+            line = "more" if answered else "nudge"
+            if line in invited:
+                return
+            invited.add(line)
+            self.log("invite", line=line)
+            if self._say([self.stock[line]], None, line, stops=("end",))[1]:
+                return
+            wait_s = c["last_wait_s"]
+        self.log("qa_time_up")
 
-    def _answer(self, reminder: str, wait_s: float) -> tuple[str, str | None]:
+    def _style(self, name: str) -> None:
+        """How the body behaves from here on. Noted with the next turn's name, so a replay changes it there too."""
+        if name != self.style and name in self.styles:
+            self.style, self.style_new = name, True
+            self.router.style(self.styles[name])
+
+    def _answer(self, reminder: str | None, wait_s: float) -> tuple[str, str | None]:
         """Listen for a question and answer it. -> ("answered" / "none" / "failed", a button pressed meanwhile). The
         button stops the listening; an answer that has begun is finished."""
         stop, command, got = threading.Event(), None, []
@@ -305,10 +341,9 @@ class Talk:
                 command = c
                 stop.set()
 
-        turn = self._turn("question")
         self.server.update(line="(listening)")
         try:
-            self._watch(lambda: got.append(self.questions.ask(turn, reminder, wait_s, stop.is_set, self.token)), press)
+            self._watch(lambda: got.append(self.questions.ask(lambda: self._turn("question"), reminder, wait_s, stop.is_set, self.token)), press)
         except Exception as e:  # neither language model answers, or the mic is gone
             print(f"(couldn't answer: {type(e).__name__}: {e})")
             self.log("answer_failed", error=f"{type(e).__name__}: {e}"[:300])
@@ -317,7 +352,7 @@ class Talk:
         if got[0] is None:
             return "none", command
         self.stats["answers"] += 1
-        self.log("answer", turn=turn.name, seconds=got[0].get("reply_audio_seconds"))
+        self.log("answer", turn=got[0].get("turn"), seconds=got[0].get("reply_audio_seconds"))
         return "answered", command
 
     # --- speaking ---
@@ -399,7 +434,12 @@ class Talk:
 
     def _turn(self, name: str) -> Path:
         self.turns += 1
-        return self.session / f"turn_{self.turns:03d}_{name}"
+        turn = self.session / f"turn_{self.turns:03d}_{name}"
+        if self.style_new:
+            self.style_new, self.style_log[turn.name] = False, self.styles[self.style]
+            self.session.mkdir(parents=True, exist_ok=True)
+            (self.session / "styles.json").write_text(json.dumps(self.style_log, indent=1))
+        return turn
 
     def _step(self, c: str, last: int) -> int:
         self.target = min(max(self.server.slide + (1 if c == "next" else -1), 1), last)

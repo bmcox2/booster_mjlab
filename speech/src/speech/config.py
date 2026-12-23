@@ -28,8 +28,10 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
-def load_config() -> dict:
+def load_config(mode: str | None = None) -> dict:
     """Read speech/config.toml into a dict, and put .env's keys (GROQ_API_KEY) in the environment.
+
+    mode: a character mode (character/modes/<mode>.md) instead of [character] mode.
 
     With SPEECH_PROFILE=<name> set, config.<name>.toml is laid on top: it lists only what differs
     (config.robot.toml: the K1's mic and speaker, no local models; tools/robot_conversation.sh sets it)."""
@@ -47,6 +49,8 @@ def load_config() -> dict:
     if "character" in cfg and "llm" in cfg:
         # Character card + facts + mode rules + tags (speech/src/speech/character.py, presentation_plan.md C1).
         from speech.character import apply_voice, assemble
+        if mode:
+            cfg["character"]["mode"] = mode
         cfg["llm"]["system_prompt"], card = assemble(cfg["character"], SPEECH_DIR, tags)
         apply_voice(cfg.setdefault("tts", {}), card.get("voice", {}))
         if card["mode"].get("turn_reminder"):

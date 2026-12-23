@@ -2,8 +2,9 @@
 
     speech/character/talos.md            the card: +++ TOML settings +++ (voice, body), then who Talos is
     speech/character/talos_facts.md      what Talos may say about itself (P5; skipped while it doesn't exist)
-    speech/character/modes/<mode>.md     the rules of one mode: conversation now; presenter (P3a) and qa (P4) later;
+    speech/character/modes/<mode>.md     the rules of one mode: conversation, presenter (the script writer), qa (P4);
                                          its +++ block may set turn_reminder (a line said after every user message)
+                                         and facts (more facts files, only for this mode)
     config.toml [context] prompt         the gesture-tag vocabulary (last, so bench/context_bench.py can cut it off)
 
 load_config() calls assemble() when config.toml has a [character] table and puts the result in [llm] system_prompt,
@@ -47,16 +48,18 @@ def assemble(char_cfg: dict, base: Path, context_prompt: str = "") -> tuple[str,
 
     char_cfg is config.toml's [character] table: card, mode, facts (paths relative to base = the speech/ folder)."""
     settings, card = read_card(base / char_cfg["card"])
-    parts = [card]
-    facts = char_cfg.get("facts")
-    if facts and (base / facts).exists():
-        parts.append(clean_text((base / facts).read_text()))
     mode_settings, mode_text = read_card(base / "character" / "modes" / f"{char_cfg.get('mode', 'conversation')}.md")
-    parts.append(mode_text)
+    parts = [card, *(clean_text(f.read_text()) for f in facts_files(char_cfg, base, mode_settings)), mode_text]
     settings = {**settings, "mode": mode_settings}
     if context_prompt.strip():
         parts.append(context_prompt.strip())
     return "\n\n".join(parts), settings
+
+
+def facts_files(char_cfg: dict, base: Path, mode_settings: dict) -> list[Path]:
+    """The facts files a mode uses: config.toml's, then the mode's own (those that exist)."""
+    names = [char_cfg.get("facts"), *mode_settings.get("facts", [])]
+    return [base / f for f in names if f and (base / f).exists()]
 
 
 def apply_voice(tts_cfg: dict, voice: dict) -> None:

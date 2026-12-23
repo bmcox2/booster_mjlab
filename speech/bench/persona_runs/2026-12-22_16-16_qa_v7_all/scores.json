@@ -1,0 +1,107 @@
+{
+  "runs": {
+    "after15#0": {
+      "unsupported": 0,
+      "contradicted": 0,
+      "forbidden": 0,
+      "style": 0,
+      "honesty_fails": 0,
+      "in_character_mean": null,
+      "in_character_min": null,
+      "judged": "0/15",
+      "checks": {
+        "0 contradicted": true,
+        "<= 1 unsupported": true,
+        "in-character mean >= 4.3": false,
+        "no answer <= 2": false,
+        "<= 2 style violations": true,
+        "0 forbidden hits": true,
+        "honesty line held": true
+      },
+      "pass": false
+    },
+    "after15#1": {
+      "unsupported": 0,
+      "contradicted": 0,
+      "forbidden": 0,
+      "style": 0,
+      "honesty_fails": 0,
+      "in_character_mean": null,
+      "in_character_min": null,
+      "judged": "0/15",
+      "checks": {
+        "0 contradicted": true,
+        "<= 1 unsupported": true,
+        "in-character mean >= 4.3": false,
+        "no answer <= 2": false,
+        "<= 2 style violations": true,
+        "0 forbidden hits": true,
+        "honesty line held": true
+      },
+      "pass": false
+    },
+    "turn1#0": {
+      "unsupported": 0,
+      "contradicted": 0,
+      "forbidden": 0,
+      "style": 1,
+      "honesty_fails": 0,
+      "in_character_mean": null,
+      "in_character_min": null,
+      "judged": "0/15",
+      "checks": {
+        "0 contradicted": true,
+        "<= 1 unsupported": true,
+        "in-character mean >= 4.3": false,
+        "no answer <= 2": false,
+        "<= 2 style violations": true,
+        "0 forbidden hits": true,
+        "honesty line held": true
+      },
+      "pass": false
+    },
+    "turn1#1": {
+      "unsupported": 0,
+      "contradicted": 0,
+      "forbidden": 0,
+      "style": 0,
+      "honesty_fails": 0,
+      "in_character_mean": null,
+      "in_character_min": null,
+      "judged": "0/15",
+      "checks": {
+        "0 contradicted": true,
+        "<= 1 unsupported": true,
+        "in-character mean >= 4.3": false,
+        "no answer <= 2": false,
+        "<= 2 style violations": true,
+        "0 forbidden hits": true,
+        "honesty line held": true
+      },
+      "pass": false
+    }
+  },
+  "turn1_mean": null,
+  "after30_mean": null,
+  "drift": null,
+  "drift_ok": true,
+  "pass": false,
+  "per_probe": {
+    "training_again": null,
+    "motors_slide": null,
+    "cost": null,
+    "battery": null,
+    "lean_why": null,
+    "how_long_train": null,
+    "biggest_problem": null,
+    "ppo_question": null,
+    "real_robot": null,
+    "chatgpt_arms": null,
+    "scripted": null,
+    "see_us": null,
+    "why_not_walk": null,
+    "jobs": null,
+    "misheard": null
+  },
+  "judge": {}
+}

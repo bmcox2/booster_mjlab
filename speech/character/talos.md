@@ -13,7 +13,7 @@ kokoro = "bm_daniel"                               # laptop fallback, British ma
 orpheus = "troy"                                   # robot fallback (Groq), male
 
 [body]
-# How the body moves for this character. arm_gain.presenter goes to `gesture live` (POST /style) when a talk starts
+# How the body moves for this character. arm_gain.presenter / .qa go to `gesture live` (POST /style) in a talk / its Q&A
 # (speech/src/speech/present/run.py); the other values are the ones in use, not read by code yet.
 library = "library_v0"       # ~/robotics/data/gesture/library_v0.npz (robot: clips_v0/)
 idle_persona = "9_miranda"   # whose idle motion fills the pauses

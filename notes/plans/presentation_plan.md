@@ -1,6 +1,14 @@
 # Step 9: Presentation mode + character (plan)
 
-Written 2026-12-11. **Status (2026-12-19): 9.0 done** (`python-pptx` in the speech project's `present-build` group, skipped on the robot; test deck `uv run python -m speech.present.testdeck --check` → `speech/deck/test/`); **C3a baseline run** (`speech/bench/persona_runs/2026-12-19_21-34_baseline/`: FAIL as expected, in-character 3.7–3.9, 56/96 answers over the word limit, invented history on "how did you learn to move", no drift after 30 turns; $0.86) (`speech/bench/persona_probe.py`, probes `persona_probes.toml`, frozen 30-turn history `persona_filler.json`, judge reference `persona_reference.md` until P5; ~$1–1.5 a full run). **C1 built** (`speech/character/talos.md` card with voice ids + body settings, `modes/conversation.md`, `speech/src/speech/character.py`; `[character]` in `config.toml` replaces `system_prompt`; prompt caching on, cache reads confirmed, no measurable first-token change at ~3.5k tokens). Probe `2026-12-19_21-42_card_v1`: in-character 4.19 / 4.50 (baseline 3.71 / 3.85), 0 contradicted, history probes 5/5; still fails on length (median 24.5 words, 38/96 over) and 1–3 small unsupported claims per run. Left for C1: [you] a 5-minute live chat. **P5 drafted** (`speech/character/talos_facts.md`, loaded after the card, sources in `<!-- -->` comments; also the probe judge's reference now). Probe `2026-12-19_21-57_facts_v2`: **0 contradicted in every run, history + limits 0 contradictions** (the P5 check), in-character 4.14 / 4.29; first draft `21-54_facts_v1` had contradictions ("four gestures", "learned to walk", "I pick my gestures") fixed by explicit lines. Still open: length (median 26.5 words, 45/96 over; long answers recite facts paragraphs), "I can compare candidates' positions" (no internet). Left for P5: [you] fact-check every line of `talos_facts.md` and sign off. **Length round** (probe `2026-12-19_22-17_length_final`): over-limit replies 45/96 → 8/96, short-reply median 26.5 → 17 words, in-character 4.42 / 4.27 (best so far), 0 contradicted, one run passes everything. Fixes: total word count instead of "one or two sentences" (the "start with a few short words" rule made every reply two sentences), one-sentence sample lines, shorter facts wording, no "robot running a language model" recital, "not an assistant", and a **turn reminder** (mode file `+++ turn_reminder`, a system message after each user message; extra cache breakpoint on the user turn keeps history caching). `effort = medium` made no difference. Left: after30 mean 4.25–4.29 (just under 4.3), "I can compare candidates' positions", body facts stacked on "who are you" now and then. Roadmap step 9 = tracks **P** (presentation) and **C** (character)
+**Status (2026-12-22):**
+- **Done:** 9.0, C3a, C1 (left: [you] a 5-minute live chat), P5, P1, P2, P3a, P3b, C2
+- **Built, open checks:** P4 Q&A (E3 with your spoken questions; in-character score for E4)
+- **Not started:** track S, P6 (the deck), exit runs. **Track G** has its own file: `plans/presenter_gestures_plan.md`
+- Results are in each step's "Built" block; C3a / C1 / P5 results and probe scores are in `log.md` 2026-12-19 (evening)
+
+**To pick up work:** read the Handoff (end of the file), then only your step: `awk '/^### P4/{p=1;print;next} /^### /{p=0} p' notes/plans/presentation_plan.md`
+
+Written 2026-12-11. Roadmap step 9 = tracks **P** (presentation) and **C** (character)
 of `plans/presenter_plan.md`, worked out in detail here. Laptop + sim (+ club PC for training); the robot run is step 12.
 
 **Revised 2026-12-11 (later), after your feedback:** (1) Talos must **turn its body and take a few steps** on the stage,
@@ -215,7 +223,7 @@ the start. Until the real deck exists, a 5-slide **test deck** that I make (`dec
 
 **Two long-lead tracks start in week 1 and run in parallel**, because they wait on recordings and training runs:
 **G (presenter gestures)** needs video collected and filtered first; **S (stage movement)** needs clips and a club-PC training run.
-They are written out after P4 below.
+S is written out after P4 below; G is in `plans/presenter_gestures_plan.md`.
 
 ### 9.0 Setup (≤ 0.5 session)
 - [me] `python-pptx` in the speech project; check `pdftoppm`; make the test deck (`python-pptx`) + its PDF (LibreOffice
@@ -488,179 +496,31 @@ All in `gesture live`, sent once at the start with `POST /style {"name": "presen
   ("can you show the training again?") and 2 the facts can't answer.
 - Done when: E3 passes with you asking the questions out loud.
 
+**Built 2026-12-22 (code done and tried in sim; open: [you] check the facts, judged probe, E3):**
+- `character/talos_facts_deep.md` (36 facts, each with its source in a comment) and `modes/qa.md` (a mode can now bring its own `facts`).
+  `talos_facts.md`: "giving talks" moved from "What's next" to "What you've done" (in sim), otherwise Talos would call its own talk a plan.
+- `present/qa.py` + `talk.py`: 6 s of silence → nudge (once), "Anyone else?" (once, after an answer), then the closing; at most 5 min
+  (`[present.qa]` in `config.toml`). Barge-in through `duplex.py`, one exchange at a time. Prompt cache warmed on the last slide and at a raised hand.
+- Body: style `qa` = look at the middle of the audience instead of sweeping, normal arm size; `presenter` again for the goodbye. `styles.json` for replays.
+- **Tried in sim** (muted, scripted questions into the mic code, real Whisper + Haiku, Kokoro): nudge, answer, interruption (cut 0.03 s after
+  the decision, whole question heard and answered), "show your motors again" → slide 2 on the right word, goodbye; 0 falls. First sound 2.5–4.3 s after a
+  question (Kokoro on a busy laptop; Cartesia should be faster). Prompt read from the cache (~7,200 tokens) on every answer.
+- **Probe without judge** (`persona_probe.py --mode qa --deck deck/test --no-judge`, ~1 cent; questions `bench/qa_probes.toml`), `qa_v4`: mean 38 words at the
+  first question, 37 after 15; 2 of 60 over the limit (61, 65 vs 55); right slide 8 of 8. Unclear facts it exposed (what was live in the talk, training time) are fixed.
+- **Judged probe** `qa_v5_judged` ($1.11, facts checked by Boston): narrow **FAIL**: in-character 4.27 / 4.44 (turn 1 / after 15), 1 contradiction in 60
+  (slide changes "picked live"), 5 unsupported extras. Fixed after it (facts lines marked NEW, "say I don't know once", slide rule in the turn reminder); unjudged
+  re-checks `qa_v7` + `qa_v7_all`: right slide 48 of 48, 1 of 120 over the word limit. Facts all checked by Boston.
+- **Judged again** `qa_v8_judged` ($1.14): **FAIL**, about the same: in-character 4.23 / 4.40, 3 contradictions + 3 unsupported in 60, all new small slips (Haiku adding an
+  unasked extra sentence), so fixing facts one by one doesn't converge. Then the rule itself changed (`modes/qa.md`: don't know = one sentence and stop; no extra unless
+  it's straight from the facts); unjudged `qa_v9a/b`: mean 34 words, 1 of 120 too long, the `qa_v8` slips not seen again. **Graded in the chat** (all 120 answers, by the
+  same Claude that wrote the prompt, no in-character score): 2 contradictions, both "slide changes picked live" (`scripted`, after 15 questions), 4 small unsupported extras,
+  1 "Good question!". From now on probes are graded in the chat, not by the paid judge (Boston, 2026-12-22). That fact was then rewritten
+  (what's prepared vs live): `qa_v10_scripted` + `qa_v10_all` graded in the chat: 0 contradictions in 84, `scripted` right 28 of 28. Still open: in-character score for E4, and E3.
+- **To check in a real room:** an interruption much quieter than Talos at the mic is ignored (a fake voice 24 dB below its echo was), so someone far away may not be able to cut in.
+
 ### Track G. Presenter gestures, learned from people presenting (D10)
-
-#### G1. Collect presenter video from openly licensed sources (week 1–2) [me], picks [you]
-- **Sources, in order:**
-  1. **MIT OpenCourseWare** (CC BY-NC-SA 4.0): pick courses where lecturers use **slides** and walk the front of the room
-     (seminar-style and intro courses; avoid all-chalkboard ones: writing on a board with your back to the room is a
-     different behavior). Download from OCW's own download links / the Internet Archive, not by scraping YouTube.
-  2. Other university open-course collections under a Creative Commons license that allows derivatives (e.g. Yale Open
-     Courses), each license checked and written down.
-  3. Creative Commons talk videos on Wikimedia Commons / the Internet Archive (conference and meetup talks), CC BY or
-     CC BY-SA.
-  - **Not:** TED / TEDx (terms forbid datasets and training), regular YouTube channels (standard license; YouTube's terms
-    forbid downloading), anything marked "all rights reserved".
-  - `tools/presenter_sources.toml`: one row per video with URL, license, course, speaker id, and the reason it was
-    picked. The license list goes in the README credits.
-- **Shortlist (done 2026-12-11):** 66 courses checked from sampled frames → 12 strong, 19 maybe in
-  `tools/presenter_sources.toml`; picking page `logs/gesture/presenter/shortlist/index.html`. Second opinion from
-  Gemini watching 6 × 3-min clips per course: `tools/presenter_gemini_review.py` (`clips` → `review` → `rank`, prompt
-  `tools/prompts/presenter_review.md`, output `logs/gesture/presenter/gemini/ranking.md`). The Internet Archive copies
-  are **360p only** (Stanford 480p), so medium framings beat tiny full-body wide shots.
-- **Picks for `presenter-v2` (2026-12-20; Boston: start with 10–12 speakers, check the videos later):** how many speakers
-  is enough depends on the use. The tracker needs range of motion more than people (BEAT2 already has 30), the test
-  needs 2–3 unseen speakers, G3 stats ~8–10, a learned generator / paper 15–30. So **12 speakers: 9 train × 6 lectures
-  + 3 held out**, **capped at 75 min of kept shots per speaker** (spec `max_kept_min`; shots with GVHMR results
-  first, then one per lecture in turn; ~halves the GPU time), ≥ 15 speakers later only for the paper angle.
-  Train: Zelenski (CS106B, pilot + 4), Gensler (15.S12), Guttag (6.0002), Bell (6.0001 lectures 1–5, 8), Grossman
-  (3.091), Gruber (14.01), Smith (Yale PLSC 114), Lo (15.401), Dryja (MAS.S62). Held out: **all of 15.S50** (poker;
-  three different speakers, lectures 2, 4–5, 7), so no held-out footage can leak. Who teaches which lecture was checked
-  from frames (6.0001: Guttag teaches 6, 10–12; MAS.S62: Narula / guests 1, 4, 7, 8, 24). Left out for now: STS.050 /
-  15.031J (several unnamed speakers), 15.S21 (tight close-ups), 24.900 (too small; track S only), 6.849 (pointing
-  only). Contact sheets `logs/gesture/presenter/sheets/<course>.png` (15 frames / course). Spec
-  `tools/datasets/presenter_v2.toml`; download `tools/presenter_fetch.py`, shot filter `tools/presenter_shots_all.py`,
-  GVHMR per speaker `tools/presenter_hmr_queue.py`, all three started by `logs/gesture/presenter/v2/run.sh`.
-- **Filter** (`tools/presenter_shots.py`, automatic): scene cuts (PySceneDetect) → person detection + 2D pose
-  (YOLO-pose, which step 10 needs anyway) → keep shots that are **≥ 5 s long, show one main person ≥ ~40% of the
-  frame height, with no zoom or cut**. Slow panning is fine (GVHMR estimates the camera's rotation); zooms are not.
-  Shots are **labeled, not dropped**, for framing (full body / knees up / upper body) and posture (G2b): upper-body shots
-  still feed the gesture library, only full-body shots feed the walking and stance numbers. Output: a shot list + a
-  contact sheet per video for a quick look.
-- **How much:** expect only ~5–15% of lecture footage to pass. Goal: **≥ 5 h of usable presenter motion from ≥ 15
-  speakers**. For scale, library v0 is 7.8 h from 3 speakers. That means looking through roughly 50–100 h of
-  candidate video, which the filter does on the club PC; downloads are the slow part.
-- [you] Pick from a shortlist of ~40 courses/talks I prepare (2-minute look each): "does this person present the way I
-  want Talos to?" Speaker style is a choice, like the BEAT2 persona.
-- Privacy: these are public lecture recordings under open licenses; we extract body motion only, no faces, and never
-  republish video. The raw videos stay on the club PC / laptop like the other datasets (`data/` is never committed).
-
-#### G2. Video → K1 motion (1–2 sessions) [me]
-**Pipeline (planned 2026-12-11):** one batch tool `tools/presenter_batch.py` + spec `tools/datasets/presenter_v0.toml`,
-built like `beat2_batch.py` (cached stages, `--stages`, `--workers`, `build.json` stamp); data in
-`~/robotics/data/presenter/` on the club PC (the laptop GPU is down, and GVHMR + Whisper need one).
-
-| Stage | What |
-|---|---|
-| fetch | whole lectures (archive.org / SEE), checksums, license per file |
-| shots | PySceneDetect + YOLO11-pose / ByteTrack at 10 fps: shots ≥ 5 s, one main person ≥ ~35% of frame height, no cut or zoom; framing label from 2D keypoint visibility; contact sheets |
-| hmr | GVHMR per shot (`tools/gvhmr_run.py`; static-camera mode for static shots) |
-| convert | GVHMR → AMASS-style npz (`tools/gvhmr_to_smplx.py`): betas padded to 16, neutral, Y-up → Z-up, **resampled to exactly 30 fps** (GMR's `int(src/30)` frame skip mislabels 29.97 / 25 fps) |
-| segment | tiers from the ankle signals as in `beat2_segments`: A still, B foot shifts, new **W** walks / turns (full-framing shots only, for track S); `segments.json` in the BEAT2 schema |
-| retarget | `gmr_retarget.py` + `smplx_to_k1_torso.json`, unchanged |
-| clean | **built 2026-12-19 (`tools/presenter_clean.py`, spec `[clean]`, between retarget and ground):** tiers A / B get one fixed standing stance under GVHMR's trunk (heading, lean, sway kept; not `foot_lock`, which removes real turns); a turn past ±25° of hip twist becomes a **pivot** (two quick steps, turning-side foot first); hip roll kept off its 0.38 rad limit; her **hand contacts** (hands together, hand on a thigh / the torso) from the skinned SMPL-X mesh → K1 end ball onto the matching surface by arm IK (1.2 cm gap for self-collision). Left: 6 Hz low-pass on head + arms; W keeps GVHMR's legs |
-| qc | `clip_qc` with video limits in the spec's `[qc]`, calibrated on the pilot |
-| audio + words | 16 kHz wav per take; faster-whisper large-v3 word timestamps → TextGrid files, so `textgrid.py` / `labels.py` work unchanged |
-| labels | pose-based posture / hand resting / facing away / framing per clip (G2b); Gemini for props later |
-| combine | `presenter-v0-train` / `-heldout` (2–3 speakers held out, speaker-based leakage check), W&B artifacts |
-
-Naming fits the code that parses BEAT2 names: speakers `101_zelenski` (numeric prefix ≥ 101), one take per kept shot
-`101_zelenski_L07_s012`, clips `zelenski_L07_s012_t34-44[_shift|_walk]`. Library side: `library.py` gets configurable
-source paths and an optional jaw check (`--no-jaw-gate`: the video's audio is in sync and GVHMR has no jaw);
-`labels.py` takes its TextGrid folder from the cfg; `GenCfg.mode` filters units in `generate.candidates` and
-`MotionStream._allowed` from a `<library>_modes.npz` sidecar.
-Order: club PC setup (GVHMR on the Blackwell RTX 5070 Ti needs torch ≥ 2.7 / cu128, not its pinned cu121) → tools →
-**pilot: 2 lectures of one course, picked after the Gemini ranking** (current bet CS106B) → calibrate QC → scale to
-the picks → artifacts + library.
-
-- **GVHMR** on the club PC (its own venv, like GMR; non-commercial research license) on each kept shot → SMPL-X motion in world coordinates → GMR with
-  `smplx_to_k1_torso.json` → `ground_clip` → Gate 1 QC. Same pipeline as BEAT2 after the SMPL-X step.
-- Monocular motion is noisier than mocap: foot sliding, depth errors in the arms, jitter. Add a cleanup step (foot
-  contact detection + lock, the 6 Hz low-pass from E2 round 2) and check a sample in `visualize-motions` next to the
-  video (side-by-side render, [you] watch 10 clips). Optional pipeline check: one fixed-camera recording of your own
-  talk, where you can tell at once whether the extracted motion matches what you did.
-- Audio → 16 kHz + Whisper word times (the same features `gesture` uses for BEAT2), so the clips drop into the library
-  tools unchanged.
-- **Tracker check:** `eval-tracking` on the standing parts with `y1r48dhc`. If the clips fail where BEAT2 passes, the
-  cleanup isn't good enough yet.
-
-**Pilot result (2026-12-19, CS106B lectures 25 + 26; details in `log.md`):** shot filter kept 36 of 100 min (124
-shots), GVHMR 124/124 at 4.4 s GPU per video second, 236 clips → 196 pass Gate 1 (83%, 21.5 min), `y1r48dhc`
-192/196 (hands 6.0 cm vs 3.8 on BEAT2: presenter motion has a wider range). Tools: `presenter_shots.py`,
-`presenter_batch.py` + `datasets/presenter_v0.toml`, `gvhmr_run.py`, `presenter_words.py`, `presenter_sidebyside.py`.
-Boston's watch review → next: leg cleanup on tiers A / B (near falls come from GVHMR's legs in the reference), a
-hand-contact pass after GMR (hands together / on the thigh), reach scaling, labels for self-adaptors.
-**Clean stage (2026-12-19, `presenter-v1`):** fixed stance + pivots and hand contacts → 212/236 pass Gate 1 (ground-IK
-flags 18 → 4), feet stop sliding (median travel 9–18 → 0 cm), sim2sim heading error on the 10 review clips 5–28° → 2–10°.
-#9's short reach turned out to be the tracker's (the reference reaches fully), so reach scaling is dropped; training on
-presenter clips is the fix.
-
-#### G2b. Labels: keep everything, mark what each stretch is (1 session) [me], spot-check [you]
-Nothing is thrown away for being "not the default presenter": a speaker holding a clicker, resting a hand on the desk
-or sitting on it is still real presenting, and may be a mode we want. Every G2 segment gets labels, and the modes
-below pick from them at run time.
-- **Labels per segment** (a sidecar file next to the library, like `library_v1`'s `_labels`):
-  `posture` (standing / walking / leaning on something / sitting on a desk / seated), `hands` (both free / right busy /
-  left busy / both busy) with `busy_with` (clicker, mic, chalk, papers, pointer, pocket), `support` (none / hand on desk
-  or lectern, which hand), `activity` (talking to the audience / turned to the screen or pointing / writing on a board /
-  listening to a question), `framing` (full / knees up / upper body: says which joints can be trusted), plus speaker
-  and course.
-- **Where labels come from:** the pose for what geometry shows (sitting from hip and knee angles and pelvis height,
-  walking from root speed, a hand resting from a wrist held still at one height while the other arm moves, framing
-  from which 2D joints were visible); **Gemini** for what pose can't see (the object in the hand, what the hand rests
-  on, slides vs board, a pause for a question), run on the kept shots only, at low frame rate without audio, so it
-  stays cheap. Its timestamped segments from the G1 review are the first test set. **[you]** label 30 random
-  segments by eye; ≥ 85% agreement per label → trust it, otherwise fix that detector.
-- **Modes** (a `[present] mode` setting, later switchable per slide from the script):
-
-  | Mode | Units used | Needs on the K1 | When |
-  |---|---|---|---|
-  | `free` (default) | standing, both hands free; plus upper-body motion from seated stretches that passes a trunk check (below) | nothing new | now |
-  | `clicker` | adds one-hand-busy units: the busy arm stays near a holding pose, the free arm does the gesturing | nothing (no hand: the arm just holds the pose); a clicker-like prop on the forearm is optional, for looks | now |
-  | `desk` | adds hand-on-desk / leaning units when the robot stands at a surface | a surface at K1 scale, and a tracker trained with that surface in the sim | later, if wanted |
-  | `seated` | sitting units, legs on a seated reference | a sit-down / stand-up skill and a seated tracker | later, its own project |
-
-- **What the physics allows (why desk and seated are "later"):**
-  - *Scale:* a person rests a hand on a desk at hip height (~75 cm); retargeted to the 0.95 m K1, the hand lands
-    where a **~40 cm** table would be. A normal desk is at the K1's chest. So desk mode needs a K1-height table, or
-    re-aiming the hand to the real desk height (an IK target), decided when it's wanted.
-  - *Contact:* today's tracker has no desk in the sim. A hand resting lightly in the right place works; actually
-    leaning on it pushes back with a force the tracker never trained for. Leaning means a tracker variant with a
-    table in the scene (random height and position), about the size of S3.
-  - *Sitting:* the K1 can't climb onto a desk or sit cross-legged (leg range). Sitting on a K1-height stool needs a
-    whole-body sit / stand skill plus a seated tracker: a project the size of track S, for the companion more than
-    the talk.
-  - *Seated stretches still help now:* the generator puts the legs on the standing reference anyway, so the arms and
-    head from a seated speaker can drive a standing K1. Keep those units in `free` unless the trunk leans more than
-    ~10° away from standing (sitting people hunch over their knees), which would look wrong on a standing robot.
-- **Separate or together?** Both, depending on the part:
-  - *Retrieval library (G4):* one library, labels as filters and weights. "Separate" is just a filter, with no
-    retraining, so a new mode is a config change.
-  - *Numbers (G3):* computed per label: walking and stance only from full-framing shots, gesture rates split by
-    free / clicker.
-  - *Tracker:* trained on everything the standing robot does (the clicker arm pose needs nothing new). Desk and
-    seated are separate tracker tasks, with the props in the sim, only when those modes are wanted.
-  - *A learned generator later (the paper angle):* train on all of it with the labels as inputs, like a style token,
-    so it learns rhythm from all the data and the label switches the mode. Separate models per mode would each have
-    too little data.
-
-#### G3. What presenters do differently (1 session) [me]
-Measured on the G2 presenter motion vs BEAT2 (`gesture/analysis.py` already computes most of it): arm amplitude and speed, gesture rate,
-hold durations, two-handed vs one-handed, how often and where (sentence start / key word / slide change) they point,
-turn and walk, how far and how fast, how long they face the screen, head-yaw spread over the audience. Output:
-`logs/gesture/presenter/stats.md`, and the numbers go into the blocking rules (D11), the style preset (C2.1) and the
-gaze dwell times (C2.3).
-
-#### G4. Presenter library (1 session) [me]
-Cut G2's motion into units (`cut_units`) → `library_presenter.npz` (upper body; legs stay on the standing reference
-except during moves), each unit carrying its G2b labels; the active mode filters and weights them. Two ways to use it, compared in G6: **presenter only**, or **presenter + BEAT2 v0** with presenter
-units preferred. Check the retrieval still matches rhythm on held-out presenter audio (E1-style eval).
-
-#### G5. Presenter gesture vocabulary (1 session) [me], veto pass [you]
-Mine the recordings for the gestures that make a talk: **point at the slide** (near arm; re-aimed per stage), **open
-toward the audience** ("so what does this mean?"), **enumerate** ("first… second…"), **contrast** (one side, then the
-other), **sweep** (the whole picture). They become named-gesture variants in `named_gestures.json` with tags
-(`{point:screen}`, `{enum:1}`…`{enum:3}`, `{contrast:a}` / `{contrast:b}`, `{sweep}`), found like V9 (word cues from
-Whisper + motion shape) and vetted by you watching candidates. Read SIG-Chat first: its intent labels and its
-"angle to target" metric are the right test for screen pointing.
-
-#### G6. Does it look like a presenter? (1 session) [you] rating
-6 slide clips of the real script, rendered with `live_video` + slides side by side: BEAT2 v0, presenter library,
-presenter library + blocking + G5 gestures. 3 raters, blind, random order: "looks like someone giving a talk", "natural",
-"nervous". E9 passes when the full version wins on the first without losing on the other two.
-
-Later, the paper angle: a generator *trained* on presenter + BEAT2 data that takes the stage context (screen direction,
-slide changes, blocking) as input, like SIG-Chat's targets. Retrieval first; it needs the same data anyway.
+Own file since 2026-12-22: **`plans/presenter_gestures_plan.md`** (G1 sources, G2 video → K1 motion, G2b labels, G3 stats, G4 library,
+G5 vocabulary, G6 rating, and its own Handoff). "G1"–"G6" anywhere in this file mean the steps there.
 
 ### Track S. Stage movement: turn and walk (D9)
 
@@ -684,6 +544,8 @@ turns (never trained on them). This is the baseline, and it shows which moves ar
 - Mix ~25% moves, ~75% standing gesture; the safety harness quarantines clips it can't track, as for BEAT2.
 
 #### S3. Train on the club PC (1–2 sessions + ~1 day of GPU) [me]
+**Out of date (2026-12-20): training is now in ∇Mimic, not mjlab, and S3 merges with W3** (`nablamimic_plan.md`). Still to be rewritten; the
+eval and gate below stay valid.
 - Deployable task (`...-No-State-Estimation`), resumed from `y1r48dhc` with the new mix (fast to try), then, if it works,
   as part of the **final tracker run** (step 4) from scratch.
 - Eval: heldout-val gestures (no regression: hands within +0.3 cm), the held-out move set (falls, heading error,
@@ -813,10 +675,15 @@ is busy with S3.
   test you rerun after every change, so you notice regressions instead of guessing.
 
 ## Handoff
-Updated: 2026-12-22 (later). C2 built and committed; style picked by Boston in 3 rating rounds; next is P4 (Q&A).
-- **Done this session:** P1 deck (`68862d5`), P2 viewer + console (`c97f6f1`), P3a script + rehearsal (`880de6e`), P3b talk controller (`359023a`: `speech/src/speech/present/{talk,qa,run}.py`, `tests/test_talk.py`; `streaming.py` `lead_in_s` + silent output, `vad.py` timeout/stop, `gesture/live.py` `pre_start: false`). Results in the P3b "Built" block above and log 2026-12-22. Film: `logs/gesture/live/2026-12-21_14-19-07/live.mp4`
-- **Give a talk:** `uv run gesture live`, then `cd speech && uv run --offline python -m speech.present.run deck/test --engine kokoro`, Start on the console. Tests: `cd speech && uv run --offline --with pytest --with pytest-xdist --with pytest-timeout pytest tests -q -n 6 --timeout 40` (~21 s, 144 pass)
-- **In flight:** nothing of this task. Track G (`presenter-v2` GVHMR queue) runs separately: `logs/gesture/presenter/v2/hmr.log`
-- **Decided:** one script line = one voiced piece (dropping `(opt)` changes nothing else); lateness = predicted end vs what's left of the plan (>10% drop `(opt)`, >25% skip `@optional`); buttons act at sentence ends; unvoiced lines block the start (no mixed voices); facts sheet approved by Boston 12-21, deeper facts go in a separate Q&A-only file (P4)
-- **Next:** (1) P4: `character/talos_facts_deep.md` for Q&A only (Boston checks), `modes/qa.md`, judged probe. (2) rewrite S3 for ∇Mimic (merge with W3)
-- **Gotchas:** plain `uv run` in `speech/` fails offline (GitHub spaCy wheel) → `--offline`. Cartesia credit used up 12-21 → `--engine kokoro`. No `pactl` on the laptop: virtual speaker via `pw-cli` null sink + `pw-record`. Heavy laptop jobs cause audio skips (11 ms at load 25). No NVIDIA driver after the 12-22 reboot: render on the Intel GPU with VS Code's snap variables removed (`env -u GTK_PATH -u GTK_EXE_PREFIX -u GIO_MODULE_DIR -u LOCPATH -u GSETTINGS_SCHEMA_DIR MUJOCO_GL=egl MUJOCO_EGL_DEVICE_ID=0 __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json`). `tools/gvhmr_run.py` has an uncommitted Track G change (not from this task)
+Updated: 2026-12-22. Building presentation mode step by step; P4 (Q&A) built and committed 2026-12-22; facts checked; the judged probe failed twice, narrowly; open: E3, then E4.
+- **Done last session:** P4, see its "Built" block. Before that: C2, commits `16b4bef` + `e87e2a5` (not pushed): `gesture/stage.py` (stage model, gaze sweep, `{look}`, `{point:screen}` by IK, styles), `POST /style` sent by `speech.present.run` (card `[body]` arm gain 1.25, `[present.stage]` in `speech/config.toml`), per-time gesture limits, opening wave fixed. Results: C2 "Built" block above
+- **Give a talk:** `uv run gesture live`, then `cd speech && uv run --offline python -m speech.present.run deck/test --engine kokoro`, Start on the console (`--mute --no-questions --now` for a headless check)
+- **Checks:** `tools/presenter_body_check.py --session speech/runs/2026-12-22_12-49-23` (falls, aim; 10 min ≈ 2-3 min); `tools/presenter_rating_clips.py` (`--simulate`, then render). Tests: repo `uv run --with pytest --with pytest-xdist pytest tests -q -n 5` (~200 s), speech `cd speech && uv run --offline --with pytest --with pytest-xdist --with pytest-timeout pytest tests -q -n 6 --timeout 40` (~25 s)
+- **In flight:** nothing of this task. (Track G has its own Handoff: `plans/presenter_gestures_plan.md`)
+- **Decided:** default tracker in sim = ∇Mimic Arm B `rx07jnc3` (`TRACKER_RUN` in `gesture/generate.py`; `y1r48dhc` can't hold a point); the robot scripts stay on `y1r48dhc` until `rx07jnc3` passes stage 9 of `robot_session_plan.md`. Talk style = arm gain 1.25 + activity 0.35, picked by Boston over 3 rounds; no more arm tuning, walking (S4) and presenter gestures (G) should add more. The 3-rater E6 waits for those
+- **Next:** (1) [you] E3 below, on the current prompt. (2) If E3 shows wrong facts: compare a stronger model for Q&A only (e.g. Sonnet 5.6; costs latency). Probe again with `--no-judge` (~1 cent) after a change and grade the answers in the chat. (3) [you] E3: pick 10 of the 15 questions in `speech/bench/qa_probes.toml` and ask them out loud with `gesture live` + `present.run deck/test --engine kokoro --from 5`. (4) Rewrite S3 for ∇Mimic, merged with W3
+- **Gotchas:**
+  - Plain `uv run` in `speech/` fails offline → `--offline`. Cartesia credit used up 12-21 → `--engine kokoro`
+  - No NVIDIA driver since the 12-22 reboot (`notes/guides/laptop_gpu.md`). Render on the Intel GPU: `env -u GTK_PATH -u GTK_EXE_PREFIX -u GIO_MODULE_DIR -u LOCPATH -u GSETTINGS_SCHEMA_DIR MUJOCO_GL=egl MUJOCO_EGL_DEVICE_ID=0 __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json uv run ...` (6 clips in 15 s; CPU rendering took minutes)
+  - `tests/test_shared_reference.py` fails: `booster_deploy`'s copy of `shared_reference.py` has an old notes path in its docstring (comment only; not from this task)
+  - `{walk:}` is dropped and `{turn:}` only turns the head until S4

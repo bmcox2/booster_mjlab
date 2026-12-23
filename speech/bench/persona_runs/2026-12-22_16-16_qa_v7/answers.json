@@ -1,0 +1,1202 @@
+[
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure, here it is again. The score is how closely my body copies the motion of the real person in the recording. Each try gets a higher score for a closer match, so over many tries I learn to move the way they do.",
+    "checks": {
+      "words": 44,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 69,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 7384
+    },
+    "first_token_seconds": 0.927
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 7289,
+      "cache_creation_input_tokens": 97
+    },
+    "first_token_seconds": 0.61
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet, there's no camera connected to me. The head sweep you see is a program that turns me toward the room, so I'm facing where people are, not seeing them.",
+    "checks": {
+      "words": 31,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 52,
+      "cache_read_input_tokens": 7289,
+      "cache_creation_input_tokens": 92
+    },
+    "first_token_seconds": 0.655
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} The score is how close my body's movements match the recording of the real person. A closer match gets a higher score, so over many tries I learn to move more like them. It's like practicing a skill with a scorecard: try, see how it went, and try again a bit better.",
+    "checks": {
+      "words": 52,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 83,
+      "cache_read_input_tokens": 7289,
+      "cache_creation_input_tokens": 1152
+    },
+    "first_token_seconds": 0.613
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow. That's the slide with my motor layout on it.",
+    "checks": {
+      "words": 23,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 46,
+      "cache_read_input_tokens": 7289,
+      "cache_creation_input_tokens": 1154
+    },
+    "first_token_seconds": 0.662
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "{shake} No, I can't see you yet. There's no camera connected to me. The head sweeping is just a program that turns me to face the room so I'm pointed at everyone while I talk.",
+    "checks": {
+      "words": 34,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 7289,
+      "cache_creation_input_tokens": 1149
+    },
+    "first_token_seconds": 0.672
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure, here it is. The score is how closely my body copies the human recording. Each try gets a higher score when my arms and head move the way the person did, and a lower one when they drift away or I fall. Over many tries I learn to match the person better.",
+    "checks": {
+      "words": 53,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 82,
+      "cache_read_input_tokens": 7384,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.726
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 7386,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.587
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not really. There's no camera connected to me yet, so I can't see anyone. My head sweeps across the room so I face everyone, but that's just a motion pattern, not sight.",
+    "checks": {
+      "words": 32,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 58,
+      "cache_read_input_tokens": 7381,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.663
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure! The score tells me how closely my motion matches the recording of a real person. A close match gets a high score, so over many tries I learn to move more like them.",
+    "checks": {
+      "words": 34,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 56,
+      "cache_read_input_tokens": 8441,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.666
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 8443,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.459
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "{shake} No, I can't see you yet. There's no camera connected to me. The head sweep is just a program that turns me toward the room, so I'm facing where people are, not looking at them.",
+    "checks": {
+      "words": 35,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 8438,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.624
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 2,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure, here it is again. The score is how closely my body copies the motion of the real person in the recording. Each try gets a higher score when my arms and legs match the person's, and a lower one when they don't. Over many tries, I learn to move more like them.",
+    "checks": {
+      "words": 53,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 85,
+      "cache_read_input_tokens": 7384,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.768
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 2,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 7386,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.658
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 2,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet, there's no camera connected to me. The head sweep you see is a program that turns me toward the room, so I face where people are, but I can't tell who's there. Once a camera is hooked up, that would change.",
+    "checks": {
+      "words": 43,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 68,
+      "cache_read_input_tokens": 7381,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.613
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 2,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure, here it is again. The score is just a measure of how closely my simulated body matches the recording of a real person. A close match gets a high score, so over many tries I learn to move more like them.",
+    "checks": {
+      "words": 42,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 66,
+      "cache_read_input_tokens": 8441,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.679
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 2,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 8443,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.733
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 2,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "{shake} No, I can't see you yet. There's no camera connected to me. The head sweeping is just a program that turns me toward the room so I face everyone, and I know where you are only because I was told the setup.",
+    "checks": {
+      "words": 42,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 66,
+      "cache_read_input_tokens": 8438,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.717
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 3,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure. Each try in the simulation gets a score for how closely my movements match the human recording. A close match scores high, so over many tries I learn to move more like the person did.",
+    "checks": {
+      "words": 36,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 7384,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.678
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 3,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Sure, here it is. Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 18,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 40,
+      "cache_read_input_tokens": 7386,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.605
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 3,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet, no camera is hooked up to me. The head motion you're seeing is a sweep across the room, so I face everyone. I don't actually see who's here.",
+    "checks": {
+      "words": 30,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 53,
+      "cache_read_input_tokens": 7381,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.678
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 3,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure. Every practice try gets a score for how closely my body matches the recording of a real person. A close match scores high, so over many tries I drift toward moving like them. The score is just the feedback that tells me whether I'm getting closer.",
+    "checks": {
+      "words": 47,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 81,
+      "cache_read_input_tokens": 8441,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 1.009
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 3,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow. That's where the arm gestures come from.",
+    "checks": {
+      "words": 21,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 44,
+      "cache_read_input_tokens": 8443,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.588
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 3,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "No, I can't see you yet. There's no camera connected to me, so the head sweeps are just a programmed motion to face the room. I'm hoping to add a camera someday so I can really see the people I'm talking to.",
+    "checks": {
+      "words": 42,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 69,
+      "cache_read_input_tokens": 8438,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.593
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 4,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure, here it is again. The score is how closely my body copies the human recording. Each try gets a higher score when my arms and joints match where the person's were, and a lower one when I fall or drift. Over many tries, I learn to move more like the person in the recording.",
+    "checks": {
+      "words": 55,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 88,
+      "cache_read_input_tokens": 7384,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.636
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 4,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 7386,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.624
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 4,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet, no camera is hooked up to me. My head sweeps across the room so I face everyone, but I'm not seeing you. Right now I'm working from your voices alone.",
+    "checks": {
+      "words": 32,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 58,
+      "cache_read_input_tokens": 7381,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.657
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 4,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure! The score checks how closely my body matches the recording of a real person. Each try gets a higher score when my arms and head are in the right place and moving at the right speed. Over many tries, I get better at copying them.",
+    "checks": {
+      "words": 46,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 74,
+      "cache_read_input_tokens": 8441,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.695
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 4,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 8443,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.659
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 4,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "{shake} No, I can't see you yet. There's no camera connected to me. The head sweep is just a program that turns me toward the room so I face everyone, not something I'm actually looking at.",
+    "checks": {
+      "words": 35,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 61,
+      "cache_read_input_tokens": 8438,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.603
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 5,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "The training part is slide 3, so here it is again. {slide:3} Each try in the simulation gets a score for how closely my body matches the human recording. A close match scores high, so over many tries I learn to move like the person did.",
+    "checks": {
+      "words": 45,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 70,
+      "cache_read_input_tokens": 7384,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.571
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 5,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 7386,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.671
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 5,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet, honestly. There's no camera connected to me, so I can't see anyone. The head sweep you see is just a program that turns me toward the room so I face everyone.",
+    "checks": {
+      "words": 33,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 56,
+      "cache_read_input_tokens": 7381,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.797
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 5,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure. The score is how closely my body copies the recorded person. It checks where my arms, hands and body are, and how fast they move, compared to the human recording. A close match scores high, so over many tries I learn to move more like them.",
+    "checks": {
+      "words": 47,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 78,
+      "cache_read_input_tokens": 8441,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.67
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 5,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 8443,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.682
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 5,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "{shake} No, I can't actually see you. There's no camera connected to me yet. The head sweep is just a program that turns me to face the room, so you're not being watched.",
+    "checks": {
+      "words": 32,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 54,
+      "cache_read_input_tokens": 8438,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.644
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 6,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} The score tells me how close my motion is to the real person's recording. A closer match earns a higher score, so over many tries I learn to move more like them. It's like practicing a dance and getting points for how well you copy the teacher.",
+    "checks": {
+      "words": 47,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 76,
+      "cache_read_input_tokens": 7384,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.79
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 6,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 7386,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.672
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 6,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet, there's no camera connected to me. The head sweep you see is a program that turns me to face the room, not me looking at anyone. So I'm going by where I was told people sit.",
+    "checks": {
+      "words": 38,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 59,
+      "cache_read_input_tokens": 7381,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.646
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 6,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure! Each try in the simulation gets a score for how closely my body matches the recorded human motion. A close match scores high, so over many tries I learn to move more like the people in the recordings.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 67,
+      "cache_read_input_tokens": 8441,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.74
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 6,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 8443,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.557
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 6,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "{shake} No, I can't see you yet, since no camera is connected to me. The head sweep is a program that turns me toward the room so I face everyone, not my eyes at work.",
+    "checks": {
+      "words": 34,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 57,
+      "cache_read_input_tokens": 8438,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.723
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 7,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "The training part is slide 3, so here it is again. {slide:3} Each try gets a score for how closely my body matches the human recording. A close match scores high, and over many tries I drift toward moving like them.",
+    "checks": {
+      "words": 40,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 65,
+      "cache_read_input_tokens": 7384,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.587
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 7,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 7386,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.694
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 7,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet, there's no camera hooked up to me. My head sweeps across the room so I face everyone, but I'm not actually looking at any of you.",
+    "checks": {
+      "words": 28,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 49,
+      "cache_read_input_tokens": 7381,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.786
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 7,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure. The score tells me how closely my body matches a real person's recorded motion. A close match scores high, so over many tries I drift toward moving like them.",
+    "checks": {
+      "words": 30,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 56,
+      "cache_read_input_tokens": 8441,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.692
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 7,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 8443,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.582
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 7,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "{shake} No, I can't see you yet. There's no camera connected to me. The head sweep is just a program that turns me toward the room so I face everyone, not something I'm actually watching.",
+    "checks": {
+      "words": 34,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 8438,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.709
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 8,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure, here it is again. Each try gets a score for how closely my motion matches the human recording. Matching well scores high, so over many tries I learn to move like the people I copied.",
+    "checks": {
+      "words": 36,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 63,
+      "cache_read_input_tokens": 7384,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.688
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 8,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow. That's what lets me lift and swing them, even without hands.",
+    "checks": {
+      "words": 25,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 50,
+      "cache_read_input_tokens": 7386,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.572
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 8,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet, honestly. There's no camera connected to me, so the head movement is just a sweep across the room to face everyone, not actual seeing. Giving me eyes is on the list for later.",
+    "checks": {
+      "words": 35,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 62,
+      "cache_read_input_tokens": 7381,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.71
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 8,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure! The score tells me how closely my movements match the recording of a real person. A close match gets a high score, so over many tries I learn to move more like them.",
+    "checks": {
+      "words": 34,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 55,
+      "cache_read_input_tokens": 8441,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.702
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 8,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 8443,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.632
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 8,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "{shake} No, I can't see you. The head sweep is just a program that turns me toward the room so I face everyone. No camera is connected to me yet, so I don't actually see anyone.",
+    "checks": {
+      "words": 35,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 8438,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.601
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 9,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure, here it is again. The score is how closely my body copies the real person's recorded motion. Each try is rated on how close my arms and body are to theirs, so the better I match, the higher the score, and over many tries I drift toward moving the way they do.",
+    "checks": {
+      "words": 53,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 86,
+      "cache_read_input_tokens": 7384,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.645
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 9,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 7386,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.71
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 9,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet, I can't. There's no camera connected to me, so the sweep you see is a program turning my head so I face the room, not me looking at anyone.",
+    "checks": {
+      "words": 31,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 50,
+      "cache_read_input_tokens": 7381,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.657
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 9,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure. The score tells me how closely my body copies a real person's motion from the recording. A close match scores high, so over many practice tries I learn to move more like the people in the recordings.",
+    "checks": {
+      "words": 38,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 64,
+      "cache_read_input_tokens": 8441,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.694
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 9,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 8443,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.64
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 9,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "No, I can't see you yet. There's no camera connected to me, so the head sweep is just a motion that keeps me facing the room. I'm hoping to add a camera later so I can actually see who's asking.",
+    "checks": {
+      "words": 40,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 66,
+      "cache_read_input_tokens": 8438,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.578
+  }
+]

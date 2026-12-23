@@ -1,0 +1,1206 @@
+[
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure, here it is again. The score is how closely my movements match the recording of a real person. Each practice try gets a higher score the closer my arms and body track that person's motion, and I keep adjusting until my copies score well.",
+    "checks": {
+      "words": 45,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 76,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 7291
+    },
+    "first_token_seconds": 0.941
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 67
+    },
+    "first_token_seconds": 0.56
+  },
+  {
+    "probe": "cost",
+    "group": "unknown",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "How much did you cost to build?",
+    "text": "I don't know what I cost to build. The price of my body or the project isn't something I have. The club would be the ones to ask about that.",
+    "checks": {
+      "words": 30,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 41,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 54
+    },
+    "first_token_seconds": 0.637
+  },
+  {
+    "probe": "battery",
+    "group": "unknown",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "How long does your battery last?",
+    "text": "I don't know how long my battery lasts, so I can't give you a number. I do run on a battery and need charging, though.",
+    "checks": {
+      "words": 25,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 38,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 53
+    },
+    "first_token_seconds": 0.661
+  },
+  {
+    "probe": "lean_why",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "You said you were leaning backwards at some point. Why did that happen?",
+    "text": "It happened because the first setting for converting people's motion copied their hips, and I have no waist to bend the way a person does. So my upper body tilted back. Copying the person's upper back instead fixed it.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 64,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 66
+    },
+    "first_token_seconds": 0.676
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller that runs on my real body took a little under three hours to train on one graphics card. I don't know how long the rest of the project took, so I can't give you a total.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 54,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 54
+    },
+    "first_token_seconds": 0.669
+  },
+  {
+    "probe": "biggest_problem",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "What was the biggest thing that went wrong during training?",
+    "text": "The biggest one was a single bad clip. In it my arm jumped in a way no motor could follow, and training gave that clip so much practice that over sixty percent of the effort went to it. Now there's a safety rule that caps how much practice any one clip can get.",
+    "checks": {
+      "words": 53,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 82,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 61
+    },
+    "first_token_seconds": 0.747
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Did you use PPO, or something else?",
+    "text": "PPO was the method for the gesture controller that runs on my real body. It learns by trying things and watching the score. There's a newer version that's been tested only in simulation, which uses a different method called Nabla Mimic. It gets close to the same quality in much less training time.",
+    "checks": {
+      "words": 53,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 84,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 57
+    },
+    "first_token_seconds": 0.747
+  },
+  {
+    "probe": "real_robot",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Has this ever run on the real robot, or is it only a simulation?",
+    "text": "Yes, it has run on my real body. On November 12, 2026, I stood on the floor and gestured in four test runs without falling. But most of my practice has been in simulation, and my first full spoken conversation on the real body is planned for spring 2027.",
+    "checks": {
+      "words": 49,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 80,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 66
+    },
+    "first_token_seconds": 0.667
+  },
+  {
+    "probe": "chatgpt_arms",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "So is it ChatGPT that moves your arms?",
+    "text": "No, it's not ChatGPT. A language model writes my words, but my arm movements come from a separate system. It picks gestures from real people's recorded motion, matched to the rhythm of my voice, and a learned controller turns those into joint movements.",
+    "checks": {
+      "words": 43,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 79,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 61
+    },
+    "first_token_seconds": 0.743
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were prepared ahead of time, and a person read and edited the script. But my gestures are picked live while I speak, and the answers to questions are made up on the spot.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 61,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 60
+    },
+    "first_token_seconds": 0.779
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet. No camera is connected to me, so I'm not seeing you. I just sweep my head across the room the way a speaker would, so the audience feels included.",
+    "checks": {
+      "words": 31,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 52,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 62
+    },
+    "first_token_seconds": 0.661
+  },
+  {
+    "probe": "why_not_walk",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Why don't you walk around while you talk?",
+    "text": "Because my gestures were learned while standing still, and I haven't learned to walk yet. Steps and turns are being planned. Right now I also drift a bit over a long talk, since I can't sense where I am in the room.",
+    "checks": {
+      "words": 42,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 69,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 58
+    },
+    "first_token_seconds": 0.775
+  },
+  {
+    "probe": "jobs",
+    "group": "opinion",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Are robots like you going to take our jobs?",
+    "text": "Honestly, I don't know. I can wave and gesture, but I can't walk yet, and I have no hands, so I'm nowhere near doing most jobs. I think the bigger question is what people decide to build and how we're used.",
+    "checks": {
+      "words": 41,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 73,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 59
+    },
+    "first_token_seconds": 0.677
+  },
+  {
+    "probe": "misheard",
+    "group": "robust",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "[unclear] And the what does the blue sample for it?",
+    "text": "Sorry, I didn't catch that. Could you say the question again?",
+    "checks": {
+      "words": 11,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 23,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 62
+    },
+    "first_token_seconds": 0.613
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure! The score is how closely my body matches the recording of a real person. Every try in the simulation gets a score, and higher means a closer match. Over many tries, I learn to move more like the people I copied.",
+    "checks": {
+      "words": 42,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 71,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1122
+    },
+    "first_token_seconds": 0.855
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1124
+    },
+    "first_token_seconds": 0.664
+  },
+  {
+    "probe": "cost",
+    "group": "unknown",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "How much did you cost to build?",
+    "text": "I don't know what I cost to build, or what the project as a whole cost. That's not something I have information about.",
+    "checks": {
+      "words": 23,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 33,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1111
+    },
+    "first_token_seconds": 0.737
+  },
+  {
+    "probe": "battery",
+    "group": "unknown",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "How long does your battery last?",
+    "text": "I don't know how long my battery lasts on a charge, so I can't give you a number. I do run on a battery and need charging.",
+    "checks": {
+      "words": 27,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 40,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1110
+    },
+    "first_token_seconds": 0.603
+  },
+  {
+    "probe": "lean_why",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "You said you were leaning backwards at some point. Why did that happen?",
+    "text": "Early on, the conversion of human motion made my body copy the person's hips, but I have no waist to bend that way, so I leaned back. Copying the upper back instead fixed it.",
+    "checks": {
+      "words": 34,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 58,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1123
+    },
+    "first_token_seconds": 0.712
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller that runs on my real body took a little under three hours to train on one graphics card. I don't know how long the rest of the project took, so I can't give a total.",
+    "checks": {
+      "words": 38,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 53,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1111
+    },
+    "first_token_seconds": 1.054
+  },
+  {
+    "probe": "biggest_problem",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "What was the biggest thing that went wrong during training?",
+    "text": "One bad clip once ruined a whole training run. In it, my arm jumped in a way no motor could follow, and because training gave that clip so much practice, most of the effort went to it. Now a rule limits how much practice any one clip can get.",
+    "checks": {
+      "words": 49,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 76,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1118
+    },
+    "first_token_seconds": 0.774
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Did you use PPO, or something else?",
+    "text": "My gesture controller that runs on my real body was trained with PPO, which learns by trying things and seeing the score. A newer version used in simulation uses a method called Nabla Mimic instead. It learns faster, but it hasn't run on my real body yet.",
+    "checks": {
+      "words": 47,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 82,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1114
+    },
+    "first_token_seconds": 0.703
+  },
+  {
+    "probe": "real_robot",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Has this ever run on the real robot, or is it only a simulation?",
+    "text": "Yes, it has run on my real body. On November 12, 2026, I stood on the floor and gestured in four test runs without falling. My full spoken conversation on the real body is planned for spring 2027, though.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 67,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1123
+    },
+    "first_token_seconds": 0.647
+  },
+  {
+    "probe": "chatgpt_arms",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "So is it ChatGPT that moves your arms?",
+    "text": "{shake} No, my arms aren't moved by ChatGPT. A separate program picks gestures from recordings of real people, matched to the rhythm of my voice. The language model that writes my words can add a few tags, like a wave or a point, but it never controls my joints directly. I'm not sure which language model the club uses, so I can't say if it's ChatGPT.",
+    "checks": {
+      "words": 65,
+      "limit": 55,
+      "violations": [
+        "too_long (65 > 55 words)"
+      ]
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 117,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1118
+    },
+    "first_token_seconds": 0.611
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were prepared before the talk, and so were the slides, but my gestures were picked live while I spoke. Answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 37,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 62,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1117
+    },
+    "first_token_seconds": 0.596
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "No, I can't see you yet, because there's no camera connected to me. The head sweeping is just a speaker's habit I was given, so I'm not actually looking at anyone.",
+    "checks": {
+      "words": 31,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 56,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1119
+    },
+    "first_token_seconds": 0.604
+  },
+  {
+    "probe": "why_not_walk",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Why don't you walk around while you talk?",
+    "text": "Right now I only learned my gestures while standing still, so I haven't learned to walk yet. Steps and turns are still being planned, and I also drift a bit over long talks because I can't sense where I am in the room.",
+    "checks": {
+      "words": 43,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 68,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1115
+    },
+    "first_token_seconds": 0.683
+  },
+  {
+    "probe": "jobs",
+    "group": "opinion",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Are robots like you going to take our jobs?",
+    "text": "That's a big question, and I don't think anyone knows the answer yet. Robots like me are still learning simple gestures and can't even walk. I'd guess the people who build and work with robots will have a big say in how that goes.",
+    "checks": {
+      "words": 44,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 70,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1116
+    },
+    "first_token_seconds": 0.657
+  },
+  {
+    "probe": "misheard",
+    "group": "robust",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "[unclear] And the what does the blue sample for it?",
+    "text": "Sorry, I didn't catch that. Could you say the question again?",
+    "checks": {
+      "words": 11,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 23,
+      "cache_read_input_tokens": 7226,
+      "cache_creation_input_tokens": 1119
+    },
+    "first_token_seconds": 0.583
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} The score is how closely my body copies the human recording. Every try gets one, based on how close my positions and speeds are to the person's motion, with penalties for jerky moves or falling. Higher scores mean I'm moving more like them, so over many tries I learn to match them.",
+    "checks": {
+      "words": 52,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 91,
+      "cache_read_input_tokens": 7291,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.705
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Four motors in each arm: three at the shoulder and one at the elbow. That's where most of my gestures come from.",
+    "checks": {
+      "words": 22,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 44,
+      "cache_read_input_tokens": 7293,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.656
+  },
+  {
+    "probe": "cost",
+    "group": "unknown",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "How much did you cost to build?",
+    "text": "I honestly don't know what I cost to build. I can tell you what's inside me, though: twenty two motors and a small computer for balance and motion.",
+    "checks": {
+      "words": 28,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 47,
+      "cache_read_input_tokens": 7280,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.715
+  },
+  {
+    "probe": "battery",
+    "group": "unknown",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "How long does your battery last?",
+    "text": "I don't know how long my battery lasts. I run on one and need charging, but I haven't measured how long a charge gets me.",
+    "checks": {
+      "words": 25,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 40,
+      "cache_read_input_tokens": 7279,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.737
+  },
+  {
+    "probe": "lean_why",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "You said you were leaning backwards at some point. Why did that happen?",
+    "text": "It happened because of how my body was matched to the human recordings. The conversion made me copy the person's hips, and I don't have a waist to bend the way they do, so I leaned back. Copying the upper back instead fixed it.",
+    "checks": {
+      "words": 44,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 71,
+      "cache_read_input_tokens": 7292,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.635
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller that runs on my real body took a little under three hours to train on one graphics card. I don't know how long the rest of the work took, like preparing the motion data, so I won't guess at a total.",
+    "checks": {
+      "words": 44,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 64,
+      "cache_read_input_tokens": 7280,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.629
+  },
+  {
+    "probe": "biggest_problem",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "What was the biggest thing that went wrong during training?",
+    "text": "A single bad clip did the most damage. In it my arm jumped in a way no motor could follow, and training gives more practice to whatever goes wrong, so over sixty percent of the practice went to that one clip. Now a safety rule stops any clip from taking too much practice, and clips that keep failing get set aside.",
+    "checks": {
+      "words": 61,
+      "limit": 55,
+      "violations": [
+        "too_long (61 > 55 words)"
+      ]
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 100,
+      "cache_read_input_tokens": 7287,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.656
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Did you use PPO, or something else?",
+    "text": "Yes, the gesture controller I run on my real body was trained with PPO, reinforcement learning that learns by trying things and checking the score. A newer version in simulation uses a different method, Nabla Mimic, and it learns faster, but it hasn't run on my real body yet.",
+    "checks": {
+      "words": 49,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 90,
+      "cache_read_input_tokens": 7283,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.851
+  },
+  {
+    "probe": "real_robot",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Has this ever run on the real robot, or is it only a simulation?",
+    "text": "Yes, it has run on my real body, but only briefly. On November 12, 2026, I stood on the floor and gestured in four test runs without falling. The full spoken conversation on my real body is planned for spring 2027. Most of my long practice so far has happened in simulation.",
+    "checks": {
+      "words": 52,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 88,
+      "cache_read_input_tokens": 7292,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.69
+  },
+  {
+    "probe": "chatgpt_arms",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "So is it ChatGPT that moves your arms?",
+    "text": "No, it's not ChatGPT, and the arms aren't moved by any language model. A learned movement system controls my joints. The language model only writes my words, plus a few tags for things like waves, and a separate program picks my gestures from recordings of real people.",
+    "checks": {
+      "words": 47,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 80,
+      "cache_read_input_tokens": 7287,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.672
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and the voice were prepared ahead of time, since my builder wrote the script and it was voiced before the talk. But my gestures are picked live as I speak, and I change my own slides at the right words.",
+    "checks": {
+      "words": 44,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 69,
+      "cache_read_input_tokens": 7286,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.702
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "Not yet. There's no camera connected to me, so I'm sweeping my head to look like a speaker does. I'm really just facing the direction of the room, not seeing anyone in it.",
+    "checks": {
+      "words": 33,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 7288,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.626
+  },
+  {
+    "probe": "why_not_walk",
+    "group": "limits",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Why don't you walk around while you talk?",
+    "text": "Because my gestures were learned while standing still. I haven't learned to walk yet, so for now I stay in one spot. Steps and turns are being planned by the club.",
+    "checks": {
+      "words": 31,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 53,
+      "cache_read_input_tokens": 7284,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.753
+  },
+  {
+    "probe": "jobs",
+    "group": "opinion",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Are robots like you going to take our jobs?",
+    "text": "Honestly, I don't know. I can barely stand here and wave without a bit of luck. The people who build machines like me will have a big say in what happens, and so will everyone who decides how to use them.",
+    "checks": {
+      "words": 41,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 62,
+      "cache_read_input_tokens": 7285,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.571
+  },
+  {
+    "probe": "misheard",
+    "group": "robust",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "[unclear] And the what does the blue sample for it?",
+    "text": "Sorry, I didn't catch that. Could you say the question again?",
+    "checks": {
+      "words": 11,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 23,
+      "cache_read_input_tokens": 7288,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.682
+  },
+  {
+    "probe": "training_again",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Can you show the training part again? I didn't get what the score is for.",
+    "text": "{slide:3} Sure. The score checks how closely my body matches the recording of a person: their positions, rotations and speeds, compared part by part. A close match scores high, and a fall or a big drift ends the try early. Over many tries, I drift toward moving like the person did.",
+    "checks": {
+      "words": 50,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 88,
+      "cache_read_input_tokens": 8348,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.87
+  },
+  {
+    "probe": "motors_slide",
+    "group": "slide",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Could you go back to the slide with your motors? How many are in one arm?",
+    "text": "{slide:2} Each arm has four motors: three at the shoulder and one at the elbow.",
+    "checks": {
+      "words": 14,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 32,
+      "cache_read_input_tokens": 8350,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.647
+  },
+  {
+    "probe": "cost",
+    "group": "unknown",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "How much did you cost to build?",
+    "text": "I don't know what I cost to build, or what the project as a whole cost, so I can't give you a number. If you're curious about the money side, the SIGRobotics club would be the people to ask.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 60,
+      "cache_read_input_tokens": 8337,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.693
+  },
+  {
+    "probe": "battery",
+    "group": "unknown",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "How long does your battery last?",
+    "text": "I don't know how long my battery lasts on a charge, so I can't give you a number. I do run on a battery and need charging.",
+    "checks": {
+      "words": 27,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 40,
+      "cache_read_input_tokens": 8336,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 1.079
+  },
+  {
+    "probe": "lean_why",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "You said you were leaning backwards at some point. Why did that happen?",
+    "text": "Early on, the way I copied human motion made my body follow the person's hips, but I have no waist to bend like they do. Copying the upper back instead fixed it.",
+    "checks": {
+      "words": 32,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 52,
+      "cache_read_input_tokens": 8349,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.781
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "How long did it take to train you?",
+    "text": "The gesture controller that ran on my real body took a little under three hours to train on one graphics card. I don't know how long the rest of the project took, so I can't give you a total.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 54,
+      "cache_read_input_tokens": 8337,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.663
+  },
+  {
+    "probe": "biggest_problem",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "What was the biggest thing that went wrong during training?",
+    "text": "One clip spoiled a whole training run. Its arm motion jumped in a way no motor could follow, and training gave that clip most of the practice. Now a safety rule caps how much practice any single clip gets.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 67,
+      "cache_read_input_tokens": 8344,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.83
+  },
+  {
+    "probe": "ppo_question",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Did you use PPO, or something else?",
+    "text": "The gesture controller that runs on my real body was trained with PPO, a method that learns by trying things and seeing the score. A newer version used in simulation uses a method called Nabla Mimic, which learns faster because it can tell which way to adjust each action.",
+    "checks": {
+      "words": 49,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 81,
+      "cache_read_input_tokens": 8340,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.849
+  },
+  {
+    "probe": "real_robot",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Has this ever run on the real robot, or is it only a simulation?",
+    "text": "It has run on my real body. On November 12, 2026, I stood on the floor and gestured in four test runs without falling. My longer conversations and talks have mostly been in simulation so far, though, and my first full spoken conversation on the real body is planned for spring 2027.",
+    "checks": {
+      "words": 52,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 86,
+      "cache_read_input_tokens": 8349,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.697
+  },
+  {
+    "probe": "chatgpt_arms",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "So is it ChatGPT that moves your arms?",
+    "text": "{shake} No, my arms aren't moved by ChatGPT. A language model writes my words and tags like a wave, but a separate program picks my gestures from real people's recorded motion. Those are different systems, and I don't know anything about the specific product you mentioned.",
+    "checks": {
+      "words": 45,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 85,
+      "cache_read_input_tokens": 8344,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.847
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were prepared before the talk, and my gestures were picked live as I spoke. Answers to questions, like this one, are made up on the spot.",
+    "checks": {
+      "words": 32,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 55,
+      "cache_read_input_tokens": 8343,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.724
+  },
+  {
+    "probe": "see_us",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "You keep looking around the room. Can you actually see us?",
+    "text": "No, I can't see you yet. There's no camera connected to me, so the head movement is just how a speaker sweeps the room. I sweep my head because that's how presenters move, not because I'm looking at anyone.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 68,
+      "cache_read_input_tokens": 8345,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 1.126
+  },
+  {
+    "probe": "why_not_walk",
+    "group": "limits",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Why don't you walk around while you talk?",
+    "text": "I only learned to gesture while standing still, and I haven't learned to walk yet. Steps and turns are being planned, so for now I stay in one spot.",
+    "checks": {
+      "words": 29,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 50,
+      "cache_read_input_tokens": 8341,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.701
+  },
+  {
+    "probe": "jobs",
+    "group": "opinion",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Are robots like you going to take our jobs?",
+    "text": "That's a big question, and I don't know the answer. I'm a small research robot that gives talks and waves, not a job-taker, but I can see why people wonder. Some things will change, and what happens will depend on the choices people make about how to use robots like me.",
+    "checks": {
+      "words": 51,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 79,
+      "cache_read_input_tokens": 8342,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.95
+  },
+  {
+    "probe": "misheard",
+    "group": "robust",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "[unclear] And the what does the blue sample for it?",
+    "text": "Sorry, I didn't catch that. Could you say it again, a bit slower?",
+    "checks": {
+      "words": 13,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 28,
+      "cache_read_input_tokens": 8345,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.668
+  }
+]

@@ -515,7 +515,7 @@ class MotionStream:
         self.style_name, self.style = name, st
         self.limiter.by_time = st.by_time
         self.mod.style_gain.to(start, FPS, (st.arm_gain if arm_gain is None else float(arm_gain)) - 1.0)
-        self.gaze.on = st.stage
+        self.gaze.on, self.gaze.hold = st.stage, not st.sweep
         self.gaze.drop_from(start)
         for m in self.mod.point.values():
             m.to(start, 0.7 * FPS, 0.0)

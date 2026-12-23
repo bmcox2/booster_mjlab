@@ -252,14 +252,17 @@ class DuplexConversation:
             self.prefix = self.turn_audio
         self.result = None
 
+    def next_turn(self) -> Path:
+        self.turn_number += 1
+        return self.session / f"turn_{self.turn_number:02d}"
+
     def start_turn(self, audio: np.ndarray, u) -> None:
         self.finish_recording()
         gesture = getattr(self.pipeline, "gesture", None)
         if self.body_ducked and gesture is not None:  # you finished talking: the robot moves again as it answers
             gesture.duck(False)
             self.body_ducked = False
-        self.turn_number += 1
-        self.turn = self.session / f"turn_{self.turn_number:02d}"
+        self.turn = self.next_turn()
         self.token = CancelToken()
         self.pipeline.cancel = self.token  # the Enter key works from now on
         self.turn_audio = audio
@@ -284,7 +287,7 @@ class DuplexConversation:
                 traceback.print_exc()
                 self.result = {"error": str(e)}
 
-        self.thread = threading.Thread(target=work, daemon=True, name=f"turn-{self.turn_number}")
+        self.thread = threading.Thread(target=work, daemon=True, name=self.turn.name)
         self.thread.start()
 
     def finish_recording(self) -> None:

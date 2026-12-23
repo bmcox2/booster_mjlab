@@ -54,12 +54,12 @@ camera ─► person location ───┼─► LLM (conversation + tool calls)
 
 | Layer | Status | Where it runs |
 |---|---|---|
-| 1. Perception: mics → STT; camera → person location | not started | robot / laptop |
-| 2. LLM: conversation + skill tool calls | not started | off-robot (cloud API or club GPU over Wi-Fi) |
-| 3. TTS: streamed speech audio | not started | off-robot or robot |
-| 4. Gesture generator: TTS audio (+ text) → K1 reference | not started. **v0: retrieval** from the K1 BEAT2 clip library; EMAGE only as an offline smoke test (it needs the whole utterance) | club GPU |
+| 1. Perception: mics → STT; camera → person location | STT **built** (Groq Whisper, barge-in on the laptop); camera not started | robot / laptop |
+| 2. LLM: conversation + skill tool calls | conversation **built** (Claude Haiku 5.5, character card); tool calls not started | off-robot (cloud API) |
+| 3. TTS: streamed speech audio | **built** (Cartesia; Kokoro / Orpheus fallback) | off-robot (cloud API) or laptop |
+| 4. Gesture generator: TTS audio (+ text) → K1 reference | **built: v0 retrieval** from the K1 BEAT2 clip library, streaming (`gesture live`); EMAGE only as an offline smoke test (it needs the whole utterance) | laptop / onboard |
 | 5. Retargeting: SMPL-X → K1 joints | **exists** (GMR + torso IK + `ground_clip`, offline) | stays offline: builds the library / training data, not in the runtime path |
-| 6. Tracker policy | **trained in sim** (`1de2pner`) | onboard |
+| 6. Tracker policy | **trained**: `rx07jnc3` (∇Mimic, sim default), `y1r48dhc` (ran on the real K1) | onboard |
 | 7. Locomotion | Booster's controller via SDK | onboard |
 
 - Beat gestures come from the audio (generator); semantic gestures (point, wave) come from LLM
@@ -73,7 +73,7 @@ camera ─► person location ───┼─► LLM (conversation + tool calls)
   skating, root height, foot clearance; GenTrack, arXiv 2608.01410). RoboGesture (2608.28693)
   goes further and leaves the legs to the robot's own standing controller.
 
-## Where things stand (2026-10-20)
+## Where things stood on 2026-10-20 (history; now: `CLAUDE.md`)
 
 - **Tracker trained on full BEAT2:** 19 training speakers, ~29 h (Tier A standing + Tier B
   foot shifts). Winner **`1de2pner` `model_5999.pt`** (A+B). On 6 held-out speakers
@@ -82,7 +82,7 @@ camera ─► person location ───┼─► LLM (conversation + tool calls)
 - Lesson that keeps holding: most failures are **bad data** (retarget glitches, impossible
   poses), not RL. The sampling safety harness quarantines such clips during training.
 - Slice 0 (one Scott clip, video with audio): done except the sync check and the write-up.
-- **Not yet touched the physical K1.** Real-world behavior is the biggest unknown.
+- Not yet touched the physical K1 (first floor runs came on 2026-11-12, no falls).
 
 ## Tracker exit criteria ("done in sim")
 
@@ -92,11 +92,11 @@ Real "done" only after hardware deployment.
 |---|---|---|
 | 1 | Held-out speakers: zero falls, tracking error close to training | **Essentially met** (194/194, held-out hands below val). Left: fix or drop the 3 Solomon val clips that fail in every run + `lawrence_0_12_12_t26-38` (start-of-clip), final longer run chosen by `heldout-val`, score the `test` sets once |
 | 2 | Robust under domain randomization (mass, friction, motor strength, latency, noise, pushes) | Training already randomizes friction, PD gains, body mass/inertia, encoder bias, pushes, actuator delay. Left: eval with `--push` and ranges *beyond* training; add observation latency/noise if missing |
-| 3 | Sim2sim: plain MuJoCo at the real control rate, deploy observation pipeline | Not started. **Needs a policy-only ONNX export** (obs → actions, reference streamed in): `K1MotionTrackingRunner` skips mjlab's export for big sets because it bundles the whole dataset |
-| 4 | Handles imperfect / generated motion (gate before connecting the generator) | Not started. EMAGE output → GMR → `eval-tracking`; expect jitter, foot sliding, impossible poses |
-| 5 | Clean transitions: start, idle hold, clip-to-clip blending, return to idle | Not started; **probably the biggest tracker item left**. In training a finished clip teleports the robot to a new start, so it has never practiced idle → gesture → idle. Likely needs stitched clips with idle stretches |
+| 3 | Sim2sim: plain MuJoCo at the real control rate, deploy observation pipeline | **Met in sim**: `export-tracking-policy` + `deploy/` + `sim2sim`; from standing with 40 ms delay + pushes 194/194 heldout-val for `y1r48dhc` and `rx07jnc3` (2026-12-20) |
+| 4 | Handles imperfect / generated motion (gate before connecting the generator) | **Works for the retrieval generator** (no falls in a 10-min conversation, row 9). EMAGE output → GMR → `eval-tracking` deferred |
+| 5 | Clean transitions: start, idle hold, clip-to-clip blending, return to idle | Holds up in sim conversations (row 9), never trained for. In training a finished clip teleports the robot to a new start, so it has never practiced idle → gesture → idle. Likely needs stitched clips with idle stretches |
 | 6 | Smooth output, no jitter | Not measured. Add an action-rate / jerk metric to `eval-tracking` |
-| 7 | Checkpoint frozen, config reproducible, eval numbers logged | Deployment candidate `y1r48dhc` (No-State-Estimation); final run pending (after rows 8–9 and the hardware questions) |
+| 7 | Checkpoint frozen, config reproducible, eval numbers logged | Candidates `y1r48dhc` (robot-proven) and `rx07jnc3` (∇Mimic, not yet on the K1); final run pending, in ∇Mimic (after rows 8–9 and the hardware questions) |
 | 8 | Observation history (added 2026-11-10) | Experiment: actor `history_length` 10 vs `y1r48dhc`. A mjlab-based study (arXiv 2607.19903) found no history raised base errors 38–50%. **Closed 2026-12-08: history 10 lost at 6k (`goldj8jt`) and 10k (`1wejgf1h`)**: heldout-val hands 4.21 / 4.60 vs 3.82 cm, val 5.75 / 5.36 vs 4.57. No history in the final run; `deploy/` keeps one frame |
 | 9 | Continuous operation (added 2026-11-10) | **Met in sim 2026-11-11** (`gesture conversation`, `y1r48dhc`): 10.1-min conversation, no fall (plain + 3 with pushes and 40 ms delay), drift 8 cm plain / 17 cm with pushes, heading within 8°. Position creeps ~0.5–1 cm/min (no position sensing): consider a foot-slip penalty in the final run; measure on the robot |
 
@@ -113,7 +113,7 @@ Real "done" only after hardware deployment.
 | 7 | **LLM tool calls:** look_at, wave, point (barge-in once the K1 audio allows it) | The LLM triggers a wave or point at the right word |
 | 7b | **Listening + turn transitions** (`plans/listening_plan.md`, 2026-11-24): listening idle from BEAT2 conversation silences, real listen → respond onsets in the thinking gap, nods, head turned to the speaker (DOA); later, listener motion chosen from the other person's speech (dyadic data) | Each piece preferred in a blind A/B; head within ~15° of the speaker |
 | 8 | **Motion vocabulary + learned selector** (`plans/motion_tokens_plan.md`, chosen 2026-11-14: all 19 training speakers, motion words, a model picks the next one from real clips); a generator of new motion (option D) later | Stage 1 replaces library v0; the selector beats stage 1 in a blind viewer comparison |
-| 9 | **Presentation mode + character + stage movement + presenter gestures** (detailed plan `plans/presentation_plan.md`, revised 2026-12-11: turning / walking between marks and gestures learned from openly licensed lecture videos added; `plans/presenter_plan.md` tracks P, C; laptop, from winter break 2026-27): deck pipeline (`.pptx` → text, notes, slide PNGs), slide viewer, talk controller with slide tools, Q&A, self-knowledge file; character card incl. body persona + voice, presenter style preset, persona probe suite, memory v1 | In sim, a full talk from the deck with no one touching it, then Q&A, within ±20% of the planned time; probe suite stable |
+| 9 | **Presentation mode + character + stage movement + presenter gestures** (detailed plans `plans/presentation_plan.md` and, for the gestures, `plans/presenter_gestures_plan.md`; revised 2026-12-11: turning / walking between marks and gestures learned from openly licensed lecture videos added; `plans/presenter_plan.md` tracks P, C; laptop, from winter break 2026-27): deck pipeline (`.pptx` → text, notes, slide PNGs), slide viewer, talk controller with slide tools, Q&A, self-knowledge file; character card incl. body persona + voice, presenter style preset, persona probe suite, memory v1 | In sim, a full talk from the deck with no one touching it, then Q&A, within ±20% of the planned time; probe suite stable |
 | 10 | **Vision** (track V): frame source (webcam now, K1 `BoosterMipi` stereo camera later), YOLO-pose people, gaze controller → head offsets (audience mode), screen position, hand raise → Q&A, questioner from DOA + face | Webcam + MuJoCo: gaze spread over 2–3 people, turns to the screen on cue, Q&A on a raised hand; `sim2sim` tracking unchanged with gaze offsets |
 | 11 | **Walking** (track W): Booster Walking-mode handover for the showcase; own walk + gesture policy (∇Mimic spike first, else mjlab PPO from `2wagxxko`) on the club PC | `sim2sim`: walks at ≤ 0.3 m/s from velocity commands while tracking heldout-val gestures, no falls, upper-body error ≤ ~1.5× `y1r48dhc` |
 | 12 | **Presenter on the robot** (spring 2027) after step 6 and the probe list (camera topics, RAM, SDK walking shortcuts, DOA, head limits) | The "How I was made" talk on the real K1, then the companion track (`plans/presenter_plan.md`, last section) |
@@ -123,14 +123,13 @@ LiveKit), barge-in before the K1 mic check.
 
 ## Key risks (ranked 2026-11-10)
 
-1. **No hardware contact yet.** Ankle gains, latency and the final run all depend on it.
-   Sim-to-real is where most humanoid projects stall.
-2. **No live generator.** EMAGE needs the whole utterance. Streaming BEAT2 models exist
+1. **Little hardware contact:** one session (2026-11-12, 4 floor runs, no falls), none until spring 2027. The
+   full onboard conversation and `rx07jnc3` haven't run on the real K1.
+2. **No live *learned* generator** (retrieval v0 streams live). EMAGE needs the whole utterance. Streaming BEAT2 models exist
    (LiveGesture 2604.10927, GestureFAR 2609.21576, RoboGesture 2608.28693) but no code was found
-   for any. Retrieval v0 avoids the dependency and becomes the baseline.
-3. **Continuous operation untested** (exit criterion 9): minutes of idle → gesture → idle, drift,
-   heading. No listening behaviour (gaze, nods); BEAT2 is mostly talking.
-4. **No observation history** in the policy (exit criterion 8).
+   for any. Retrieval v0 avoids the dependency and is the baseline.
+3. **Continuous operation only tested in sim** (exit criterion 9, met 2026-11-11). No listening behaviour (gaze, nods); BEAT2 is mostly talking.
+4. ~~No observation history~~: tested, history 10 was worse, closed (exit criterion 8).
 5. **Latency is mostly speech** (TTS 82% of the wait; RoboGesture reports the same). Cover it
    with the body: an immediate head turn or posture shift when the user stops talking.
 6. **Robot audio:** the K1 hears its own voice and motors; barge-in may fail there.

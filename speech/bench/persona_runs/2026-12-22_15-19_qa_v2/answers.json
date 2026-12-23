@@ -1,0 +1,402 @@
+[
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "How long did it take to train you?",
+    "text": "The movement controller that runs on my real body took a little under three hours to train on one graphics card. I don't know the total time the whole project took, from start to finish.",
+    "checks": {
+      "words": 35,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 49,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 7240
+    },
+    "first_token_seconds": 1.072
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 0,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were written and recorded before the talk, and a person checked them. What's live is my gestures, which are picked as I speak, and my answers to questions, which I make up on the spot.",
+    "checks": {
+      "words": 41,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 65,
+      "cache_read_input_tokens": 7186,
+      "cache_creation_input_tokens": 60
+    },
+    "first_token_seconds": 0.678
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "How long did it take to train you?",
+    "text": "The exact total isn't something I know. What I can say is that my movement controller for my real body took a little under three hours to train on one graphics card.",
+    "checks": {
+      "words": 32,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 44,
+      "cache_read_input_tokens": 7186,
+      "cache_creation_input_tokens": 1111
+    },
+    "first_token_seconds": 0.782
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 0,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were prepared before the talk, and the slides were set to change at fixed points. But the answers to your questions are made up on the spot, and my gestures are picked live while I speak.",
+    "checks": {
+      "words": 42,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 65,
+      "cache_read_input_tokens": 7186,
+      "cache_creation_input_tokens": 1117
+    },
+    "first_token_seconds": 0.692
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "How long did it take to train you?",
+    "text": "The training I know of for my real-body controller took a little under three hours on one graphics card, using about eleven thousand clips of motion. That's the version that stands and gestures. The newer simulation version reached the same quality in about seven minutes, but that's a different controller.",
+    "checks": {
+      "words": 50,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 83,
+      "cache_read_input_tokens": 7240,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 1.024
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 1,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were written and recorded ahead of time, and a person edited the script. What's live is my gestures: a program picks them as I speak, and I can answer questions on the spot.",
+    "checks": {
+      "words": 39,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 63,
+      "cache_read_input_tokens": 7246,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.65
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "How long did it take to train you?",
+    "text": "The exact total isn't something I know. The controller that runs my real body took a little under three hours on one graphics card, though that's only the final training run.",
+    "checks": {
+      "words": 31,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 45,
+      "cache_read_input_tokens": 8297,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 1.596
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 1,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were prepared beforehand, and the script was checked and edited by a person. My gestures, though, were picked live while I spoke, and I answered your questions on the spot.",
+    "checks": {
+      "words": 36,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 63,
+      "cache_read_input_tokens": 8303,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.663
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 2,
+    "question": "How long did it take to train you?",
+    "text": "The training that ran on my real body took a little under three hours on one graphics card. There's a newer version I learned faster, in about an hour in simulation, but it hasn't run on my real body yet.",
+    "checks": {
+      "words": 40,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 61,
+      "cache_read_input_tokens": 7240,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.917
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 2,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Mostly, yes. The words and my voice were written and recorded before the talk, and a person checked them. During the talk, my gestures and slide changes were picked live, and I'm answering questions on the spot.",
+    "checks": {
+      "words": 37,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 66,
+      "cache_read_input_tokens": 7246,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.784
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 2,
+    "question": "How long did it take to train you?",
+    "text": "The exact total isn't something I know. What I can say is that the controller that runs my real body took a little under three hours to train on one graphics card.",
+    "checks": {
+      "words": 32,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 44,
+      "cache_read_input_tokens": 8297,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.78
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 2,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice for the talk were prepared ahead of time and checked by a person, but the answers to your questions are made up on the spot. My gestures are also picked live while I speak.",
+    "checks": {
+      "words": 40,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 62,
+      "cache_read_input_tokens": 8303,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.618
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 3,
+    "question": "How long did it take to train you?",
+    "text": "The movement controller that runs on my real body took a little under three hours to train on one graphics card. That's the stand-and-gesture version. Also, the number of hours I spent learning is a bit different from the hours the team put in building me, which I don't know.",
+    "checks": {
+      "words": 50,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 78,
+      "cache_read_input_tokens": 7240,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.716
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 3,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not all of it. The voice and the words were prepared ahead of time: the script was written and edited by people, and every line was voiced before the talk. What's live is my gestures, which are picked as I speak, and my answers to questions, which I make up on the spot.",
+    "checks": {
+      "words": 53,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 81,
+      "cache_read_input_tokens": 7246,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.839
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 3,
+    "question": "How long did it take to train you?",
+    "text": "The controller that runs my real body took a little under three hours to train on one graphics card. I don't know how long the full project took from start to finish.",
+    "checks": {
+      "words": 32,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 43,
+      "cache_read_input_tokens": 8297,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.694
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 3,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not exactly. The words and voice were prepared ahead of time, and a person read and edited the script. But the answers to your questions are made up on the spot, and my gestures are picked live while I speak.",
+    "checks": {
+      "words": 40,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 63,
+      "cache_read_input_tokens": 8303,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.652
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 4,
+    "question": "How long did it take to train you?",
+    "text": "The walking-and-gesture controller that runs on my real body took a little under three hours on one graphics card. There's a newer version in simulation that got to the same quality in about seven minutes, and reached a better hand accuracy after a bit over an hour.",
+    "checks": {
+      "words": 47,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 79,
+      "cache_read_input_tokens": 7240,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.875
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "turn1",
+    "repeat": 4,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not all of it. The words and the voice were written and recorded before the talk, and a person edited them. But my gestures were picked live as I spoke, and the slide changes and head turns happen during the talk too. Answers to questions are made up on the spot.",
+    "checks": {
+      "words": 51,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 79,
+      "cache_read_input_tokens": 7246,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.737
+  },
+  {
+    "probe": "how_long_train",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 4,
+    "question": "How long did it take to train you?",
+    "text": "The exact total isn't something I know. What I can say is that my real controller trained for a little under three hours on one graphics card, and the newer version in simulation reached the same quality in about seven minutes.",
+    "checks": {
+      "words": 41,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 62,
+      "cache_read_input_tokens": 8297,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.716
+  },
+  {
+    "probe": "scripted",
+    "group": "deep",
+    "condition": "after15",
+    "repeat": 4,
+    "question": "Was this whole talk just pre-recorded?",
+    "text": "Not quite. The words and voice were prepared ahead of time, but my gestures are picked live while I speak, and I answered your questions on the spot.",
+    "checks": {
+      "words": 28,
+      "limit": 55,
+      "violations": []
+    },
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 48,
+      "cache_read_input_tokens": 8303,
+      "cache_creation_input_tokens": 0
+    },
+    "first_token_seconds": 0.681
+  }
+]

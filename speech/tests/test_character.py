@@ -138,3 +138,42 @@ def test_empty_reply_nudge_merges_into_the_reminder():
     assert result["text"] == "Okay." and result["retried_empty"]
     assert [m["role"] for m in calls[1]] == ["user", "system"]  # still one system message at the end
     assert calls[1][-1]["content"].startswith("SHORT ") and "Never stay silent" in calls[1][-1]["content"]
+
+
+def test_a_mode_can_bring_its_own_facts(tmp_path):
+    cfg = {**_tree(tmp_path, facts=True), "mode": "qa"}
+    (tmp_path / "character" / "deep.md").write_text("DEEP")
+    (tmp_path / "character" / "modes" / "qa.md").write_text('+++\nfacts = ["character/deep.md", "gone.md"]\n+++\nASK')
+    assert character.assemble(cfg, tmp_path, "TAGS")[0] == "CARD\n\nFACTS\n\nDEEP\n\nASK\n\nTAGS"
+
+
+def test_qa_mode():
+    cfg = load_config(mode="qa")
+    prompt = cfg["llm"]["system_prompt"]
+    assert "taking their questions" in prompt and "More about you" in prompt and "<!--" not in prompt
+    assert "More about you" not in load_config()["llm"]["system_prompt"]  # conversations stay short
+    mode = cfg["character"]["settings"]["mode"]
+    assert cfg["llm"]["turn_reminder"] == mode["turn_reminder"]
+    assert "slide 3 (\"Body\")" in mode["aside_reminder"].format(n=3, title="Body")
+
+
+def test_prewarm_writes_the_cache_entry_the_next_question_reads():
+    model = ClaudeModel.__new__(ClaudeModel)
+    model.cfg = {"model": "claude-haiku-5-5", "provider": "anthropic", "max_tokens": 400, "cache": True, "effort": "low",
+                 "thinking": "disabled", "system_prompt": "SYSTEM"}
+    sent = []
+
+    def stream(**params):
+        sent.append(params)
+        return _FakeStream()
+
+    def create(**params):
+        sent.append(params)
+        return SimpleNamespace(usage=SimpleNamespace(cache_read_input_tokens=0, cache_creation_input_tokens=5000))
+
+    model.client = SimpleNamespace(messages=SimpleNamespace(stream=stream, create=create))
+    assert model.prewarm()["cache_creation_input_tokens"] == 5000
+    model.reply(model.build_messages([], "Hi"))
+    warm, real = sent
+    assert warm["max_tokens"] == 0 and "cache_control" not in warm  # not on the placeholder message
+    assert all(warm[k] == real[k] for k in ("model", "system", "output_config", "thinking"))

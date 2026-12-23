@@ -13,5 +13,6 @@ I'm about to `/clear` (or switch tasks). Save the state of the current task so a
    - **Next:** the very next 1–3 steps, concrete enough to start without rereading this chat.
    - **Gotchas:** dead ends or traps hit this session, if any.
    Keep it under ~25 lines. Facts only, don't invent results.
+   Also make the **Status** lines at the top of that plan true: replace them (done / open / not started per step), never append; results belong in the step's section or the log.
 3. If "Current focus" in `CLAUDE.md` is now wrong, fix that one line. Don't touch `notes/log.md` (that's `/log-session`, at the end of the day).
 4. Reply with the file path and a one-line starter prompt for the next session, e.g. `Continue <task>: read the Handoff in notes/plans/<file>.md`. Don't commit.

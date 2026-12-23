@@ -19,15 +19,18 @@ to `notes/` unless they start with `notes/`.
 - `milestones.md`: one line per real milestone (moved out of `CLAUDE.md`).
 
 ## `plans/`
-| File | What | Status (2026-12-08) |
+The state column is coarse on purpose; the current status is at the top of each plan (and its `## Handoff`).
+
+| File | What | State |
 |---|---|---|
-| `presenter_plan.md` | **The next big goal.** Talos gives a talk from a PowerPoint deck; tracks P presentation, C character, V vision, W walking | Plan, nothing built yet |
-| `presentation_plan.md` | **Step 9 in detail** (tracks P, C, S, G): deck pipeline, viewer, rehearsed script, talk controller, Q&A, character card, facts file, probe suite, presenter body, turning / walking between marks, presenter gestures from lecture videos | Plan (2026-12-11), nothing built yet |
-| `nablamimic_plan.md` | **Step W2 in detail**: train the K1 with ∇Mimic (differentiable sim) on `train-ab:v0`, two input variants, judged against `y1r48dhc` by our `eval-tracking` / `sim2sim`; decision gate (better? ≤ half the time?) | Plan (2026-12-11), Phase 0 (club PC install) next |
-| `robot_session_plan.md` | **The next robot session**, 8 stages: probe → floor conversation | Ready, waits for robot access (spring 2027) |
-| `barge_in_plan.md` | Talk over the robot to stop it (speech step 5), B1–B4 | B1–B3 done on the laptop; B4 on the robot |
-| `listening_plan.md` | Listening behavior + listen → respond transitions, L0–L5 | Research direction, can start |
-| `motion_tokens_plan.md` | Motion vocabulary + learned selector (V1–V9, E1–E2) | E2 round 2 waiting for ratings; v0 stays |
+| `presenter_plan.md` | **The next big goal.** Talos gives a talk from a PowerPoint deck; tracks P presentation, C character, V vision, W walking | Active (overview) |
+| `presentation_plan.md` | **Step 9 in detail** (tracks P, C, S): deck pipeline, viewer, rehearsed script, talk controller, Q&A, character card, facts file, probe suite, presenter body, turning / walking between marks | Active |
+| `presenter_gestures_plan.md` | **Track G of step 9:** presenter gestures from lecture videos (sources, video → K1 motion, labels, library, vocabulary, rating) | Active |
+| `nablamimic_plan.md` | **Step W2 in detail**: train the K1 with ∇Mimic (differentiable sim), judged against `y1r48dhc` by our `eval-tracking` / `sim2sim` | Done, gate passed; W3 (walk + gesture) builds on it |
+| `robot_session_plan.md` | **The next robot session**, 9 stages: probe → floor conversation → ∇Mimic tracker | Ready, waits for robot access (spring 2027) |
+| `barge_in_plan.md` | Talk over the robot to stop it (speech step 5), B1–B4 | Done on the laptop; B4 waits for the robot |
+| `listening_plan.md` | Listening behavior + listen → respond transitions, L0–L5 | Not started |
+| `motion_tokens_plan.md` | Motion vocabulary + learned selector (V1–V9, E1–E2) | Waits for E2 round 2 ratings; v0 stays |
 | `context_gesture_plan.md` | Named gestures, emphasis, mood from what the robot says | Built in sim; named picks still provisional |
 | `gesture_plan.md` | Gesture generator v0 (retrieval), steps 0–8 | Done except step 5 (blind viewer test) |
 | `speech_plan.md` | Speech + LLM loop, steps 1–6 | Steps 1–4 done; 5 → `barge_in_plan.md`; 6 = tool calls |
@@ -37,7 +40,7 @@ to `notes/` unless they start with `notes/`.
 - `wandb-guide.md`: reading training charts (learning, done, stuck, broken).
 - `multi-clip.md`: `MultiMotionCommand`, many clips per policy, the safety harness.
 - `glossary.md`: RL terms.
-- `code_map.md`: full code map, module by module, plus tool details too long for `CLAUDE.md`.
+- `code_map.md`: every module and tool, one line per file (grep it).
 - `laptop_gpu.md`: laptop driver / dGPU dropout fixes.
 - `live_test_script.md`: the standard 3-minute live conversation (`tools/live_test.sh`).
 - `barge_in_test_script.md`: the 15-minute headset session for barge-in.

@@ -20,7 +20,7 @@ from speech.tts import SAMPLE_RATE
 WORD, BREATH, PAUSE = 0.06, 0.1, 0.1
 STREAM = {"first_min_words": 2, "min_words": 6, "max_words": 25, "sentence_pause_ms": 1000 * PAUSE, "clause_pause_ms": 50}
 STOCK = {"hand_up": "Yes? A question?", "nobody": "No? Okay.", "back": "Where was I?", "later": "Questions at the end.",
-         "skip": "I'll skip {slide:next} this one.", "offline": "Can't reach my model."}
+         "skip": "I'll skip {slide:next} this one.", "nudge": "Don't be shy.", "more": "Anyone else?", "offline": "Can't reach my model."}
 TEXT = """## 1
 {wave} Hi everyone, I'm Talos.
 (opt) An extra line here.
@@ -47,7 +47,10 @@ class FakeTTS:
 
 class FakeGesture:
     def __init__(self):
-        self.events = []
+        self.events, self.styles = [], []
+
+    def style(self, body):
+        self.styles.append(body["name"])
 
     def start_turn(self, turn):
         self.turn = turn.name
@@ -57,13 +60,20 @@ class FakeGesture:
 
 
 class FakeQuestions:
-    """Someone asks `n` questions, then nobody does."""
+    """Someone asks `n` questions, then nobody does. n = a list: whether someone asks, each time Talos listens."""
+
+    aside = "Slide {n}, {title}."
 
     def __init__(self, n=0, error=None, wait=0.1):
-        self.n, self.error, self.wait, self.reminders = n, error, wait, []
+        self.asks = iter(n if isinstance(n, list) else [True] * n)
+        self.error, self.wait, self.reminders, self.waits, self.prepared = error, wait, [], [], 0
 
-    def ask(self, turn, reminder, wait_s, stop, token):
+    def prepare(self):
+        self.prepared += 1
+
+    def ask(self, new_turn, reminder, wait_s, stop, token):
         self.reminders.append(reminder)
+        self.waits.append(wait_s)
         end = time.monotonic() + self.wait
         while time.monotonic() < end:
             if stop():
@@ -71,14 +81,13 @@ class FakeQuestions:
             time.sleep(0.01)
         if self.error:
             raise self.error
-        self.n -= 1
-        return {"reply_audio_seconds": 1.0} if self.n >= 0 else None
+        return {"reply_audio_seconds": 1.0, "turn": new_turn().name} if next(self.asks, False) else None
 
 
 class Stage:
     """One talk, its log, and buttons pressed while given lines are being said."""
 
-    def __init__(self, tmp_path, text=TEXT, budgets=(5, 5, 5), optional=(), questions=None, delete=None):
+    def __init__(self, tmp_path, text=TEXT, budgets=(5, 5, 5), optional=(), questions=None, delete=None, qa=None):
         (tmp_path / "slides").mkdir()
         slides = [Slide(n, f"S{n}", "", "", f"slides/{n}.png", float(b), optional=n in optional)
                   for n, b in enumerate(budgets, 1)]
@@ -96,7 +105,8 @@ class Stage:
                 self.tts.synthesize(piece)
         self.tts.misses = 0
         self.talk = t.Talk(self.deck, script, self.server, self.tts, self.player, self.gesture, STREAM, self.path.parent,
-                           STOCK, questions, self.log, breath_s=BREATH)
+                           STOCK, questions, self.log, breath_s=BREATH, qa_cfg=qa,
+                           styles={"talk": {"name": "presenter"}, "qa": {"name": "qa"}})
         if delete:
             self.tts.path(delete).unlink()
         update = self.server.update
@@ -265,7 +275,7 @@ def test_a_question_in_the_middle(stage):
     x.give([(ALL[3], "hand_up")])
     i = x.said.index(ALL[3])
     assert x.said[i:i + 4] == [ALL[3], STOCK["hand_up"], STOCK["back"], ALL[4]]
-    assert "slide 2" in q.reminders[0] and x.states[2:5] == ["slide", "aside", "slide"]
+    assert q.reminders == ["Slide 2, S2.", None, None] and x.states[2:5] == ["slide", "aside", "slide"]
     assert x.states[-3:] == ["qa", "closing", "done"] and x.result["answers"] == 1  # nobody asks at the end
 
 
@@ -284,8 +294,26 @@ def test_no_mic_means_questions_later(stage):
 
 
 def test_questions_at_the_end(stage):
-    x = stage(questions=FakeQuestions(3))
-    assert x.give()["answers"] == 3 and x.said == ALL
+    q = FakeQuestions(3)
+    x = stage(questions=q)
+    assert x.give()["answers"] == 3 and x.said == [*ALL[:-1], STOCK["more"], ALL[-1]]
+    assert q.waits == [6, 6, 6, 6, 8] and q.prepared == 2  # on the last slide, and (nothing to do by then) at the start
+    # the body: from the room to whoever asks, and back for the goodbye; written down for replays
+    assert x.gesture.styles == ["qa", "presenter"]
+    styles = json.loads((x.path.parent / "styles.json").read_text())
+    assert styles == {"turn_004_question": {"name": "qa"}, "turn_008_closing": {"name": "presenter"}}
+    assert [e["turn"] for e in x.events("answer")] == ["turn_004_question", "turn_005_question", "turn_006_question"]
+
+
+def test_nobody_asks_then_the_invitation_works_once(stage):
+    x = stage(questions=FakeQuestions([False, True, False, True, False]))
+    x.give()
+    assert x.said == [*ALL[:-1], STOCK["nudge"], STOCK["more"], ALL[-1]] and x.result["answers"] == 2
+
+
+def test_questions_run_out_of_time(stage):
+    x = stage(questions=FakeQuestions(99, wait=0.2), qa={"max_s": 0.5})
+    assert x.give()["answers"] == 3 and x.said == ALL and x.events("qa_time_up")
 
 
 def test_end_stops_the_questions(stage):
@@ -303,7 +331,7 @@ def test_an_answer_that_fails_is_admitted(stage):
 def test_qa_and_end_buttons_during_the_talk(stage):
     x = stage(questions=FakeQuestions(0))
     x.give([(ALL[0], "qa")])
-    assert x.said == [ALL[0], "Bye bye!"] and "qa" in x.states
+    assert x.said == [ALL[0], STOCK["nudge"], "Bye bye!"] and "qa" in x.states
 
 
 def test_end_goes_straight_to_the_closing(stage):

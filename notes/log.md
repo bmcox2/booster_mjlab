@@ -624,7 +624,7 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
 
 **0. Presenter (`plans/presenter_plan.md`)**
 - **Step 9 has a detailed plan: `plans/presentation_plan.md` (2026-12-11).** Order: 9.0 setup → C3a probe baseline → C1 card + caching → P5 facts → P1 deck → P2 viewer → P3a script + rehearsal → P3b controller → C2 presenter body → P4 Q&A → exit runs; in parallel from week 1, **track G** (openly licensed lecture videos → shot filter → GVHMR → presenter library, gestures, stats) and **track S** (turn / walk clips → tracker trained to step while gesturing on the club PC → moves in the generator; handover fallback). [you] decisions D1–D11, fact-check P5, build the deck (P6)
-- **Track G now (pilot + clean stage 2026-12-19; `presenter-v2` started 2026-12-20, log entries 12-19 to 12-21):**
+- **Track G now, plan `plans/presenter_gestures_plan.md` (pilot + clean stage 2026-12-19; `presenter-v2` started 2026-12-20, log entries 12-19 to 12-21):**
   - [me] Score presenter clips on the club PC GPU (the laptop CPU run of v1 died): `y1r48dhc` vs ∇Mimic Arm B `rx07jnc3` on `presenter-v1` now, on `presenter-v2` train + heldout once built; if pivot clips fail, slower pivots
   - [me] GMR's arm-behind-the-body IK-start bug (14 severe clips here, 84 in BEAT2): fix in `gmr_retarget.py` (seed / reject the flipped solution); contacts on those spans come back once the arm is in front
   - [me] 6 Hz low-pass on head + arms in the clean stage; video QC calibration (robust-z flags are batch-relative)
@@ -642,7 +642,7 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
   - [you] **5-minute live chat** (`cd speech && uv run python -m speech.loop --hands-free`): natural, not clipped? stories still stories? (closes C1)
   - P5 closed 2026-12-21 ([you] read `talos_facts.md`: accurate). Keep it current at each milestone; deeper facts for Q&A = first task of P4
   - **P1–P3b done 2026-12-21/22** (log 12-22): [you] watch a talk with sound + ask it a real question (`uv run gesture live` + `cd speech && uv run --offline python -m speech.present.run deck/test --engine kokoro`); [you] **Cartesia is out of credit**: check the reset date or pay for a month (conversations + drafts use Kokoro until then)
-  - **C2 presenter body built 2026-12-22** (`presentation_plan.md` C2 "Built"; talks need the ∇Mimic tracker `rx07jnc3`): style picked in 3 rating rounds; the 3-rater E6 waits for the presenter library + walking. **[me] next: P4 Q&A**, first task a deeper facts file `character/talos_facts_deep.md` loaded only for questions ([you] check it), then a judged probe
+  - **C2 presenter body built 2026-12-22** (`presentation_plan.md` C2 "Built"; talks need the ∇Mimic tracker `rx07jnc3`): style picked in 3 rating rounds; the 3-rater E6 waits for the presenter library + walking. **P4 Q&A built 2026-12-22** (plan, P4 "Built"); left: [you] E3, 10 spoken questions; in-character score for E4
   - [me] `presentation_plan.md` S3 still says "train in mjlab from `y1r48dhc`": rewrite for ∇Mimic and merge with W3
   - [me] check before B4: with `speaker_output = "booster_sdk"`, `Pipeline.run_turn` gets no output device (seen while building P3b, not verified)
   - [me] small persona fixes, then a judged probe: "can compare candidates' positions" (no internet), "who are you" stacking, after30 in-character 4.25–4.29; Cartesia voice speed in the card (check the API)
