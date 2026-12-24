@@ -180,10 +180,15 @@ Later, the paper angle: a generator *trained* on presenter + BEAT2 data that tak
 slide changes, blocking) as input, like SIG-Chat's targets. Retrieval first; it needs the same data anyway.
 
 ## Handoff
-Updated: 2026-12-22 (19:00).
-- **In flight:** laptop: `presenter_hmr_queue.py` (retries every 5 min while the club PC can't be reached; it couldn't at 18:59) and
-  `presenter_words.py`. Club PC: GVHMR for the remaining speakers runs on its own, ETA ~Dec 24–25.
-  Check: `pgrep -af presenter_`, `tail logs/gesture/presenter/v2/{hmr,words}.log`
+Updated: 2026-12-23 (23:00).
+- **In flight:** club PC: GVHMR for the remaining 838 shots, all queued there, no laptop / VPN needed (restarted 12-23 22:57; ~26-40 GPU hours, so
+  ~Dec 25). Grossman + Gruber log to `~/bmcox2/presenter_hmr/gvhmr_run.log`, then the last six speakers to `gvhmr_run2.log`. Laptop:
+  `presenter_hmr_queue.py` copies the results back whenever the VPN is up. Word timings are finished.
+  Check: `pgrep -af presenter_`, `tail logs/gesture/presenter/v2/hmr.log`
+- **12-22 16:12:** another user of the club PC killed our GVHMR job (`sudo pkill`), so it stood still for ~31 h; Boston said to continue. If it is gone
+  again: `journalctl | grep pkill` there. The laptop queue restarts Grossman + Gruber by itself; the six behind them need
+  `QUEUE_LOG=gvhmr_run2.log uv run python logs/gesture/presenter/v2/queue_behind.py <speakers>` once a run is going
+- Guttag's shot videos are deleted on the club PC (disk still 99% full, 22 GB free)
 - **After a laptop reboot:** `bash logs/gesture/presenter/v2/run.sh` (skips finished work). It doesn't start `presenter_words.py`: that is `words.sh` in the same folder
 - **Next:** VPN on when GVHMR has finished, let the queue copy the results back, then
   `uv run python tools/presenter_batch.py --spec tools/datasets/presenter_v2.toml` over all speakers
