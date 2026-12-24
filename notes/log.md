@@ -619,6 +619,26 @@ Built 2026-12-21 → 22, commits `68862d5` (P1), `c97f6f1` (P2), `880de6e` (P3a)
 - **The laptop rebooted at 12:29 and its queue (`presenter_hmr_queue.py`) didn't come back**; noticed 15:11, restarted with `run.sh`. Nothing lost: the club PC runs on its own. After every reboot: `bash logs/gesture/presenter/v2/run.sh`
 - SSH to the club PC timed out on some tries and worked on others (15:11–15:12): retry before assuming the VPN is down
 
+## 2026-12-24: track G: club PC hung, then the account expired; long shots split for GVHMR
+
+### Setup
+- Question of the day: can the GVHMR run on the club PC go faster? Since the last entry (plan handoff 12-23): another user stopped our job on 12-22 16:12 (`sudo pkill`, ~31 h idle), restarted 12-23 22:57 with all remaining speakers queued; word timings finished; Guttag's shot videos deleted there
+
+### Results
+- Grossman 248 + Gruber 119 shots done and on the laptop (12-24 04:04; 366 of 367 with a result). Gruber: 3.5 s of work per video second; every other speaker in `hmr.log` together 6.1 (shared GPU is the likely reason). Static and moving shots cost the same, so the camera-motion step is not worth skipping
+- **Left: Smith, Lo, Dryja, pokera, pokerb, pokerc, ≤ 322 min of video** (~19 h at 3.5, ~33 h at 6.1), minus what finished there after 04:04 (unknown)
+- **Long shots are split:** `max_shot_s = 120` in `presenter_v2.toml`, `tools/presenter_split.py` (`s003` → `s003p00`, ...), after the 75 min selection, so the footage is the same; shots with a result stay whole. Real cut of the six speakers: 742 takes, 63 pieces from 16 shots, all lengths right; word timings carried over from the cache, no Whisper
+- Tests: 6 new (`tests/test_presenter_split.py`), 22 presenter tests pass; full run 97 pass, 1 fails: `test_booster_deploy_copy_is_identical`. No GVHMR run on the pieces yet
+
+### Problems & fixes
+- **Club PC unreachable since ~05:55** (ping fine, every login hung); at 12:12 it answered **"Your account has expired; please contact your system administrator"**. No more login attempts; laptop queue stopped (it retried every 5 min). Not known: whether that is deliberate, whether our job still runs
+- The hang may be ours, not proven: GVHMR (as remembered, code not checked) loads a whole shot into RAM; Smith has shots of 20 and 35 min (~25 / 43 GB of raw frames) and the PC had 11-26 GB free overnight. `gvhmr_queue.sh` checks for room only before each speaker
+- `107_smith_L05_s003.mp4` held 12 of its 35 min (probably an interrupted ffmpeg) and counted as finished; the only bad one of 2,196 cut files. Cuts are now written under a temporary name first
+
+### Takeaways
+- Check the length of the longest input, not only the total, before queueing on a shared PC
+- Faster GVHMR is possible (half precision, no flipped second keypoint pass, reuse our person boxes): guess 1.5-2x, untested
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W3 (walk + gesture policy, trained in ∇Mimic: W2 passed its gate 2026-12-20) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
@@ -630,11 +650,12 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
   - [me] 6 Hz low-pass on head + arms in the clean stage; video QC calibration (robust-z flags are batch-relative)
   - [me] Labels (G2b): self-adaptors (finger counting shows up as hand–hand contact, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
   - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic** (the training default since 12-20: no new mjlab GPU training): BEAT2 + `presenter-v2` (12 speakers, being built)
-  - **`presenter-v2` running** (log 2026-12-22 afternoon; shot filter done, all remaining speakers queued on the club PC, ETA ~Dec 24–25): [me] watch `logs/gesture/presenter/v2/hmr.log` (+ `~/bmcox2/presenter_hmr/gvhmr_run2.log`, then `gvhmr_run3.log` on the club PC); if anything stopped or the laptop rebooted, `bash logs/gesture/presenter/v2/run.sh` resumes
-  - [you] VPN + laptop on when everything has finished (~Dec 24–25), to copy the results back; until then neither is needed. Stuck on "Reconnecting" → Disconnect, Connect
+  - **`presenter-v2` stopped: no access to the club PC** (log 2026-12-24): [you] message its admin: the expired account, whether the job may go on (also stopped 12-22), and that it may have caused the 12-24 morning hang. Until then no `run.sh` / `presenter_hmr_queue.py`
+  - [me] once the access is back (steps in the plan's Handoff): stop our old `gvhmr_queue.sh` runs there (their lists have the unsplit shots), delete the unsplit shot videos, restart the laptop queue; watch RAM on the first Smith pieces
+  - [me] optional: speed up GVHMR (half precision, no flipped keypoint pass, reuse our person boxes), compared on finished shots first; a RAM check before each shot in `gvhmr_run.py`
+  - [you] VPN + laptop on when GVHMR has finished, to copy the results back. Stuck on "Reconnecting" → Disconnect, Connect
   - [me] the final full `presenter_batch.py` run also reruns Bell's 9 out-of-memory shots (L03 s002–s011)
   - [me] held-out 15.S50 is only ~91 kept min (pokerb 11): fine for a test set; more 15.S50 lectures if it proves too small
-  - [me] after the queue: delete Guttag's leftover shot videos on the club PC (`~/bmcox2/presenter_hmr/videos/103_guttag_*`, disk nearly full)
   - [me] When `hmr.log` says "queue finished": `uv run python tools/presenter_batch.py --spec tools/datasets/presenter_v2.toml` over all speakers (segment → … → combine), QC report, then the ∇Mimic pilot on BEAT2 + `presenter-v2` (held out = the 15.S50 speakers)
   - [you] watch the picked courses when convenient (`logs/gesture/presenter/sheets/`, clips `logs/gesture/presenter/gemini/clips/<course>/`); a dropped speaker is just removed from the spec before the final batch run
   - [you] tell the club member about the 12-11 hang (if not done)
@@ -662,6 +683,7 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
 - **IllinoisNet certificate renewal (JoinNow) before 2026-12-18** for the robot (`~/SecureW2_JoinNow.run`, run over `ssh -X` as `booster`, not root); credentials in `secrets/k1_access.md`
 
 **2. Laptop + sim (now)**
+- [me] `booster_deploy`'s copy of `shared_reference.py` differs in one comment (notes path), so `test_booster_deploy_copy_is_identical` fails: copy the file over
 - **Motion vocabulary: `plans/motion_tokens_plan.md`**. Done 2026-11-14: V1, V2 (library v1 + labels), V3, V4 (gate, 92%), V5 (K=512 candidate), V6, V7 (laptop), E1 through `MotionStream`, words probe; **stage 2 closed 2026-11-15** (no rhythm beyond pose, words small). Next:
   - [you] Watch `logs/gesture/vocab/k512/grid_{0..4}.mp4` (each row one motion word: same kind of motion? count yes / no over the 30 rows) and `logs/gesture/vocab/neighbours/library_v0_seed0.mp4`
   - V8: presets rated worse than v0 on fit (E2); `activity_bias` dropped. Left: persona lists (now the main v1 test), foot-lock guard for slow stances (V4 second pass), reuse (38% over 39 min) only if ratings flag repeats

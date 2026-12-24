@@ -116,7 +116,7 @@ All run from `speech/` as `uv run python -m speech.present.<module>`. `python-pp
 - Own motions: `docs/motion_preparation.md`, GMR `.pkl` / BeyondMimic `.csv` → upload
 
 ## Presenter video (track G, `plans/presenter_gestures_plan.md`): `tools/`
-- `presenter_batch.py`: the pipeline, cut → hmr on the club PC → takes → segment → convert → retarget → **clean** → ground → qc → combine. `--spec`, `--redo-from <stage>`, `--speakers`, spec `max_kept_min` → `select_shots`; **never `--force` on a build that symlinks another**
+- `presenter_batch.py`: the pipeline, cut → hmr on the club PC → takes → segment → convert → retarget → **clean** → ground → qc → combine. `--spec`, `--redo-from <stage>`, `--speakers`, spec `max_kept_min` → `select_shots`, `max_shot_s` → `presenter_split.py` (long shots → pieces `s003p00`, for GVHMR's RAM; also used by `presenter_words.py`); **never `--force` on a build that symlinks another**
 - `presenter_fetch.py`: downloads a spec's lectures, renamed `<course>-lectureNN.mp4`, `SHA256SUMS` + `SOURCES.tsv`
 - `presenter_shots.py`: shot filter (venv `~/robotics/envs/presenter-shots`); `presenter_shots_all.py`: over a spec, waits for downloads
 - `presenter_hmr_queue.py`: GVHMR two speakers per run as shot lists finish, `--batch`
@@ -148,7 +148,7 @@ All run from `speech/` as `uv run python -m speech.present.<module>`. `python-pp
 ## Tests
 - Main repo: `uv run --with pytest pytest tests/ -q` (CPU; `test_multi_motion.py` needs `logs/motions/waves_2clip.npz`). Faster: `uv run --with pytest --with pytest-xdist pytest tests -q -n 5` (~200 s)
 - Speech: `cd speech && uv run --with pytest pytest tests -q`. Faster: `uv run --offline --with pytest --with pytest-xdist --with pytest-timeout pytest tests -q -n 6 --timeout 40` (~25 s)
-- Files are named after what they test: `tests/test_nabla.py`, `test_presenter_{batch,hmr_queue,clean,words}.py`, `test_gesture_stage.py`; `speech/tests/test_{deck,viewer,script,talk,qa}.py`
+- Files are named after what they test: `tests/test_nabla.py`, `test_presenter_{batch,hmr_queue,clean,split,words}.py`, `test_gesture_stage.py`; `speech/tests/test_{deck,viewer,script,talk,qa}.py`
 
 ## Data outside the repo
 - `~/robotics/data/`: BEAT2 incl. `wave16k/` audio (mixed int16 / float32) and `textgrid/` word timings for every train-a / val / held-out take; AMASS, HumanML3D; build caches

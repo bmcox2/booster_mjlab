@@ -22,6 +22,8 @@ import time
 import tomllib
 from pathlib import Path
 
+from presenter_split import split_shot
+
 SR = 16000
 MODELS = {"large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
           "distil-large-v3": "Systran/faster-distil-whisper-large-v3"}
@@ -35,11 +37,16 @@ def lecture_id(file: str) -> str:  # same as presenter_batch.lecture_id (not imp
     return f"L{int(re.findall(r'(\d+)', Path(file).stem)[-1]):02d}"
 
 
-def lecture_takes(sp: dict, lec: str, data_dir: Path, out_dir: Path) -> list[dict]:
-    """The lecture's kept shots (= takes): those presenter_batch cut a wav for, with their times in the lecture."""
+def lecture_takes(sp: dict, lec: str, data_dir: Path, out_dir: Path, max_s: float | None = None) -> list[dict]:
+    """The lecture's takes (kept shots, and the pieces of those longer than the spec's `max_shot_s`): those
+    presenter_batch cut a wav for, with their times in the lecture."""
     lid = lecture_id(lec)
     shots = json.loads((data_dir / "shots" / sp["course"] / f"{lid}.json").read_text())["shots"]
-    takes = [dict(take=f"{sp['id']}_{lid}_{s['shot']}", start=s["start"], end=s["end"]) for s in shots]
+    takes = []
+    for shot in shots:
+        ps = split_shot(shot, max_s)
+        takes += [dict(take=f"{sp['id']}_{lid}_{s['shot']}", start=s["start"], end=s["end"])
+                  for s in (ps if ps == [shot] else [shot, *ps])]
     return [t for t in takes if (out_dir / "audio" / f"{t['take']}.wav").exists()]
 
 
@@ -136,7 +143,7 @@ def main() -> None:
             stem = f"{sp['course']}_{Path(lec).stem}"
             wj = out_dir / "words" / f"{stem}.json"
             raw = data_dir / "raw" / sp["course"] / lec
-            takes = lecture_takes(sp, lec, data_dir, out_dir)
+            takes = lecture_takes(sp, lec, data_dir, out_dir, spec.get("max_shot_s"))
             if not takes:
                 print(f"[words] {stem}: no takes", flush=True)
                 continue

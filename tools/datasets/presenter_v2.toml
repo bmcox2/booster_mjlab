@@ -14,6 +14,9 @@ ik_config = "tools/ik_configs/smplx_to_k1_torso.json"
 # Kept-shot minutes per speaker sent to GVHMR (Boston 2026-12-20: cap at 75, ~halves the GPU time). Shots with a
 # GVHMR result already go first, then one shot per lecture in turn (presenter_batch.select_shots).
 max_kept_min = 75
+# Longer shots are cut into equal pieces, one take each: GVHMR holds a whole shot in RAM, and Smith has a 35 min one
+# (the shared club PC hung 2026-12-24 with Smith's shots in the queue). Shots with a GVHMR result stay whole.
+max_shot_s = 120
 
 [club]
 host = "booster@10.193.169.55"

@@ -3,7 +3,8 @@
 Stages (each cached by file times; `--stages X` runs up to and including X):
   cut       kept shots (tools/presenter_shots.py output in <data_dir>/shots/<course>/L<nn>.json) → one mp4 per shot
             (= one "take") + 16 kHz mono wav, under <out_dir>/cut, <out_dir>/audio; index <out_dir>/takes.json.
-            Spec `max_kept_min` caps each speaker's shots (select_shots: GVHMR-done first, then round robin)
+            Spec `max_kept_min` caps each speaker's shots (select_shots: GVHMR-done first, then round robin);
+            `max_shot_s` then splits longer shots into pieces, one take each (presenter_split.py: GVHMR's RAM use)
   hmr       GVHMR on the club PC (tools/gvhmr_run.py in GVHMR's venv, one speaker after the other by gvhmr_queue.sh):
             copy shots over, check free RAM / GPU before each speaker, run at low priority, wait out VPN drops, copy results back to <out_dir>/hmr/<take>/, remove our shot videos there
   takes     GVHMR's smpl_params_global → AMASS-style npz per take (Y-up as GVHMR writes it; beat2_to_gmr's up-axis
@@ -47,6 +48,7 @@ sys.path.insert(0, str(TOOLS))
 import beat2_batch as bb  # noqa: E402
 import beat2_segments as bs  # noqa: E402
 import beat2_to_gmr as b2g  # noqa: E402
+from presenter_split import split_shot  # noqa: E402
 
 STAGES = ("cut", "hmr", "takes", "segment", "convert", "retarget", "clean", "ground", "qc", "combine")
 FPS = 30.0
@@ -80,6 +82,16 @@ def probe_fps(video: Path) -> float:
 
 # ---------------------------------------------------------------------------------------- cut
 
+def shot_has_result(take: str, out: Path) -> bool:
+    """GVHMR has run on this shot, whole or on at least one of its pieces."""
+    return any(f.exists() for n in (take, f"{take}p[0-9][0-9]") for f in (out / "hmr").glob(f"{n}/hmr4d_results.pt"))
+
+
+def pieces(take: str, shot: dict, out: Path, max_s: float | None) -> list[dict]:
+    """The takes a shot is cut into. One whose whole shot already went through GVHMR stays whole."""
+    return [shot] if (out / "hmr" / take / "hmr4d_results.pt").exists() else split_shot(shot, max_s)
+
+
 def select_shots(cands: list[tuple], sp: dict, out: Path, cap_s: float) -> list[tuple]:
     """Pick a speaker's shots up to cap_s seconds (spec `max_kept_min`): shots whose GVHMR result already exists
     first (free), then one shot from each lecture in turn (round robin, each lecture in time order), so every lecture
@@ -88,7 +100,7 @@ def select_shots(cands: list[tuple], sp: dict, out: Path, cap_s: float) -> list[
     def take_of(c):
         return f"{sp['id']}_{lecture_id(c[0])}_{c[2]['shot']}"
 
-    done = [c for c in cands if (out / "hmr" / take_of(c) / "hmr4d_results.pt").exists()]
+    done = [c for c in cands if shot_has_result(take_of(c), out)]
     done_ids = {id(c) for c in done}
     queues: dict[str, list] = {}
     for c in cands:
@@ -109,12 +121,21 @@ def select_shots(cands: list[tuple], sp: dict, out: Path, cap_s: float) -> list[
     return sorted(chosen, key=lambda c: rank[id(c)])
 
 
+def ffmpeg_cut(raw: Path, shot: dict, codec: list[str], dst: Path) -> None:
+    """Cut one shot out of the lecture. Under another name until it is whole: an interrupted ffmpeg leaves a valid but
+    short file, which a rerun would take as finished (107_smith_L05_s003: 12 of 35 min, 2026-12-22)."""
+    tmp = dst.with_name(f"{dst.stem}.part{dst.suffix}")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{shot['start']:.3f}", "-i", str(raw),
+                    "-t", f"{shot['dur']:.3f}", *codec, str(tmp)], check=True)
+    tmp.replace(dst)
+
+
 def cut(spec: dict, args) -> list[dict]:
     out = spec["out_dir"]
     (out / "cut").mkdir(parents=True, exist_ok=True)
     (out / "audio").mkdir(parents=True, exist_ok=True)
     takes = []
-    cap = spec.get("max_kept_min")
+    cap, max_s = spec.get("max_kept_min"), spec.get("max_shot_s")
     for sp in spec["speaker"]:
         cands = []  # (lecture file, shot list path, shot)
         for lec in sp["lectures"]:
@@ -129,6 +150,8 @@ def cut(spec: dict, args) -> list[dict]:
             print(f"[cut] {sp['id']}: {sum(s['dur'] for _, _, s in chosen) / 60:.1f} of {total:.1f} kept min "
                   f"(cap {cap})")
             cands = chosen
+        cands = [(lec, sj, p) for lec, sj, s in cands
+                 for p in pieces(f"{sp['id']}_{lecture_id(lec)}_{s['shot']}", s, out, max_s)]
         fps_of = {}
         for lec, shots_json, s in cands:
             raw = spec["data_dir"] / "raw" / sp["course"] / lec
@@ -137,12 +160,9 @@ def cut(spec: dict, args) -> list[dict]:
             take = f"{sp['id']}_{lecture_id(lec)}_{s['shot']}"
             mp4, wav = out / "cut" / f"{take}.mp4", out / "audio" / f"{take}.wav"
             if args.force or not bb.newer(mp4, shots_json):
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['start']:.3f}", "-i", str(raw),
-                                "-t", f"{s['dur']:.3f}", "-an", "-c:v", "libx264", "-crf", "18", "-preset", "fast",
-                                str(mp4)], check=True)
+                ffmpeg_cut(raw, s, ["-an", "-c:v", "libx264", "-crf", "18", "-preset", "fast"], mp4)
             if args.force or not bb.newer(wav, shots_json):
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['start']:.3f}", "-i", str(raw),
-                                "-t", f"{s['dur']:.3f}", "-vn", "-ac", "1", "-ar", "16000", str(wav)], check=True)
+                ffmpeg_cut(raw, s, ["-vn", "-ac", "1", "-ar", "16000"], wav)
             takes.append(dict(take=take, speaker=sp["id"], set=sp["set"], course=sp["course"], lecture=lec,
                               start=s["start"], end=s["end"], framing=s["framing"], static=s["static"],
                               person_h=s["person_h"], src_fps=fps_of[lec]))
@@ -224,6 +244,9 @@ def hmr(takes: list[dict], spec: dict, args) -> None:
         todo = [t for t in pull_hmr(todo, spec) if not failed_for_good(t, out)]
         if len(todo) < n:
             print(f"[hmr] {n - len(todo)} shot(s) had already finished there")
+        whole = {w for t in todo if (w := re.sub(r"p\d+$", "", t["take"])) != t["take"] and has_result(dict(take=w), out)}
+        if whole:  # GVHMR got through them before they were split: no need to run the pieces
+            sys.exit(f"[hmr] finished there as whole shots: {', '.join(sorted(whole))}; run this again to use them")
         if not todo:
             return
     if int(ram) < club["min_free_ram_gb"] or free_gpu < club["min_free_gpu_gb"]:

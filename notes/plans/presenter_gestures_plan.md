@@ -1,6 +1,6 @@
 # Track G: presenter gestures, learned from people presenting
 
-**Status (2026-12-22):** G1 done (12 speakers picked). G2 pipeline built, pilot `presenter-v1` done, `presenter-v2` building. G2b–G6 not started.
+**Status (2026-12-24):** G1 done (12 speakers picked). G2 pipeline built, pilot `presenter-v1` done, `presenter-v2` paused with 6 of 12 speakers through GVHMR (no club PC access). G2b–G6 not started.
 To-do list: `log.md` "Next" → "Track G now". Handoff at the end of this file.
 
 Part of step 9: goal, exit criteria (E6, E9), decisions (D10, D11) and risks are in `plans/presentation_plan.md`; this was its "Track G"
@@ -180,15 +180,20 @@ Later, the paper angle: a generator *trained* on presenter + BEAT2 data that tak
 slide changes, blocking) as input, like SIG-Chat's targets. Retrieval first; it needs the same data anyway.
 
 ## Handoff
-Updated: 2026-12-23 (23:00).
-- **In flight:** club PC: GVHMR for the remaining 838 shots, all queued there, no laptop / VPN needed (restarted 12-23 22:57; ~26-40 GPU hours, so
-  ~Dec 25). Grossman + Gruber log to `~/bmcox2/presenter_hmr/gvhmr_run.log`, then the last six speakers to `gvhmr_run2.log`. Laptop:
-  `presenter_hmr_queue.py` copies the results back whenever the VPN is up. Word timings are finished.
-  Check: `pgrep -af presenter_`, `tail logs/gesture/presenter/v2/hmr.log`
-- **12-22 16:12:** another user of the club PC killed our GVHMR job (`sudo pkill`), so it stood still for ~31 h; Boston said to continue. If it is gone
-  again: `journalctl | grep pkill` there. The laptop queue restarts Grossman + Gruber by itself; the six behind them need
-  `QUEUE_LOG=gvhmr_run2.log uv run python logs/gesture/presenter/v2/queue_behind.py <speakers>` once a run is going
-- Guttag's shot videos are deleted on the club PC (disk still 99% full, 22 GB free)
-- **After a laptop reboot:** `bash logs/gesture/presenter/v2/run.sh` (skips finished work). It doesn't start `presenter_words.py`: that is `words.sh` in the same folder
-- **Next:** VPN on when GVHMR has finished, let the queue copy the results back, then
+Updated: 2026-12-24 (afternoon).
+- **Stopped, waiting for access:** the club PC hung ~05:55 on 12-24 (ping yes, logins hang); at 12:12 it answered "Your account has expired; please contact
+  your system administrator". Boston asks its admin about the account and whether the job may go on (someone also killed it with `sudo pkill` on 12-22 16:12).
+  The hang may be ours: GVHMR holds a whole shot in RAM (from memory of its code, not checked there) and Smith's lists had shots of 20 and 35 min
+- **Laptop queue stopped** (12-24, it retried the login every 5 min). **Don't start `run.sh` / `presenter_hmr_queue.py` before the access is back**
+- **Done 12-24:** `max_shot_s = 120` in the spec: longer shots become pieces `s003p00`, ... (`tools/presenter_split.py`; whole ones with a result stay whole).
+  Cut + word timings redone for the last six speakers: 742 takes, 322 min (63 pieces from 16 shots). `107_smith_L05_s003.mp4` had been cut short (12 of
+  35 min; the only one of 2,196), cuts are now written under a temporary name first
+- **First thing when the access is back:** check `pgrep -af gvhmr` there and **stop our old `gvhmr_queue.sh` runs if they are still going: their job lists
+  have the unsplit shots**. Also delete the videos of the 16 unsplit shots in `~/bmcox2/presenter_hmr/videos/` (disk 99% full). Then on the laptop
+  `uv run python tools/presenter_hmr_queue.py --spec tools/datasets/presenter_v2.toml --batch 2 --max-tries 300 --retry-min 5`: copies back what had
+  finished (a long shot finished whole is used whole; it stops once and retries by itself), sends the rest. Left: ≤ 322 min of video, ~19 h at Gruber's speed
+  (3.5 s per video second), ~33 h at the earlier average (6.1)
+- Faster GVHMR, not built: half precision, no flipped second keypoint pass, reuse our person boxes; guess 1.5-2x, compare on finished shots first
+- **After a laptop reboot (only with club PC access):** `bash logs/gesture/presenter/v2/run.sh` (skips finished work). It doesn't start `presenter_words.py`: that is `words.sh` in the same folder
+- **Next:** when GVHMR has finished and the results are back,
   `uv run python tools/presenter_batch.py --spec tools/datasets/presenter_v2.toml` over all speakers
