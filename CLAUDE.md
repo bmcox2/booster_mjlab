@@ -13,7 +13,7 @@ History → `notes/log.md`; to-do → "Next" at the bottom of `notes/log.md`; mi
 ## Current focus (2026-12-24)
 **Next big goal: the presenter** (`notes/plans/presenter_plan.md`): Talos gives a talk from a PowerPoint deck about how it was made (slides, gaze, pointing, Q&A, a few steps); long-term a companion. Per track:
 - **P presentation + C character:** `notes/plans/presentation_plan.md`. Done: 9.0, C3a, C1, P5, P1–P3b, C2. P4 Q&A built, open: E3 (spoken questions), E4 in-character score
-- **G presenter gestures from lecture video:** `notes/plans/presenter_gestures_plan.md`. `presenter-v2` (12 speakers, 9 train + 3 held out, 75 kept min each): GVHMR done for 6, **stopped 12-24: the club PC account expired** (Boston asks the admin; don't start the queue before). Pilot `presenter-v1`: 212 clips
+- **G presenter gestures from lecture video:** `notes/plans/presenter_gestures_plan.md`. `presenter-v2` (12 speakers, 9 train + 3 held out, 75 kept min each): GVHMR done for 6, **stopped 12-24: the club PC account expired** (Boston asks the admin; don't start the queue before). K1 clips built for 4 speakers: 1,854 of 1,950 pass, 238 min. Pilot `presenter-v1`: 212 clips
 - **W walking:** `notes/plans/nablamimic_plan.md`. W2 done: ∇Mimic is the training engine. Next W3 walk + gesture, merged with track **S** (turns / walks on stage)
 - **V vision** (webcam now): not started; research `notes/research/vision_walking_personality_2026-12.md`
 

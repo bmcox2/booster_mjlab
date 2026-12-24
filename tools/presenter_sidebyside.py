@@ -47,7 +47,8 @@ def facing_in_camera_deg(hmr_pt: Path, a: float, b: float) -> float:
 
 
 def sim_video(args, combined: Path, name: str, az: float, dst: Path, kinematic: bool) -> str:
-    cmd = ["uv", "run", "sim2sim", "--wandb-run-path", args.wandb_run_path, "--motion-file", str(combined),
+    cmd = ["uv", "run", "sim2sim", *(["--policy", str(args.policy)] if args.policy else ["--wandb-run-path", args.wandb_run_path]),
+           "--motion-file", str(combined),
            "--clip", name, "--start", "reference", "--hold-end-s", "0", "--video", str(dst), "--video-azimuth", f"{az:.1f}"]
     if kinematic:
         cmd.append("--kinematic")
@@ -65,6 +66,7 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=10, help="random clips when --clips is not given")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--wandb-run-path", default=RUN)
+    ap.add_argument("--policy", type=Path, default=None, help="local policy.onnx of that run, when W&B can't be reached")
     args = ap.parse_args()
 
     spec = tomllib.loads(args.spec.read_text())

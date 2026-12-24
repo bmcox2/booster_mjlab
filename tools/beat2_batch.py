@@ -126,6 +126,8 @@ def retarget(clips: list[dict], spec: dict, args) -> None:
     base = [str(GMR_PYTHON), str(TOOLS / "gmr_retarget.py")]
     if spec.get("ik_config"):
         base += ["--ik-config", str(spec["ik_config"])]
+    if spec.get("ik_search"):  # presenter specs: retry stuck / jumping arms (gmr_retarget.py --search)
+        base += ["--search"]
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}  # prove it's headless
     # Each clip gets its own GMR solver (gmr_retarget.py builds one per clip), so splitting the list
     # across processes gives the same clips as one process.

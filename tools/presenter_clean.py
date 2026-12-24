@@ -5,6 +5,10 @@ tier-B clips the K1 reference steps, crosses and dips while the speaker only shi
 falls in the 2026-12-19 pilot). GMR also retargets each hand on its own, so hands that touch (clasped, on
 the thigh, on the chest) end up apart on the K1.
 
+swaps     Where an arm joint still steps > ``swap_step`` rad in one frame (shoulder pitch and elbow yaw trading places
+          near the pose where both turn the arm about one axis), the arm is re-solved around it: elbow and hand stay
+          on GMR's path as closely as smooth joints allow.
+head      ``head_offset`` (rad) comes off the head pitch: lecturers look down at a seated room.
 legs      Both feet on one fixed standing stance under GVHMR's trunk. The trunk keeps its heading, lean and
           sway relative to the feet (its height is lightly smoothed). The feet stay planted while the trunk
           twists less than ``twist_max`` from the stance heading (the hips take it); a turn further than that
@@ -61,6 +65,9 @@ class CleanCfg:
     z_smooth_s: float = 0.3          # trunk height low-pass
     roll_margin: float = 0.04        # hip / ankle roll kept this far (rad) from their limits (trunk moved in)
     reach_frac: float = 0.985        # hip-to-ankle distance as a fraction of the straight leg, at most
+    # fast arm swaps
+    swap_step: float = 0.25          # rad per frame (7.5 rad/s)
+    swap_pad_s: float = 0.4          # re-solved this far to each side of the fast frames
     # contacts (human side, closest mesh-vertex distance in m, with hysteresis)
     enter_m: float = 0.025
     exit_m: float = 0.05
@@ -396,6 +403,7 @@ class ArmIK:
                 qadr=rob.jnt_qposadr[jids], dadr=rob.jnt_dofadr[jids],
                 lo=rob.jnt_range[jids, 0], hi=rob.jnt_range[jids, 1],
                 ball=mujoco.mj_name2id(rob, BODY, f"{side}_hand_end_ball"),
+                elbow=int(rob.jnt_bodyid[jids[3]]),
                 hip=mujoco.mj_name2id(rob, BODY, f"{S}_Hip_Yaw"),
                 knee=mujoco.mj_name2id(rob, BODY, f"{S}_Shank"))
         self.trunk = mujoco.mj_name2id(rob, BODY, "Trunk")
@@ -447,6 +455,19 @@ class ArmIK:
         pt[0] = max(pt[0], self.box_hi[0] + self.r_ball + gap)
         return o + Rt @ pt
 
+    def points(self, side, q):
+        """Elbow and hand ball positions (6,) and their Jacobian (6, 4) at arm joints q; the rest of the pose stays."""
+        a, rob, data = self.arm[side], self.g.rob, self.g.data
+        data.qpos[a["qadr"]] = q
+        mujoco.mj_kinematics(rob, data)
+        mujoco.mj_comPos(rob, data)
+        p, J, jac = [], [], np.zeros((3, rob.nv))
+        for b in (a["elbow"], a["ball"]):
+            p.append(data.xpos[b].copy())
+            mujoco.mj_jacBody(rob, data, jac, None, b)
+            J.append(jac[:, a["dadr"]].copy())
+        return np.concatenate(p), np.concatenate(J)
+
     def solve(self, side, target, q_ref, q0, reg, iters=25):
         """Arm joints putting the end ball at target, pulled toward q_ref (GMR's arm), from q0."""
         a, rob, data = self.arm[side], self.g.rob, self.g.data
@@ -467,6 +488,65 @@ class ArmIK:
         data.qpos[a["qadr"]] = q
         mujoco.mj_kinematics(rob, data)
         return q, float(np.linalg.norm(target - data.xpos[a["ball"]]))
+
+
+def _smooth_window(ik: ArmIK, side: str, q: np.ndarray, weight: float, ends: tuple[bool, bool] = (True, True),
+                   iters: int = 12) -> np.ndarray:
+    """Arm joints (frames, 4) with small second differences whose elbow and hand stay near those of q (Gauss-Newton);
+    the first / last two frames are fixed where ``ends`` says so (not at the clip's own start or end)."""
+    n, a = len(q), ik.arm[side]
+    goal = np.stack([ik.points(side, x)[0] for x in q])
+    D = np.zeros((n - 2, n))
+    for i in range(n - 2):
+        D[i, i:i + 3] = 1, -2, 1
+    S = weight * np.kron(D.T @ D, np.eye(4))
+    free = np.arange(8 * ends[0], 4 * n - 8 * ends[1])
+    x = q.copy()
+    for _ in range(iters):
+        H, b = S + 1e-3 * np.eye(4 * n), -S @ x.ravel()
+        for t in range(n):
+            p, J = ik.points(side, x[t])
+            e, s = (goal[t] - p) / 0.02, J / 0.02  # 2 cm off costs 1
+            H[4 * t:4 * t + 4, 4 * t:4 * t + 4] += s.T @ s
+            b[4 * t:4 * t + 4] += s.T @ e
+        dx = np.zeros(4 * n)
+        dx[free] = np.linalg.solve(H[np.ix_(free, free)], b[free])
+        x = np.clip(x + np.clip(dx.reshape(n, 4), -0.3, 0.3), a["lo"], a["hi"])
+        if np.abs(dx).max() < 1e-3:
+            break
+    return x
+
+
+def fix_swaps(motion: dict, ik: ArmIK, cfg: CleanCfg) -> tuple[dict, list[str]]:
+    """Slow down fast arm-joint swaps (see the top of the file). Arms only, in the trunk's frame."""
+    fps, dof, info = float(motion["fps"]), np.array(motion["dof_pos"], float), []
+    n, pad = len(dof), round(cfg.swap_pad_s * fps)
+    for side in ("left", "right"):
+        cols = ik.arm[side]["cols"]
+        fast = np.flatnonzero(np.abs(np.diff(dof[:, cols], axis=0)).max(1) > cfg.swap_step)
+        spans: list[list[int]] = []
+        for t in fast:
+            a, b = max(0, t - pad), min(n, t + 2 + pad)
+            if spans and a <= spans[-1][1]:
+                spans[-1][1] = b
+            else:
+                spans.append([a, b])
+        for a, b in spans:
+            if b - a < 6:  # clips are >= 4 s: only a safety net
+                continue
+            ik.g.set_pose(np.zeros(3), np.array([0.0, 0, 0, 1]), dof[a])
+            q = dof[a:b][:, cols]
+            before = np.abs(np.diff(q, axis=0)).max()
+            for weight in (3.0, 10.0, 30.0, 100.0, 300.0):  # as little smoothing as brings the step under the limit
+                new = _smooth_window(ik, side, q, weight, (a > 0, b < n))
+                after = np.abs(np.diff(new, axis=0)).max()
+                if after <= cfg.swap_step:
+                    break
+            off = max(np.linalg.norm(ik.points(side, u)[0][3:] - ik.points(side, v)[0][3:]) for u, v in zip(new, q))
+            if after < before:
+                dof[a:b, cols] = new
+                info.append(f"{side} {a / fps:.1f}-{b / fps:.1f}s step {before:.2f} -> {after:.2f} rad, hand moved {off * 100:.1f} cm")
+    return {**motion, "dof_pos": dof}, info
 
 
 def hand_contacts(motion: dict, g: Grounder, dists: dict, cfg: CleanCfg, ik: ArmIK | None = None) -> tuple[dict, dict]:
@@ -598,10 +678,17 @@ def hand_contacts(motion: dict, g: Grounder, dists: dict, cfg: CleanCfg, ik: Arm
 # ------------------------------------------------------------------------------------------------ one clip
 
 def clean_clip(src: Path, dst: Path, smplx_npz: Path, model_dir: Path, g: Grounder, cfg: CleanCfg,
-               legs: bool = True, contacts: bool = True, ik: ArmIK | None = None) -> dict:
+               legs: bool = True, contacts: bool = True, ik: ArmIK | None = None,
+               head_offset: float = 0.0) -> dict:
     with open(src, "rb") as f:
         motion = pickle.load(f)
-    info: dict = {}
+    ik = ik or ArmIK(g)
+    motion, swaps = fix_swaps(motion, ik, cfg)
+    info: dict = {"swaps": swaps, "head_offset": round(head_offset, 4)}
+    if head_offset:
+        lo, hi = g.rob.jnt_range[mujoco.mj_name2id(g.rob, JOINT, "Head_Pitch")]
+        col = [RENAME.get(j, j) for j in g.gmr_joints].index("Head_Pitch")
+        motion["dof_pos"][:, col] = np.clip(motion["dof_pos"][:, col] - head_offset, lo, hi)
     if legs:
         motion, info["legs"] = clean_legs(motion, g, cfg)
     if contacts:

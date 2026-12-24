@@ -64,6 +64,9 @@ LIMITS = {
     # Trunk turning > 6 deg in 1/30 s. Real motion stayed <= 4 deg/frame; GMR's flips turned the trunk
     # 7.6-33 deg in one frame while the human pelvis turned < 5 deg (calibration on v1 and torso clips).
     "root_turn_deg": 6.0,
+    # Presenter clips know the person's own fastest turn (`human_turn_deg`): a K1 turn up to 1.25x that is real, to 10 deg/frame.
+    "root_turn_human": 1.25,
+    "root_turn_max_deg": 10.0,
     # Trunk lean: the K1 trunk's median tilt from vertical over the clip. Normal speakers ~5 deg
     # (99th pct 23); two Hailing conversation takes have the pelvis tilted ~33 deg for the whole take
     # (a mocap offset or leaning on something) and the K1 copies it at 25 deg; max 136 deg. Severe.
@@ -333,7 +336,8 @@ def flag(rows: list[dict], limits: dict | None = None) -> None:
             add(f"joint jump {r['joint_jump_rad']:.2f} rad ({joint} at {t:.1f} s)", True)
         if r["root_jump_cm"] > L["root_jump_cm"]:
             add(f"root jump {r['root_jump_cm']:.1f} cm/frame", True)
-        if r["root_turn_deg"] > L["root_turn_deg"]:
+        turn_ok = min(L["root_turn_human"] * r.get("human_turn_deg", 0.0), L["root_turn_max_deg"])
+        if r["root_turn_deg"] > max(L["root_turn_deg"], turn_ok):
             add(f"root turn {r['root_turn_deg']:.0f} deg/frame", True)
         if r.get("trunk_lean_deg", 0.0) > L["trunk_lean_deg"]:
             add(f"trunk leans {r['trunk_lean_deg']:.0f} deg (median)", True)

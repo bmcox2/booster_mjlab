@@ -11,6 +11,7 @@ name = "presenter-v2"
 data_dir = "~/robotics/data/presenter"
 out_dir = "~/robotics/data/presenter/build_v2"
 ik_config = "tools/ik_configs/smplx_to_k1_torso.json"
+ik_search = true        # retry clips whose arms are stuck or jump (gmr_retarget.py --search, 2026-12-24)
 # Kept-shot minutes per speaker sent to GVHMR (Boston 2026-12-20: cap at 75, ~halves the GPU time). Shots with a
 # GVHMR result already go first, then one shot per lecture in turn (presenter_batch.select_shots).
 max_kept_min = 75
@@ -151,7 +152,9 @@ license = "CC BY-NC-SA 3.0, MIT OpenCourseWare 15.S50 Poker Theory and Analysis,
 legs = true             # fixed standing stance + pivots
 legs_tiers = ["A", "B"]
 contacts = true         # hand-hand / hand-thigh / hand-torso contacts
+head_level = true       # take each speaker's usual head pitch off (they look down at a seated room)
 [clean.cfg]             # presenter_clean.CleanCfg overrides (defaults there)
 
 [qc]
 exclude = "severe"
+joint_jump_rad = 0.4    # 0.6 elsewhere; the clean stage smooths arm swaps to ~0.25

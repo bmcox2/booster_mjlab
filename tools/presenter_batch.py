@@ -16,6 +16,7 @@ Stages (each cached by file times; `--stages X` runs up to and including X):
             hips' twist as a pivot (two steps); her hand contacts (hands together, on a thigh, on the torso) from
             the SMPL-X mesh pulled onto the K1 by arm IK. k1/<clip>.pkl -> k1/<clip>_clean.pkl (+ .json)
   ground    ground_clip (beat2_batch.ground) on the clean clip
+  (labels)  tools/presenter_labels.py: board / turns / audience per clip -> <out_dir>/labels.json (part of qc)
   qc        Gate 1 (beat2_batch.qc → clip_qc), limits from the spec's [qc]; writes <out_dir>/qc.json + report
   combine   <out_dir>/combined/<name>-{train,heldout}.npz via combine-motions (speaker-based leakage check);
             --upload also makes W&B artifacts
@@ -31,6 +32,7 @@ import contextlib
 import io
 import json
 import os
+import pickle
 import re
 import shlex
 import subprocess
@@ -388,10 +390,27 @@ def clean_one(c: dict) -> dict:
     k = _CLEAN
     try:
         info = k["pc"].clean_clip(c["k1"], c["clean"], c["smplx"], c["_model_dir"], k["g"], k["cfg"],
-                                  legs=k["legs"] and c["tier"] in c["_tiers"], contacts=k["contacts"], ik=k["ik"])
+                                  legs=k["legs"] and c["tier"] in c["_tiers"], contacts=k["contacts"], ik=k["ik"],
+                                  head_offset=c["_head"])
     except Exception as e:  # noqa: BLE001  one bad clip must not stop the batch; it falls out at QC
         return dict(name=c["name"], error=repr(e)[:300])
     return dict(name=c["name"], **info)
+
+
+def head_offsets(clips: list[dict], spec: dict, redo: bool) -> dict[str, float]:
+    """Each speaker's usual head pitch (median over their clips of the clip's median, rad, + = down): taken off so the K1
+    looks level. Kept in <out_dir>/head_offsets.json, so clips added later get the same value as the earlier ones."""
+    path = spec["out_dir"] / "head_offsets.json"
+    known = json.loads(path.read_text()) if path.exists() else {}
+    by: dict[str, list] = {}
+    for c in clips:
+        if redo or c["speaker"] not in known:
+            with open(c["k1"], "rb") as f:
+                by.setdefault(c["speaker"], []).append(float(np.median(np.asarray(pickle.load(f)["dof_pos"])[:, 1])))
+    if by:
+        known.update({s: round(float(np.median(v)), 4) for s, v in by.items()})
+        path.write_text(json.dumps(known, indent=1))
+    return known
 
 
 def clean(clips: list[dict], spec: dict, args) -> None:
@@ -401,7 +420,8 @@ def clean(clips: list[dict], spec: dict, args) -> None:
     legs, contacts = cs.get("legs", True), cs.get("contacts", True)
     tiers = cs.get("legs_tiers", ["A", "B"])
     cfg_kw = {k: (tuple(v) if isinstance(v, list) else v) for k, v in cs.get("cfg", {}).items()}
-    todo = [{**c, "_model_dir": spec["model_dir"]} for c in clips
+    head = head_offsets(clips, spec, args.force) if cs.get("head_level") else {}
+    todo = [{**c, "_model_dir": spec["model_dir"], "_head": head.get(c["speaker"], 0.0)} for c in clips
             if args.force or not (bb.newer(c["clean"], c["k1"]) and bb.newer(c["clean"], c["smplx"])
                                   and c["clean"].with_suffix(".json").exists())]
     if todo:
@@ -425,8 +445,35 @@ def clean(clips: list[dict], spec: dict, args) -> None:
         for side in ("left", "right"):
             for span in i.get("hands", {}).get("contacts", {}).get(side, []):
                 con[span.split()[0]] = con.get(span.split()[0], 0) + 1
-    print(f"[clean] {len(clips)} clips ({len(todo)} cleaned now): {piv} pivots, leg IK held frames in {held} clips; "
+    swaps = sum(bool(i.get("swaps")) for i in infos)
+    if head:
+        print("[clean] head pitch taken off: " + ", ".join(f"{s} {np.degrees(v):.0f} deg" for s, v in sorted(head.items())))
+    print(f"[clean] {len(clips)} clips ({len(todo)} cleaned now): fast arm swaps smoothed in {swaps} clips, {piv} pivots, leg IK held frames in {held} clips; "
           f"hand contacts (per hand) " + ", ".join(f"{k} {v}" for k, v in sorted(con.items())))
+
+
+# ---------------------------------------------------------------------------------------- labels
+
+def labels(clips: list[dict], spec: dict, args) -> dict[str, dict]:
+    """tools/presenter_labels.py for every clip -> <out_dir>/labels.json (all clips so far, also other speakers')."""
+    import presenter_labels as pl
+    out = spec["out_dir"]
+    path = out / "labels.json"
+    known = json.loads(path.read_text()) if path.exists() else {}
+    by: dict[str, list] = {}
+    for c in clips:
+        if args.force or c["name"] not in known or not bb.newer(path, c["smplx"]):
+            by.setdefault(c["take"], []).append((c["name"], c["start"], c["end"], c["smplx"]))
+    if by:
+        for r in bs.pool_map(pl.label_take, [(out / "hmr" / t / "hmr4d_results.pt", v) for t, v in by.items()], args.workers):
+            known.update(r)
+        path.write_text(json.dumps(known, indent=0))
+    n: dict[str, int] = {}
+    for c in clips:
+        c["human_turn_deg"], c["activity"] = known[c["name"]]["human_turn_deg"], known[c["name"]]["activity"]
+        n[c["activity"]] = n.get(c["activity"], 0) + 1
+    print("[labels] " + ", ".join(f"{k} {v}" for k, v in sorted(n.items())))
+    return known
 
 
 # ---------------------------------------------------------------------------------------- combine
@@ -528,6 +575,7 @@ def main() -> None:
         bb.ground(clips, a("ground"))
     if stop < STAGES.index("qc"):
         return
+    labels(clips, spec, a("qc"))  # before QC: it compares the K1's fastest turn with the person's
     rows = bb.qc(clips, spec, a("qc"))
     (spec["out_dir"] / "qc.json").write_text(json.dumps(dict(limits=spec["qc"], clips=rows), indent=1, default=str))
     report(rows, clips, takes, spec)

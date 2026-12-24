@@ -121,9 +121,11 @@ All run from `speech/` as `uv run python -m speech.present.<module>`. `python-pp
 - `presenter_shots.py`: shot filter (venv `~/robotics/envs/presenter-shots`); `presenter_shots_all.py`: over a spec, waits for downloads
 - `presenter_hmr_queue.py`: GVHMR two speakers per run as shot lists finish, `--batch`
 - `gvhmr_run.py` + `gvhmr_queue.sh`: run on the club PC (`~/bmcox2/GVHMR`, `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`); room check before each speaker
-- `presenter_clean.py`: clean stage, fixed stance + pivots, hand contacts from the skinned SMPL-X mesh → arm IK; `CleanCfg`
+- `presenter_clean.py`: clean stage, fast arm swaps smoothed, head level (`head_offset`), fixed stance + pivots, hand contacts from the skinned SMPL-X mesh → arm IK; `CleanCfg`
 - `presenter_words.py`: Whisper on the kept shots ± 10 s, beam 1 → TextGrid (speech venv); `--speakers`, `--lectures L25`
-- `presenter_sidebyside.py`: lecture | reference | tracker videos
+- `presenter_labels.py`: board / turns / audience per clip → `<out_dir>/labels.json` (run by the qc stage)
+- `gmr_retarget.py --search` (spec `ik_search = true`): retries clips with stuck or jumping arms, `ik_paths.py` picks the path
+- `presenter_sidebyside.py`: lecture | reference | tracker videos; `--policy <onnx>` when W&B is down
 - `presenter_gemini_review.py`: Gemini ranking of `tools/presenter_sources.toml` (free tier 20/day; 15/31, loop stopped)
 - `laptop_build_governor.sh`: power profile by temperature, can use Performance too (`LEVELS`, `TOP_*` limits; presets in `run.sh` below)
 - **v2** (12 speakers): `bash logs/gesture/presenter/v2/run.sh` → `~/robotics/data/presenter/build_v2/`, spec `tools/datasets/presenter_v2.toml`
@@ -148,7 +150,7 @@ All run from `speech/` as `uv run python -m speech.present.<module>`. `python-pp
 ## Tests
 - Main repo: `uv run --with pytest pytest tests/ -q` (CPU; `test_multi_motion.py` needs `logs/motions/waves_2clip.npz`). Faster: `uv run --with pytest --with pytest-xdist pytest tests -q -n 5` (~200 s)
 - Speech: `cd speech && uv run --with pytest pytest tests -q`. Faster: `uv run --offline --with pytest --with pytest-xdist --with pytest-timeout pytest tests -q -n 6 --timeout 40` (~25 s)
-- Files are named after what they test: `tests/test_nabla.py`, `test_presenter_{batch,hmr_queue,clean,split,words}.py`, `test_gesture_stage.py`; `speech/tests/test_{deck,viewer,script,talk,qa}.py`
+- Files are named after what they test: `tests/test_nabla.py`, `test_presenter_{batch,hmr_queue,clean,split,words,fixes}.py`, `test_gesture_stage.py`; `speech/tests/test_{deck,viewer,script,talk,qa}.py`
 
 ## Data outside the repo
 - `~/robotics/data/`: BEAT2 incl. `wave16k/` audio (mixed int16 / float32) and `textgrid/` word timings for every train-a / val / held-out take; AMASS, HumanML3D; build caches

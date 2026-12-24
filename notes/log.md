@@ -639,6 +639,37 @@ Built 2026-12-21 → 22, commits `68862d5` (P1), `c97f6f1` (P2), `880de6e` (P3a)
 - Check the length of the longest input, not only the total, before queueing on a shared PC
 - Faster GVHMR is possible (half precision, no flipped second keypoint pass, reuse our person boxes): guess 1.5-2x, untested
 
+## 2026-12-24 (later): track G: first 4 `presenter-v2` speakers through the K1 pipeline; Boston's review → stuck arms, teleports, head tilt fixed (90 → 95% pass)
+
+### Setup
+- 12-22: `presenter_words.py` transcribes only the kept shots ± 10 s with beam 1 and spelled-out numbers (commit `79b4479`): all 58 lectures in ~5.5 h instead of an estimated 17+; lecture 25 shares 96.5% of its words with the pilot's transcript, onsets 10 ms apart (median)
+- Zelenski, Gensler, Guttag, Gruber (all shots have GVHMR results; 855 takes, 301 min → 1,950 clips, 250 min): `bash logs/gesture/presenter/v2/build4.sh` (gitignored: `presenter_batch.py --speakers ... --stages qc`, detached, ~28 min with the search on). No combined training file on purpose
+- 12 review videos in `build_v2/sidebyside/` (8 passing, 4 rejected): `presenter_sidebyside.py --set review --policy logs/sim2sim/rx07jnc3/policy.onnx` on the Intel GPU
+
+### Results
+| Speaker | Pass Gate 1 before | after the fixes | Minutes passing | of these facing the audience |
+|---|---|---|---|---|
+| Zelenski | 452 / 527 (86%) | 507 (96%) | 58 | 51 |
+| Gensler | 463 / 493 (94%) | 476 (97%) | 75 | 75 |
+| Guttag | 552 / 596 (93%) | 570 (96%) | 74 | 74 |
+| Gruber | 281 / 334 (84%) | 301 (90%) | 30 | 20 |
+| **All** | **1,748 / 1,950 (90%)** | **1,854 (95%)** | **238** | **221** |
+
+- [you] watched the 12 videos (first build): gestures right in 11 of 12; #2 arm behind the back, #11 shoulder teleports, #1 looks down; board writing, laptop use, hands behind the back and lost steps noted. Counts and causes: plan, "Review of `presenter-v2` so far"
+- **Stuck arms / teleports:** GMR starts each frame from the last one, so an arm that starts wrong stays wrong (error ~3 instead of ~0.6) until it pops free. `gmr_retarget.py --search` (spec `ik_search`) also solves such clips backward and from other starts and takes the best smooth path (`tools/ik_paths.py`; 302 clips searched). Severe arm-behind clips 76 → 0, clips with a joint step > 0.4 rad per frame 117 → 2
+- **Fast arm swaps** (shoulder pitch and elbow yaw trading places) smoothed in the clean stage, 232 clips; hand moved ≤ 2.2 cm in the 24-clip trial
+- **Head level:** speaker's usual pitch off (12-16° down → 0). **Turn check:** compares with the person's own turn (root-turn rejections 63 → 10). **Labels:** `build_v2/labels.json`: audience 1,787, board 117, turns 46
+- 109 clips newly pass, 3 newly fail. The 12 videos again with the fixes: no falls, hands 0.8-2.0 cm (#2: 9.6 → 2.0)
+- Tests: 9 new (`tests/test_presenter_fixes.py`); the only failure in the presenter / deploy tests is the known `test_booster_deploy_copy_is_identical`
+
+### Problems & fixes
+- `presenter_sidebyside.py` hung: W&B's API kept retrying the policy download → `--policy <onnx>`. The local copy is the same policy as the W&B one (only the batch shape in the ONNX differs; same output on 200 random inputs)
+- `takes.json` only lists the last run's speakers → `presenter_words.py` finds the shots from `audio/` + the shot lists
+
+### Takeaways
+- A rejected clip can be the tool's fault: 56 of 60 joint-jump rejections happened while the person was still. Look at the person's motion before throwing clips away
+- Not judged by eye yet: the videos after the fixes (only stills checked)
+
 ## Next
 Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`; chosen 2026-12-08), laptop + club PC over winter break. Suggested order: track C1–C3 (character, quick) → P1–P5 (presentation mode) → V1–V6 (vision on the webcam), with W3 (walk + gesture policy, trained in ∇Mimic: W2 passed its gate 2026-12-20) on the club PC; [you] the "How I was made" deck whenever it suits. Smaller open items: E2 round 2 analysis once rated, the listening plan (L4 merges with gaze), the motion-vocabulary items below. At the next robot time: `notes/plans/robot_session_plan.md`, barge-in B4, then the probe list in `notes/research/vision_walking_personality_2026-12.md` ("Check on the robot").
 
@@ -646,9 +677,11 @@ Current step: **next big goal = the presenter** (`notes/plans/presenter_plan.md`
 - **Step 9 has a detailed plan: `plans/presentation_plan.md` (2026-12-11).** Order: 9.0 setup → C3a probe baseline → C1 card + caching → P5 facts → P1 deck → P2 viewer → P3a script + rehearsal → P3b controller → C2 presenter body → P4 Q&A → exit runs; in parallel from week 1, **track G** (openly licensed lecture videos → shot filter → GVHMR → presenter library, gestures, stats) and **track S** (turn / walk clips → tracker trained to step while gesturing on the club PC → moves in the generator; handover fallback). [you] decisions D1–D11, fact-check P5, build the deck (P6)
 - **Track G now, plan `plans/presenter_gestures_plan.md` (pilot + clean stage 2026-12-19; `presenter-v2` started 2026-12-20, log entries 12-19 to 12-21):**
   - [me] Score presenter clips on the club PC GPU (the laptop CPU run of v1 died): `y1r48dhc` vs ∇Mimic Arm B `rx07jnc3` on `presenter-v1` now, on `presenter-v2` train + heldout once built; if pivot clips fail, slower pivots
-  - [me] GMR's arm-behind-the-body IK-start bug (14 severe clips here, 84 in BEAT2): fix in `gmr_retarget.py` (seed / reject the flipped solution); contacts on those spans come back once the arm is in front
+  - [you] watch the 12 videos again (`~/robotics/data/presenter/build_v2/sidebyside/`, old ones in `build_v2/before_fix_1224/sidebyside/`): #1 head level, #2 arm in front, #11 no teleport
+  - [me] BEAT2 has the same stuck-arm bug (84 clips): set `ik_search = true` in its spec at the next rebuild (`gmr_retarget.py --search`, fixed the presenter clips 2026-12-24)
+  - [me] first G3 stats on the 4 finished speakers (221 min facing the audience), rerun at 12
   - [me] 6 Hz low-pass on head + arms in the clean stage; video QC calibration (robust-z flags are batch-relative)
-  - [me] Labels (G2b): self-adaptors (finger counting shows up as hand–hand contact, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
+  - [me] Labels (G2b; `board` / `turns` / `audience` done 2026-12-24): laptop use, hands behind the back (needs `vitpose.pt` from the club PC or 2D pose on the laptop), self-adaptors (finger counting shows up as hand–hand contact, sleeves, face touching) out of the gesture library, kept for tracker training; `--no-jaw-gate` library build from `textgrid/` + `audio/`
   - Train on presenter clips (the tracker's range: #9's short reach, hands 6 cm, the rough pivot steps) **in ∇Mimic** (the training default since 12-20: no new mjlab GPU training): BEAT2 + `presenter-v2` (12 speakers, being built)
   - **`presenter-v2` stopped: no access to the club PC** (log 2026-12-24): [you] message its admin: the expired account, whether the job may go on (also stopped 12-22), and that it may have caused the 12-24 morning hang. Until then no `run.sh` / `presenter_hmr_queue.py`
   - [me] once the access is back (steps in the plan's Handoff): stop our old `gvhmr_queue.sh` runs there (their lists have the unsplit shots), delete the unsplit shot videos, restart the laptop queue; watch RAM on the first Smith pieces

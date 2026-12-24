@@ -1,6 +1,6 @@
 # Track G: presenter gestures, learned from people presenting
 
-**Status (2026-12-24):** G1 done (12 speakers picked). G2 pipeline built, pilot `presenter-v1` done, `presenter-v2` paused with 6 of 12 speakers through GVHMR (no club PC access). G2b–G6 not started.
+**Status (2026-12-24):** G1 done (12 speakers picked). G2 pipeline built, pilot `presenter-v1` done, `presenter-v2` paused with 6 of 12 speakers through GVHMR (no club PC access); K1 clips built for 4 (1,854 of 1,950 pass, 238 min). G2b started (board label), G3–G6 not started.
 To-do list: `log.md` "Next" → "Track G now". Handoff at the end of this file.
 
 Part of step 9: goal, exit criteria (E6, E9), decisions (D10, D11) and risks are in `plans/presentation_plan.md`; this was its "Track G"
@@ -102,6 +102,18 @@ flags 18 → 4), feet stop sliding (median travel 9–18 → 0 cm), sim2sim head
 #9's short reach turned out to be the tracker's (the reference reaches fully), so reach scaling is dropped; training on
 presenter clips is the fix.
 
+**Review of `presenter-v2` so far (2026-12-24, Boston; Zelenski, Gensler, Guttag, Gruber, 1,950 clips):** 12 videos in `build_v2/sidebyside/`
+(`presenter_sidebyside.py --set review --policy logs/sim2sim/rx07jnc3/policy.onnx`), no falls, gestures right in 11. First build: 1,748 clips pass Gate 1
+(90%); **after the fixes 1,854 (95%, 238 min; 221 min facing the audience)**. Old clips: `build_v2/before_fix_1224/`.
+- **Fixed: arm teleports and arms stuck behind the back** (one cause: GMR's IK keeps a wrong start pose): `gmr_retarget.py --search`, spec `ik_search`
+- **Fixed: fast arm swaps** near the pose where shoulder pitch and elbow yaw turn the same axis: `presenter_clean.fix_swaps`; limit now 0.4 rad per frame
+- **Fixed: looks down** (12-16° per speaker): spec `[clean] head_level`, values kept in `build_v2/head_offsets.json`
+- **Fixed: real turns rejected:** Gate 1 allows 1.25x the person's own turn, up to 10° per frame
+- **Labelled: board writing** (117 clips, mostly Gruber): `build_v2/labels.json`, `tools/presenter_labels.py`. Library: `audience` clips only; tracker: all
+- **Open: laptop use** (`guttag_L02_s035`; rejected here by the lean only) needs a label (Gemini)
+- **Open: hands behind the back** (`guttag_L02_s028`) come out at the sides, GVHMR can't see them: needs 2D wrist visibility (`vitpose.pt` isn't on the laptop)
+- **By design: steps are lost** (`gruber_L21_s014`, `guttag_L02_s035`): tiers A / B stand on a fixed stance; steps come from track S
+
 ## G2b. Labels: keep everything, mark what each stretch is (1 session) [me], spot-check [you]
 Nothing is thrown away for being "not the default presenter": a speaker holding a clicker, resting a hand on the desk
 or sitting on it is still real presenting, and may be a mode we want. Every G2 segment gets labels, and the modes
@@ -195,5 +207,7 @@ Updated: 2026-12-24 (afternoon).
   (3.5 s per video second), ~33 h at the earlier average (6.1)
 - Faster GVHMR, not built: half precision, no flipped second keypoint pass, reuse our person boxes; guess 1.5-2x, compare on finished shots first
 - **After a laptop reboot (only with club PC access):** `bash logs/gesture/presenter/v2/run.sh` (skips finished work). It doesn't start `presenter_words.py`: that is `words.sh` in the same folder
+- **K1 clips for Zelenski, Gensler, Guttag, Gruber are built** (12-24, `logs/gesture/presenter/v2/build4.sh`, up to qc) and reused by the full run. Bell (9 shots
+  out of GPU memory) and Grossman (1 failed) wait for the club PC. Possible now: [you] watch the new videos, first G3 stats, more labels
 - **Next:** when GVHMR has finished and the results are back,
   `uv run python tools/presenter_batch.py --spec tools/datasets/presenter_v2.toml` over all speakers
